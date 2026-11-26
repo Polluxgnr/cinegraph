@@ -94,6 +94,16 @@ per_query = 15
 read = 40
 comments = 60
 
+# ---------------------------------------------------------------- transcribe
+# Video/audio to text with faster-whisper (free, runs on your PC). The model downloads once on first use.
+[transcribe]
+model = "small"                      # tiny | base | small | medium | large-v3 | turbo (see README for speeds)
+device = "cpu"                       # "cuda" with an NVIDIA GPU and the CUDA libraries
+compute_type = "int8"                # int8 on a CPU; "float16" on a GPU
+beam_size = 5                        # 1 is about twice as fast, slightly less accurate
+captions_first = true                # a YouTube video's own captions when it has them (instant)
+max_upload_mb = 4096
+
 # ---------------------------------------------------------------- sources
 # Every source can take `enabled = false`.
 

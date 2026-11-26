@@ -1,6 +1,7 @@
 "use client";
 
 import AskPeople from "@/components/AskPeople";
+import Transcript from "@/components/Transcript";
 import { useT } from "@/lib/i18n";
 
 /** Agora, on its own page: ask anything and get a cited answer from what people actually say. */
@@ -18,6 +19,7 @@ export default function AskPage() {
         T("Best hidden spots in Lisbon"), T("Is the Arc'teryx Beta worth it?"), T("Underrated sci-fi series"),
         T("Best ramen in Paris"), T("Which running shoes for flat feet?"), T("Is PSG's midfield good this season?"),
       ]} />
+      <Transcript />
     </div>
   );
 }

@@ -12,6 +12,8 @@ dependencies = [
   "ddgs",
   "playwright",
   "anthropic",
+  "faster-whisper",     # video/audio to text, on the CPU
+  "python-multipart",   # file uploads
 ]
 
 [project.optional-dependencies]

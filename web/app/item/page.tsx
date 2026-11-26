@@ -26,6 +26,7 @@ import { toggleCompare, useCompare } from "@/lib/compare";
 import Poster3D from "@/components/Poster3D";
 import AskPeople from "@/components/AskPeople";
 import NoteBox from "@/components/NoteBox";
+import { VideoWithTranscript, youtubeId } from "@/components/Transcript";
 import { carSpecs, cuisineOf, dietOf, mainsOf, variations } from "@/lib/facets";
 import MatchBreakdown from "@/components/MatchBreakdown";
 import BrandPieces from "@/components/BrandPieces";
@@ -254,9 +255,12 @@ function ItemFacts({ e }: { e: import("@/lib/types").Entity }) {
   const T = useT();
   const it = e.item!;
   const meta = it.meta ?? {};
+  const videoId = typeof meta.embed === "string" ? meta.embed : youtubeId(it.url) ?? (e.key.startsWith("youtube:") ? e.key.slice(8) : undefined);
   return (
     <div className="space-y-4">
-      {typeof meta.embed === "string" && (
+      {e.domain === "youtube" && videoId ? (
+        <VideoWithTranscript id={videoId} url={it.url} title={e.title} />
+      ) : typeof meta.embed === "string" && (
         <div className="aspect-video overflow-hidden rounded-2xl border border-line">
           <iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${meta.embed}`} title={e.title}
                   allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen />

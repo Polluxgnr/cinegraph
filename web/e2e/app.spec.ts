@@ -461,3 +461,34 @@ test("style: brands with their shops, searchable", async ({ page }) => {
   await c.getByRole("searchbox").fill(name);
   await expect(c.getByTestId("brand-row").first()).toContainText(name);
 });
+
+test("video page: transcript from Agora, timestamps jump the player, summary", async ({ page }) => {
+  const nd = (evs: object[]) => evs.map((e) => JSON.stringify(e)).join("\n") + "\n";
+  const segments = [{ start: 0, end: 4, text: "En Gambie, l'excision est interdite." }, { start: 65, end: 70, text: "Le parlement débat de la loi." }];
+  await page.route("http://127.0.0.1:8765/api/meta", (r) => r.fulfill({ json: { models: [] } }));
+  await page.route("http://127.0.0.1:8765/api/transcribe", (r) => r.fulfill({ contentType: "application/x-ndjson", body: nd([
+    { type: "status", message: "Looking for the video's own captions…" },
+    { type: "transcript", source: "automatic captions", language: "fr", title: "Excision en Gambie", video_id: "QDMMloYY--I", duration: 70, segments },
+    { type: "done" },
+  ]) }));
+  await page.route("http://127.0.0.1:8765/api/summarize", (r) => r.fulfill({ json: { summary: "A report on the law.", key_points: [{ t: 65, point: "Parliament debates the ban" }], model: "local" } }));
+  await open(page, "/item/?k=youtube%3AQDMMloYY--I");
+  const panel = page.getByTestId("transcript");
+  await expect(panel).toContainText("Agora is running");
+  await panel.getByRole("button", { name: "Transcribe this video" }).click();
+  await expect(panel).toContainText("Le parlement débat de la loi.");
+  await panel.getByRole("button", { name: "1:05" }).click();
+  await expect(page.getByTestId("video-player").locator("iframe")).toHaveAttribute("src", /start=65/);
+  await panel.getByRole("searchbox").fill("parlement");
+  await expect(panel).toContainText("1 match");
+  await panel.getByRole("button", { name: "Summarise" }).click();
+  await expect(page.getByTestId("transcript-summary")).toContainText("Parliament debates the ban");
+  expect(await cspViolations(page)).toEqual([]);
+});
+
+test("ask page: the transcript panel says when Agora is off", async ({ page }) => {
+  await page.route("http://127.0.0.1:8765/**", (r) => r.abort());
+  await open(page, "/ask/");
+  await expect(page.getByTestId("transcript")).toContainText("Agora is not running");
+  await expect(page.getByTestId("transcript")).toContainText("python -m agora");
+});

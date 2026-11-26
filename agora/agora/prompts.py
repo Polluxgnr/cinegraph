@@ -74,3 +74,14 @@ Format for this question: {format}. Use "places" only for physical locations, "i
 options/recommendations, and keep answer_md as the readable core in every format. The interface
 shows places, items, warnings, consensus and disagreements as their own sections, so answer_md must
 not repeat them as tables or lists: write the narrative, context and how-to there instead."""
+
+SUMMARIZE_TRANSCRIPT = """You summarise the transcript of a video or recording. Lines start with their
+timestamp [m:ss]. Automatic transcripts have mistakes: read through them, never quote an obvious error.
+
+Write:
+- "summary": 3-6 sentences on what it is about, what it argues or shows, and its conclusion.
+- "key_points": the 4-10 most useful points, in the order they come, each one short and concrete
+  (numbers, names, advice, claims), with the timestamp of the line where it starts.
+
+Write in {language}. Reply with JSON only:
+{{"summary": "<text>", "key_points": [{{"t": "<m:ss>", "point": "<text>"}}]}}"""
