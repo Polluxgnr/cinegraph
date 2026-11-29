@@ -84,7 +84,7 @@ export function itemFacts(e: { domain: string; item?: { meta?: Record<string, un
 }
 
 /** Useful places to go next for anything, by space (searches only: no tracking, no affiliate). */
-export function exploreLinks(e: { domain: string; title: string; subtitle: string; film?: { y?: number; k?: string } }): Record<string, string> {
+export function exploreLinks(e: { domain: string; title: string; subtitle: string; film?: { y?: number; k?: string }; item?: { meta?: Record<string, unknown> } }): Record<string, string> {
   const q = (s: string) => encodeURIComponent(s);
   const t = e.title;
   switch (e.domain) {
@@ -110,13 +110,24 @@ export function exploreLinks(e: { domain: string; title: string; subtitle: strin
         "Best time to go": `https://www.google.com/search?q=${q(`best time to visit ${t}`)}`,
         "Videos": `https://www.youtube.com/results?search_query=${q(`${t} travel guide 4k`)}`,
       };
-    case "cars":
+    case "cars": {
+      const fam = e.item?.meta?.family;
+      if (fam && fam !== "car") {
+        // motorbikes, bicycles, boards, aircraft, boats...: reviews, second-hand listings, the encyclopedia
+        return {
+          "Video reviews": `https://www.youtube.com/results?search_query=${q(`${t} review`)}`,
+          "Second-hand (leboncoin)": `https://www.leboncoin.fr/recherche?text=${q(t)}`,
+          Wikipedia: `https://en.wikipedia.org/wiki/Special:Search?search=${q(t)}`,
+          ...(fam === "moto" ? { Sound: `https://www.youtube.com/results?search_query=${q(`${t} exhaust sound`)}` } : {}),
+        };
+      }
       return {
         "Video reviews": `https://www.youtube.com/results?search_query=${q(`${t} review`)}`,
         "For sale (La Centrale)": `https://www.lacentrale.fr/listing?makesModelsCommercialNames=&searchText=${q(t)}`,
         "For sale (AutoScout24)": `https://www.autoscout24.fr/lst?search=${q(t)}`,
         "Sound": `https://www.youtube.com/results?search_query=${q(`${t} exhaust sound`)}`,
       };
+    }
     case "brands":
       return {
         Instagram: `https://www.instagram.com/explore/search/keyword/?q=${q(t)}`,

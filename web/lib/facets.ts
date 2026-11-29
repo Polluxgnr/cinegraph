@@ -169,6 +169,8 @@ export function carSpecs(e: Entity): [string, string][] {
   if (m.kg) out.push(["Weight", `${Number(m.kg).toLocaleString()} kg`]);
   if (m.kg && m.hp) out.push(["Power-to-weight", `${Math.round((Number(m.hp) / Number(m.kg)) * 1000)} hp/t`]);
   if (m.seats) out.push(["Seats", String(m.seats)]);
+  if (m.span) out.push(["Wingspan", `${m.span} m`]);
+  if (m.length) out.push(["Overall length", `${m.length} m`]);
   if (m.drive) out.push(["Drive", `${m.drive}${m.gearbox ? ` · ${m.gearbox}` : ""}`]);
   if (m.body) out.push(["Body", String(m.body)]);
   return out;

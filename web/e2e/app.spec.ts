@@ -461,3 +461,57 @@ test("style: brands with their shops, searchable", async ({ page }) => {
   await c.getByRole("searchbox").fill(name);
   await expect(c.getByTestId("brand-row").first()).toContainText(name);
 });
+
+test.describe("garage families", () => {
+  // the published catalogue may predate families: tag a few of its items so these tests don't depend on this week's build
+  test.use({ serviceWorkers: "block" });
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/data/cars/items.json*", async (route) => {
+      const items = await (await route.fetch()).json();
+      items.forEach((it: { title: string; meta?: Record<string, unknown> }, i: number) => {
+        if (/Zonda|911/.test(it.title)) return; // the cars the other compare test uses
+        if (i % 5 === 1) it.meta = { ...it.meta, family: "moto", kind: "model", hp: 120, kg: 190 };
+        if (i % 5 === 2) it.meta = { ...it.meta, family: "air", kind: "model", seats: 4 };
+      });
+      Object.assign(items[1], { title: "Ducati Monster", subtitle: "Ducati · 1993" });
+      items[1].meta = { ...items[1].meta, maker: "Ducati", aliases: ["Il Mostro"], hp: 99 };
+      await route.fulfill({ json: items });
+    });
+  });
+
+  test("search: family chips, family filters and a nickname", async ({ page }) => {
+    await open(page, "/discover/?d=cars");
+    const fams = page.getByTestId("families");
+    await expect(fams.locator("[data-family='moto']")).toBeVisible();
+    await expect(fams.locator("[data-family='air']")).toBeVisible();
+    await fams.locator("[data-family='moto']").click();
+    await expect(page).toHaveURL(/f=moto/);
+    await expect(page.getByTestId("spec-hp")).toBeVisible();
+    await expect(page.getByTestId("spec-span")).toHaveCount(0); // wingspan is for aircraft
+    await page.getByRole("searchbox").fill("mostro");
+    await expect(page.locator("main article").first()).toContainText("Ducati Monster");
+    await page.getByTestId("spec-hp").getByRole("button", { name: "50–100 hp" }).click();
+    await expect(page.locator("main article").first()).toContainText("Ducati Monster");
+    await page.getByTestId("spec-hp").getByRole("button", { name: "150 hp +" }).click();
+    await expect(page.getByText("Nothing matches these filters.")).toBeVisible();
+  });
+
+  test("home: one chip per family leads to its search", async ({ page }) => {
+    await open(page, "/?d=cars");
+    const nav = page.getByTestId("garage-families");
+    await nav.locator("[data-family='air']").click();
+    await expect(page).toHaveURL(/\/discover\/\?f=air/);
+    await expect(page.getByTestId("families").locator("[data-family='air']")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("spec-seats")).toBeVisible();
+  });
+
+  test("compare stays within one family", async ({ page }) => {
+    await open(page, "/compare/?f=moto");
+    await expect(page.locator("h1")).toContainText("Motorbikes");
+    await page.getByTestId("compare-search").fill("Il Mostro");
+    await page.locator("ul button").filter({ hasText: "Ducati Monster" }).click();
+    await expect(page.getByTestId("compare-table")).toContainText("Ducati Monster");
+    await page.getByTestId("compare-search").fill("Zonda"); // a car: not offered next to a motorbike
+    await expect(page.locator("ul button")).toHaveCount(0);
+  });
+});
