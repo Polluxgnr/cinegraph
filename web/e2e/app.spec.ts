@@ -460,6 +460,8 @@ test("style: brands with their shops, searchable", async ({ page }) => {
   const name = (await c.getByTestId("brand-row").first().locator("a").nth(1).textContent())!.trim();
   await c.getByRole("searchbox").fill(name);
   await expect(c.getByTestId("brand-row").first()).toContainText(name);
+});
+
 // ------------------------------------------------------------------ destinations: tips map, events, flights, day cost
 test.describe("destinations planning", () => {
 // the service worker would fetch the catalogue's side files itself, past the mocks

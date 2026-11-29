@@ -1186,7 +1186,6 @@ export const FR: Record<string, string> = {
  "Close to home: the train or the car is probably better.": "Tout près : le train ou la voiture sont sans doute mieux.",
  "Cool finds you keep: cliff-diving spots, good deals, restaurants, reviews. Click the map or search a destination to add one; Agora answers can be saved here too.": "Les trouvailles que vous gardez : spots de plongeon, bons plans, restaurants, avis. Cliquez sur la carte ou cherchez une destination pour en ajouter ; les réponses d'Agora peuvent aussi être enregistrées ici.",
  "Destinations price flights and open flight searches from this airport.": "Destinations estime les vols et ouvre les recherches de vols depuis cet aéroport.",
- "Edit": "Modifier",
  "Estimated return economy fare · {km} km · about {h} h of flight": "Aller-retour en éco estimé · {km} km · environ {h} h de vol",
  "Events & festivals": "Événements et festivals",
  "Events by month": "Événements par mois",
