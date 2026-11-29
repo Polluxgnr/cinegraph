@@ -90,10 +90,23 @@ export interface Match {
 
 type J = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+/**
+ * ESPN's servers sometimes answer without the header that lets a browser read the reply (CORS), and the browser
+ * then refuses it: ask again with a different URL, which reaches a fresh copy, up to twice.
+ */
 async function get(url: string): Promise<J> {
-  const r = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-  if (!r.ok) throw new Error(`ESPN ${r.status}`);
-  return r.json();
+  for (let attempt = 0; ; attempt++) {
+    const u = attempt ? `${url}${url.includes("?") ? "&" : "?"}_=${Date.now() + attempt}` : url;
+    try {
+      const r = await fetch(u, { signal: AbortSignal.timeout(15_000) });
+      if (!r.ok) throw new Error(`ESPN ${r.status}`);
+      return await r.json();
+    } catch (e) {
+      // only network/CORS refusals (TypeError) are worth retrying; a 404 stays a 404
+      if (attempt >= 2 || !(e instanceof TypeError)) throw e;
+      await new Promise((res) => setTimeout(res, 400 * (attempt + 1)));
+    }
+  }
 }
 
 const ym = (d: Date) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}`;

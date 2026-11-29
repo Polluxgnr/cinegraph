@@ -11,6 +11,7 @@ type Loadable<T> = { data: T | null; error: string | null };
 function useLoad<T>(fn: () => Promise<T>, dep: string): Loadable<T> {
   const [state, setState] = useState<{ dep: string } & Loadable<T>>({ dep, data: null, error: null });
   useEffect(() => {
+    if (!dep) return; // nothing to load yet (see useDomain)
     let live = true;
     fn()
       .then((data) => live && setState({ dep, data, error: null }))
@@ -25,7 +26,13 @@ function useLoad<T>(fn: () => Promise<T>, dep: string): Loadable<T> {
 
 /** A domain's catalogue merged with your custom items (re-merged when you add one). */
 export function useDomain(name: string): Loadable<DomainData> {
-  const base = useLoad<DomainData>(() => loadDomain(name), name);
+  // Wait until we know which space this is: before your saved space and the link's ?d= are read, the space reads
+  // "films" for a moment, and starting there downloaded the whole film catalogue (~6 MB) on every other space too.
+  const loaded = useLoaded();
+  const space = useStore((s) => s.settings.space);
+  const urlSpace = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("d");
+  const switching = !!urlSpace && !!DOMAIN[urlSpace] && urlSpace !== name && name === (DOMAIN[space] ? space : "films");
+  const base = useLoad<DomainData>(() => loadDomain(name), loaded && !switching ? name : "");
   const custom = useStore((s) => s.custom);
   const data = useMemo(() => (base.data ? withCustom(base.data, custom) : null), [base.data, custom]);
   return { data, error: base.error };
