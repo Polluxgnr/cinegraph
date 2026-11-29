@@ -407,7 +407,7 @@ DOMAINS = {
     "youtube": ("Videos & docs", "cinegraph.domains.youtube", "collect"),
     "music": ("Music", "cinegraph.domains.music", "collect"),
     "recipes": ("Recipes", "cinegraph.domains.recipes", "collect"),
-    "places": ("Destinations", "cinegraph.domains.wikidata_domains", "places"),
+    "places": ("Destinations", "cinegraph.domains.places", "collect"),
     "cars": ("Dream garage", "cinegraph.domains.wikidata_domains", "cars"),
     "brands": ("Style", "cinegraph.domains.style", "collect"),
 }

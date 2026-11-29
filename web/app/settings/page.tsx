@@ -5,6 +5,7 @@ import { useT } from "@/lib/i18n";
 import { useState } from "react";
 import Connectors from "@/components/Connectors";
 import PairDevice from "@/components/PairDevice";
+import { HomeAirport } from "@/components/PlaceTravel";
 import ProfileSwitcher from "@/components/ProfileSwitcher";
 import { DOMAINS } from "@/lib/domains";
 import { relearn } from "@/lib/engine/learn";
@@ -107,6 +108,10 @@ export default function Settings() {
 
       <Section title={T("Import & connect")} hint="YouTube, Spotify, Netflix and Letterboxd history, and backups, now live on their own page.">
         <a href={asset("/import/")} className="btn-ghost text-sm">{T("Open Import & connect →")}</a>
+      </Section>
+
+      <Section id="travel" title={T("Travel")} hint={T("Destinations price flights and open flight searches from this airport.")}>
+        <label className="flex flex-wrap items-center gap-2 text-sm">{T("Home airport")} <HomeAirport /></label>
       </Section>
 
       <Section id="ai" title={T("AI (optional)")} hint="Your Anthropic API key enables smarter search parsing and a written taste portrait. Stored only in this browser, never synced.">

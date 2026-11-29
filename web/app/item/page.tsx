@@ -32,6 +32,7 @@ import BrandPieces from "@/components/BrandPieces";
 import { trailerSearch } from "@/components/MediaPreview";
 import PlaceSpots from "@/components/PlaceSpots";
 import PlaceClimate from "@/components/PlaceClimate";
+import { PlaceBudget, PlaceEvents, PlaceTips } from "@/components/PlaceTravel";
 import { deezerArtistId } from "@/lib/deezer";
 import { watchOptions } from "@/lib/watch";
 
@@ -144,7 +145,10 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
       {f && <Trailer e={e} />}
       {f && <FilmSources f={f} />}
       {deezerArtistId(e.key) && <ArtistPanel id={deezerArtistId(e.key)!} d={d} />}
+      {e.domain === "places" && <PlaceBudget e={e} />}
       {e.domain === "places" && <PlaceClimate e={e} />}
+      {e.domain === "places" && <PlaceEvents e={e} />}
+      {e.domain === "places" && <PlaceTips e={e} />}
       {e.domain === "places" && <PlaceSpots e={e} />}
       {e.domain === "brands" && <BrandPieces d={d} e={e} />}
       {f && <Saga d={d as FilmData} row={row} />}
