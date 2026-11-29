@@ -1197,6 +1197,5 @@ export const FR: Record<string, string> = {
  "{n} line": "{n} ligne",
  "{n} lines": "{n} lignes",
  "from the video's captions": "d'après les sous-titres de la vidéo",
- "transcribed by {m}": "transcrit par {m}",
- "Data: TMDB (this product uses the TMDB API but is not endorsed or certified by TMDB), Wikidata & Wikimedia Commons (CC0 / CC BY-SA), Wikipedia (CC BY-SA), GeoNames (CC BY 4.0), Open-Meteo (CC BY 4.0), MovieLens (GroupLens), TheMealDB, Deezer API, YouTube RSS, ESPN's public scores feed. Streaming availability: TMDB / JustWatch.": "Données : TMDB (ce produit utilise l'API TMDB mais n'est ni approuvé ni certifié par TMDB), Wikidata et Wikimedia Commons (CC0 / CC BY-SA), Wikipédia (CC BY-SA), GeoNames (CC BY 4.0), Open-Meteo (CC BY 4.0), MovieLens (GroupLens), TheMealDB, API Deezer, flux RSS YouTube, flux public des scores d'ESPN. Disponibilité en streaming : TMDB / JustWatch."
+ "transcribed by {m}": "transcrit par {m}"
 };
