@@ -472,7 +472,10 @@ test("video page: transcript from Agora, timestamps jump the player, summary", a
     { type: "done" },
   ]) }));
   await page.route("http://127.0.0.1:8765/api/summarize", (r) => r.fulfill({ json: { summary: "A report on the law.", key_points: [{ t: 65, point: "Parliament debates the ban" }], model: "local" } }));
-  await open(page, "/item/?k=youtube%3AQDMMloYY--I");
+  // whichever video the published catalogue has first: the weekly data rebuild changes the list
+  const items = (await (await page.request.get("/data/youtube/items.json")).json()) as { id: string }[];
+  const key = items[0].id.includes(":") ? items[0].id : `youtube:${items[0].id}`;
+  await open(page, `/item/?k=${encodeURIComponent(key)}`);
   const panel = page.getByTestId("transcript");
   await expect(panel).toContainText("Agora is running");
   await panel.getByRole("button", { name: "Transcribe this video" }).click();
