@@ -2,7 +2,8 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { useT } from "@/lib/i18n";
-import { useStore } from "@/lib/store";
+import { addTip, useStore } from "@/lib/store";
+import { guessCategory, hasTip, TIP_CAT } from "@/lib/tips";
 
 /**
  * "What do people actually say?": asks Agora, your own multi-platform review reader (Reddit, YouTube comments,
@@ -12,12 +13,15 @@ import { useStore } from "@/lib/store";
 const DEFAULT_URL = "http://127.0.0.1:8765";
 
 interface Source { id: number; platform: string; url: string; title?: string; author?: string; score?: number | null }
+/** A place in an Agora "places" answer, geocoded by Agora (OpenStreetMap Nominatim or a cited Google Maps page). */
+interface AgoraPlace { name: string; area?: string; summary?: string; warnings?: string; status?: string; sources?: number[]; lat?: number; lon?: number; approx?: boolean }
 interface Answer {
   tldr?: string;
   answer_md?: string;
   consensus?: string[];
   warnings?: string[];
   disagreements?: { topic: string; sides: string[] }[];
+  places?: AgoraPlace[];
   stats?: { found: number; read: number; seconds: number; model: string };
 }
 
@@ -32,6 +36,8 @@ export default function AskPeople({ suggestions = [], title }: { suggestions?: s
   const [sources, setSources] = useState<Source[]>([]);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [question, setQuestion] = useState("");
+  const tips = useStore((s) => s.tips);
 
   useEffect(() => {
     let live = true;
@@ -48,6 +54,7 @@ export default function AskPeople({ suggestions = [], title }: { suggestions?: s
     setLog([]);
     setSources([]);
     setAnswer(null);
+    setQuestion(question);
     try {
       const r = await fetch(`${base}/api/search`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, mode }) });
       if (!r.ok || !r.body) throw new Error(`Agora ${r.status}`);
@@ -129,6 +136,35 @@ export default function AskPeople({ suggestions = [], title }: { suggestions?: s
           {!!answer.disagreements?.length && (
             <div><p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-muted">{T("Where they disagree")}</p>
               {answer.disagreements.map((d, i) => <p key={i}><b>{d.topic}:</b> {d.sides.map((s, k) => <span key={k}>{k ? " / " : ""}{cite(s)}</span>)}</p>)}</div>
+          )}
+          {!!answer.places?.length && (
+            <div data-testid="agora-places">
+              <p className="mb-1 text-[11px] uppercase tracking-[0.14em] text-muted">{T("Places")}</p>
+              <ul className="space-y-1.5">
+                {answer.places.map((p, i) => {
+                  const pos = p.lat != null && p.lon != null;
+                  const saved = pos && tips != null && hasTip(p.name, p.lat!, p.lon!);
+                  const cat = guessCategory(`${question} ${p.name} ${p.summary ?? ""}`);
+                  const src = (p.sources ?? []).map((n) => sources.find((x) => x.id === n)?.url).find(Boolean);
+                  return (
+                    <li key={i} className="flex items-start gap-2 rounded-xl bg-panel-2 p-2.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium">{TIP_CAT[cat].emoji} {p.name}{p.area && <span className="text-xs font-normal text-muted"> · {p.area}</span>}{p.status === "closed" && <span className="text-xs text-nope"> · {T("closed")}</span>}</p>
+                        {p.summary && <p className="text-xs text-ink/80">{cite(p.summary)}</p>}
+                        {p.warnings && <p className="text-xs text-nope">⚠ {p.warnings}</p>}
+                      </div>
+                      {pos ? (
+                        <button className="btn-ghost shrink-0 px-2 py-1 text-xs" disabled={saved}
+                                onClick={() => addTip({ title: p.name, category: cat, note: [p.summary?.replace(/\s*\[\d+(?:,\s*\d+)*\]/g, ""), p.warnings ? `⚠ ${p.warnings}` : ""].filter(Boolean).join("\n") || undefined,
+                                  url: src, lat: p.lat!, lon: p.lon!, where: p.area, source: "agora" })}>
+                          {saved ? T("✓ On my map") : T("Save to my map")}
+                        </button>
+                      ) : <span className="shrink-0 text-[11px] text-muted">{T("no position")}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
           {answer.answer_md && <div className="space-y-2 whitespace-pre-line text-ink/85">{cite(answer.answer_md.replace(/^#+\s*/gm, "").replace(/\*\*/g, ""))}</div>}
           {answer.stats && <p className="text-[11px] text-muted">{T("{read} posts read with their comments, {found} found · {s} s · {model}", { read: answer.stats.read, found: answer.stats.found, s: answer.stats.seconds, model: answer.stats.model })}</p>}

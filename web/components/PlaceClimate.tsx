@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { type Climate, climate, type Now, sky, weatherNow } from "@/lib/climate";
 import { useT } from "@/lib/i18n";
 import { coordOf } from "@/lib/spots";
+import { MonthEvents } from "@/components/PlaceTravel";
 import type { Entity } from "@/lib/types";
 
 const MONTHS = { en: ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], fr: ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"] };
@@ -108,6 +109,7 @@ export default function PlaceClimate({ e }: { e: Entity }) {
           <p>🌡️ {Math.round(m.hi)}° / {Math.round(m.lo)}°</p>
           <p>💧 {m.rain} mm · {T("{n} rainy days", { n: m.wetDays })}</p>
           <p>☀️ {T("{n} h of sun a day", { n: m.sun })}</p>
+          <MonthEvents e={e} month={sel} />
           <div className="pt-1">
             <div className="h-1.5 overflow-hidden rounded-full bg-bg"><div className="h-full rounded-full bg-accent" style={{ width: `${m.score * 100}%` }} /></div>
             <p className="mt-1 text-[11px] text-muted">{T("Comfort {n}/10", { n: Math.round(m.score * 10) })}</p>

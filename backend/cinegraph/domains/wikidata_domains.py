@@ -142,7 +142,7 @@ def _place_item(q: str, label: str, kind: str, country: str, d: dict, pop: float
 
 
 COUNTRIES_Q = """
-SELECT ?item ?itemLabel ?itemDescription ?img ?links ?voy ?coord ?capitalLabel ?population WHERE {
+SELECT ?item ?itemLabel ?itemDescription ?img ?links ?voy ?coord ?capitalLabel ?population ?iso WHERE {
   VALUES ?t { wd:Q6256 wd:Q3624078 }
   ?item wdt:P31 ?t ; wikibase:sitelinks ?links .
   FILTER NOT EXISTS { ?item wdt:P576 ?end }
@@ -151,6 +151,7 @@ SELECT ?item ?itemLabel ?itemDescription ?img ?links ?voy ?coord ?capitalLabel ?
   OPTIONAL { ?item wdt:P625 ?coord }
   OPTIONAL { ?item wdt:P36 ?capital }
   OPTIONAL { ?item wdt:P1082 ?population }
+  OPTIONAL { ?item wdt:P297 ?iso }
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
 }"""
 
@@ -163,7 +164,8 @@ def countries() -> list[Item]:
             continue
         it = _place_item(q, label, "country", "", d, float(d.get("links", 0)), d.get("coord"))
         it.tags = ["country"]
-        it.meta.update(capital=d.get("capitalLabel"), population=int(float(d["population"])) if d.get("population") else None)
+        it.meta.update(capital=d.get("capitalLabel"), population=int(float(d["population"])) if d.get("population") else None,
+                       cc=d.get("iso"))
         out.append(it)
     log.info("countries: %d", len(out))
     return out
@@ -233,7 +235,7 @@ def big_cities(min_pop: int = 100_000, batch: int = 250) -> list[Item]:
             c = line.split("\t")
             pop = int(c[14] or 0)
             if pop >= min_pop or c[7] == "PPLC":
-                rows.append((c[0], c[1], c[4], c[5], names.get(c[8], c[8]), pop, c[7] == "PPLC"))
+                rows.append((c[0], c[1], c[4], c[5], names.get(c[8], c[8]), pop, c[7] == "PPLC", c[8]))
     wd: dict[str, dict] = {}
     for i in range(0, len(rows), batch):
         try:
@@ -264,7 +266,7 @@ def big_cities(min_pop: int = 100_000, batch: int = 250) -> list[Item]:
             if d and float(d.get("links", 0)) > float(wd.get(r[0], {}).get("links", 0)):
                 wd[r[0]] = d
     out, used = [], set()
-    for gid, name, lat, lon, country, pop, capital in rows:
+    for gid, name, lat, lon, country, pop, capital, cc in rows:
         d = wd.get(gid, {})
         q = d.get("qid") or f"gn{gid}"
         if q in used:  # two GeoNames entries for one city
@@ -272,7 +274,7 @@ def big_cities(min_pop: int = 100_000, batch: int = 250) -> list[Item]:
         used.add(q)
         fame = float(d.get("links", 0)) or 10 * math.log10(max(pop, 10))
         it = _place_item(q, name, "city", country, d, fame, f"Point({lon} {lat})")
-        it.meta.update(population=pop, capital=capital or None, geonames=gid)
+        it.meta.update(population=pop, capital=capital or None, geonames=gid, cc=cc)
         if capital:
             it.tags.append("capital")
         out.append(it)

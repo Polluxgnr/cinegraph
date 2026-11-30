@@ -10,14 +10,23 @@ export interface MapRoute { color: string; points: [number, number][] }
  * A dark map (OpenStreetMap tiles, darkened in CSS) with coloured markers and optional day routes. Leaflet is loaded
  * on the client only; the map refits whenever the points change.
  */
-export default function SpotMap({ points, routes = [], className = "h-80", onSelect }: { points: MapPoint[]; routes?: MapRoute[]; className?: string; onSelect?: (id: string) => void }) {
+export default function SpotMap({ points, routes = [], className = "h-80", onSelect, onMapClick, center }: {
+  points: MapPoint[]; routes?: MapRoute[]; className?: string; onSelect?: (id: string) => void;
+  /** a click on the map itself (not a marker): where to put something new */
+  onMapClick?: (lat: number, lon: number) => void;
+  /** move there (a searched place), [lat, lon, zoom] */
+  center?: [number, number, number] | null;
+}) {
   const el = useRef<HTMLDivElement | null>(null);
   const map = useRef<import("leaflet").Map | null>(null);
   const layer = useRef<import("leaflet").LayerGroup | null>(null);
+  const fitted = useRef("");
   const select = useRef(onSelect);
+  const mapClick = useRef(onMapClick);
   useEffect(() => {
     select.current = onSelect;
-  }, [onSelect]);
+    mapClick.current = onMapClick;
+  }, [onSelect, onMapClick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,6 +42,8 @@ export default function SpotMap({ points, routes = [], className = "h-80", onSel
           className: "cg-dark-tiles",
         }).addTo(map.current);
         layer.current = L.layerGroup().addTo(map.current);
+        map.current.on("click", (ev: import("leaflet").LeafletMouseEvent) => mapClick.current?.(ev.latlng.lat, ev.latlng.lng));
+        if (!points.length) map.current.setView([46.6, 2.4], 4); // nothing to show yet: Europe
       }
       const g = layer.current!;
       g.clearLayers();
@@ -51,12 +62,21 @@ export default function SpotMap({ points, routes = [], className = "h-80", onSel
       }
       const pts = points.filter((p) => !p.faded).map((p) => [p.lat, p.lon] as [number, number]);
       const all = pts.length ? pts : points.map((p) => [p.lat, p.lon] as [number, number]);
-      if (all.length) map.current.fitBounds(L.latLngBounds(all).pad(0.15), { maxZoom: 15 });
+      // refit only when the set of points changes (a faded draft marker moving doesn't pull the view back)
+      const key = JSON.stringify(all);
+      if (all.length && key !== fitted.current) {
+        fitted.current = key;
+        map.current.fitBounds(L.latLngBounds(all).pad(0.15), { maxZoom: 15 });
+      }
     })();
     return () => {
       cancelled = true;
     };
   }, [points, routes]);
+
+  useEffect(() => {
+    if (center && map.current) map.current.setView([center[0], center[1]], center[2]);
+  }, [center]);
 
   useEffect(() => () => {
     map.current?.remove();

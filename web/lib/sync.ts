@@ -71,7 +71,9 @@ export function merge(a: State, b: State): State {
   const custom = [...a.custom, ...b.custom].filter((c) => !gone(`custom:${c.id}`, c.created) && !customIds.has(c.id) && customIds.add(c.id));
   const trips = new Map<string, State["trips"][number]>();
   for (const t of [...(a.trips ?? []), ...(b.trips ?? [])]) if (!gone(`trip:${t.id}`, t.updated) && (!trips.has(t.id) || trips.get(t.id)!.updated < t.updated)) trips.set(t.id, t);
-  return migrate({ ...newer, history, feedback, vault, custom, deleted, trips: [...trips.values()], lists, notes, settings: mergeSettings(a.settings, b.settings) });
+  const tips = new Map<string, State["tips"][number]>();
+  for (const t of [...(a.tips ?? []), ...(b.tips ?? [])]) if (!gone(`tip:${t.id}`, t.updated) && (!tips.has(t.id) || tips.get(t.id)!.updated < t.updated)) tips.set(t.id, t);
+  return migrate({ ...newer, history, feedback, vault, custom, deleted, trips: [...trips.values()], tips: [...tips.values()], lists, notes, settings: mergeSettings(a.settings, b.settings) });
 }
 
 const fileFor = (id: string) => (id === "default" ? "cinegraph-memory.json" : `cinegraph-memory-${id}.json`);
@@ -79,7 +81,7 @@ const strip = (s: State): State => ({ ...s, settings: { ...s.settings, gistToken
 /** Does `merged` carry anything `local` didn't have (so it's worth applying)? */
 const gained = (local: State, merged: State) =>
   merged.history.length !== local.history.length || merged.vault.length !== local.vault.length ||
-  JSON.stringify(merged.trips) !== JSON.stringify(local.trips) ||
+  JSON.stringify(merged.trips) !== JSON.stringify(local.trips) || JSON.stringify(merged.tips ?? []) !== JSON.stringify(local.tips ?? []) ||
   Object.keys(merged.lists).length !== Object.keys(local.lists).length || JSON.stringify(merged.notes ?? {}) !== JSON.stringify(local.notes ?? {}) || merged.custom.length !== local.custom.length ||
   Object.keys(merged.deleted ?? {}).length !== Object.keys(local.deleted ?? {}).length || merged.updatedAt > local.updatedAt ||
   (merged.settings.tasteAt ?? 0) > (local.settings.tasteAt ?? 0);
