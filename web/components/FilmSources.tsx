@@ -145,7 +145,7 @@ export default function FilmSources({ f }: { f: Film }) {
           <a href={wiki.url} target="_blank" rel="noreferrer" className="text-xs text-accent">{T("Full article ↗")}</a>
         </div>
       )}
-      <p className="text-[11px] text-muted/80">
+      <p className="text-[11px] text-muted">
         {T("Scores: IMDb (official dataset), Wikidata (as recorded from each site, with its date), TMDB, MovieLens (GroupLens). Letterboxd and SensCritique publish no open ratings, so they are linked, not scored. Summary: Wikipedia, CC BY-SA. No site is scraped.")}</p>
     </section>
   );

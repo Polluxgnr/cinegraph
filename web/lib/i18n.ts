@@ -51,11 +51,6 @@ export function filmOverview(f: { ov?: string; ovf?: string }, lang: Lang = curr
   return lang === "fr" && f.ovf ? f.ovf : f.ov;
 }
 
-/** Title in the interface language (TMDB French title when there is one). */
-export function filmTitle(f: { t: string; tf?: string }, lang: Lang = currentLang()): string {
-  return lang === "fr" && f.tf ? f.tf : f.t;
-}
-
 /** An item's description in the interface language (places carry a French one from Wikidata). */
 export function itemDescription(meta: Record<string, unknown> | undefined, lang: Lang = currentLang()): string | undefined {
   const fr = meta?.description_fr;

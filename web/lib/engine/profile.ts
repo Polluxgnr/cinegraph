@@ -4,7 +4,6 @@
  */
 import { isFilmData, type DomainData, type FilmData } from "../data";
 import { ACTION_VALUE, SNOOZE_MS, type State } from "../store";
-import type { Film } from "../types";
 import { personIndex } from "../people";
 import { solveSPD } from "./linalg";
 
@@ -197,8 +196,4 @@ function foldInCF(d: FilmData, anchors: Anchor[]): Float32Array | null {
   if (!used) return null;
   for (let a = 0; a < k; a++) A[a * k + a] += 0.05;
   return Float32Array.from(solveSPD(A, rhs, k));
-}
-
-export function filmDecade(f: Film): number | null {
-  return f.y ? Math.floor(f.y / 10) * 10 : null;
 }

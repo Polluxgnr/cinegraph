@@ -195,7 +195,7 @@ function NewForYou({ d }: { d: FilmData }) {
           {([["out", "Out now"], ["soon", "Coming soon"]] as const).map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
                     className={`rounded-full px-4 py-1.5 font-display text-lg transition md:text-xl ${tab === k ? "bg-accent text-bg" : "text-muted hover:text-ink"}`}>
-              {T(l)}{k === "soon" && soon?.length ? <span className="ml-1 text-xs opacity-70">{soon.length}</span> : null}
+              {T(l)}{k === "soon" && soon?.length ? <span className="ml-1 text-xs">{soon.length}</span> : null}
             </button>
           ))}
         </div>

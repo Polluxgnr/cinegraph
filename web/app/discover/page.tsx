@@ -346,7 +346,7 @@ function FilmFilters({ T, kind, setKind, tags, tag, setTag, subs, sub, setSub, m
     ...(tag ? [[T(tag), () => setTag(null)] as [string, () => void]] : []),
     ...(sub ? [[T(sub), () => setSub(null)] as [string, () => void]] : []),
     ...(v.maxRt ? [[LENGTHS.find(([m]) => m === v.maxRt)?.[1] ?? "", () => set.maxRt(null)] as [string, () => void]] : []),
-    ...(v.decade ? [[`${v.decade}${T("s")}`, () => set.decade(null)] as [string, () => void]] : []),
+    ...(v.decade ? [[T("{n}s", { n: v.decade }), () => set.decade(null)] as [string, () => void]] : []),
     ...(v.lang ? [[`VO ${LANG_NAMES[v.lang] ?? v.lang}`, () => set.lang(null)] as [string, () => void]] : []),
     ...(v.group ? [[T(GROUPS.find((g) => g.id === v.group)?.label ?? v.group), () => set.group(null)] as [string, () => void]] : []),
     ...(v.anim ? [[T(ANIM.find(([a]) => a === v.anim)![1]), () => set.anim(null)] as [string, () => void]] : []),
@@ -391,7 +391,7 @@ function FilmFilters({ T, kind, setKind, tags, tag, setTag, subs, sub, setSub, m
           </Line>
           <Line label={T("Decade")}>
             <button className="chip text-xs" data-on={!v.decade} onClick={() => set.decade(null)}>{T("Any decade")}</button>
-            {DECADES.map((x) => <button key={x} className="chip text-xs" data-on={v.decade === x} onClick={() => set.decade(v.decade === x ? null : x)}>{x}{T("s")}</button>)}
+            {DECADES.map((x) => <button key={x} className="chip text-xs" data-on={v.decade === x} onClick={() => set.decade(v.decade === x ? null : x)}>{T("{n}s", { n: x })}</button>)}
           </Line>
           <Line label={T("Original language")}>
             <button className="chip text-xs" data-on={!v.lang} onClick={() => set.lang(null)}>{T("Any")}</button>
@@ -479,7 +479,7 @@ function GarageFilters({ T, counts, family, setFamily, makers, decades, maker, s
         </select>
         <select value={decade ?? ""} onChange={(e) => setDecade(e.target.value ? Number(e.target.value) : null)} className="chip bg-transparent text-xs" aria-label={T("Decade")} data-testid="decade">
           <option value="">{T("Any decade")}</option>
-          {decades.map((x) => <option key={x} value={x}>{x}{T("s")}</option>)}
+          {decades.map((x) => <option key={x} value={x}>{T("{n}s", { n: x })}</option>)}
         </select>
         <Link href={family ? `/compare/?f=${family}` : "/compare/"} className="chip text-xs">⚖️ {T("Compare")}</Link>
       </div>

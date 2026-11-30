@@ -94,6 +94,19 @@ describe("taste profile and ranking", () => {
     expect(recs[0].why).toMatch(/Crime Director|Title|crime|tone/i);
   });
 
+  it("rows of one page share scores: same results, and a new answer is taken into account", () => {
+    const d = world();
+    const s = withAnswers([[0, "loved"], [2, "loved"], [1, "disliked"]]);
+    const keys = (st: State, filter?: (e: { film?: Film }) => boolean) => recommend(d, st, { n: 10, explore: 0, filter }).map((r) => r.entity.key);
+    const first = keys(s);
+    keys(s, (e) => e.film?.k === "tv"); // another row on the same memory fills the caches differently
+    expect(keys(s)).toEqual(first); // cached scores give the same list
+    const fresh = withAnswers([[0, "loved"], [2, "loved"], [1, "disliked"]]);
+    expect(keys(fresh)).toEqual(first); // and so does a cold start on an equal memory
+    const changed = withAnswers([[0, "disliked"], [2, "disliked"], [1, "loved"], [3, "loved"]]);
+    expect(keys(changed)).not.toEqual(first); // a new memory is never served stale scores
+  });
+
   it("predicts a higher match for the liked side", () => {
     const d = world();
     const s = withAnswers([[0, "loved"], [2, "loved"], [1, "disliked"]]);

@@ -144,7 +144,7 @@ export default function AddPage() {
           </ul>
         </section>
       )}
-      <p className="text-xs text-muted/70">{T("Spaces:")}{" "}{DOMAINS.map((x) => x.short).join(" · ")}{T(". Link previews come from noembed.com / microlink.io.")}</p>
+      <p className="text-xs text-muted">{T("Spaces:")}{" "}{DOMAINS.map((x) => x.short).join(" · ")}{T(". Link previews come from noembed.com / microlink.io.")}</p>
     </div>
   );
 }

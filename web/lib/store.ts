@@ -21,7 +21,6 @@ export type Action =
   | "later"
   | "never";
 
-export const SEEN_ACTIONS: Action[] = ["fav", "loved", "liked", "ok", "disliked", "dropped", "watching"];
 /** Answers that mean "I've seen / tried it all" (sagas, progress, lists marked done). */
 export const DONE_ACTIONS: Action[] = ["fav", "loved", "liked", "ok", "disliked", "dropped"];
 export const isDone = (a?: string) => !!a && (DONE_ACTIONS as string[]).includes(a);
@@ -645,10 +644,6 @@ export function removeCustom(id: string) {
 
 export function setSpace(space: string) {
   if (state.settings.space !== space) setSettings({ space });
-}
-
-export function exportJSON(): string {
-  return JSON.stringify(state, null, 1);
 }
 
 export { deleteTrip, toggleTripSpot, tripFor, updateTrip } from "./trips";

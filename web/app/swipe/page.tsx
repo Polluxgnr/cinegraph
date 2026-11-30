@@ -197,7 +197,7 @@ function Deck({ domain }: { domain: string }) {
         </div>
       </div>
       {card && (
-        <p className="mt-3 hidden w-full text-[11px] leading-relaxed text-muted/70 md:block">
+        <p className="mt-3 hidden w-full text-[11px] leading-relaxed text-muted md:block">
           {T("Why this card: uncertainty")}{" "}{card.info.uncertainty}{T(", novelty")}{" "}{card.info.coverage}{T(", likely known")}{" "}{Math.round(card.info.pSeen * 100)}%.
         </p>
       )}

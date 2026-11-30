@@ -167,6 +167,61 @@ the films Home (`/tonight/` leads there).
 The review reader now lives in this repository (`agora/`, its own `config.toml` and `data/` stay out of git). The app
 has an "Ask people" page and asks it from film, place, recipe, brand, team and athlete pages.
 
+## Full audit (November 30)
+
+Repository, history and live site. Measured, not estimated, unless a line says so.
+
+### Findings by severity
+
+| Severity | Finding | Status |
+|---|---|---|
+| High | Every space other than Films first downloaded the whole film catalogue (~6.6 MB): Style took 7.1 s to show a card | **Fixed**: 1.5 s, 180 KB (`lib/hooks.ts`) |
+| High | Agora (local server on 127.0.0.1) accepted any `Host`: a site re-pointing its domain at 127.0.0.1 (DNS rebinding) could run searches on your model or rewrite your profile | **Fixed**: only 127.0.0.1 / localhost answered (`agora/agora/server.py`), tested |
+| High | Agora's tests never ran in CI | **Fixed**: own CI job (live tests excluded) |
+| High | Sports showed an empty page when ESPN answered without its CORS header (intermittent) | **Fixed**: the request is retried with a fresh URL, twice |
+| Medium | Films Home: ~10 rankings rebuilt the profile and every title's features: 2.3 s of blocked CPU | **Fixed**: 0.5-0.9 s, identical results, tested |
+| Medium | Accessibility (axe, WCAG 2 AA, 11 pages on phone): an unnamed select (critical), 7 links distinguished by colour only, 3 low-contrast texts | **Fixed** |
+| Medium | First visit to Films downloads ~7.6 MB (catalogue 3 MB, vectors 2.9 MB): 17 s on desktop, 36 s on a 4G phone | Open, see to-do 1 |
+| Medium | The November genre/kind ranker features cost 1.7 points of HR@10 on users with few answers (0.630 → 0.613) while helping on your own answers | Open, see to-do 2 |
+| Low | Agora trusts the origin `https://polluxgnr.github.io`, shared by all of the owner's GitHub Pages sites | Open, see to-do 3 |
+| Low | Six exported functions unused; ten interface strings untranslated ("Rugby league", decades read "2010s" in French) | **Fixed** (French: every string except proper names) |
+| Low | README out of date (seven spaces, old Sports, garage and Style lines, missing sources) | **Fixed** |
+
+**No secret anywhere**: working tree and full git history scanned for GitHub, Anthropic and Google keys, private
+keys, JWTs and the private Gist id. The GitHub token is stored encrypted with a non-extractable browser key; the CSP
+has no `unsafe-eval`; Agora binds to 127.0.0.1 only.
+
+### Recommendation quality (weekly pipeline, against the previous audit)
+
+| | HR@10 | NDCG@10 |
+|---|---|---|
+| Blend, 1,000 MovieLens users | 0.867 (was 0.873) | 0.380 (was 0.368) |
+| Most popular (baseline) | 0.596 (was 0.606) | 0.165 (was 0.158) |
+| App engine, 300 held-out users, reference weights | 0.630 (was 0.603) | 0.181 (was 0.156) |
+| App engine, current weights | 0.613 (was 0.600) | 0.179 (was 0.156) |
+
+The app engine gained about 3 points since the last audit (stronger collaborative filtering, November 24).
+
+### Pipeline
+
+Weekly build: 40-70 min, 1 failure in the last 12 runs (early, 8 min). Failure modes are covered: a source that
+times out keeps last week's export (curated car specs still applied), GeoNames is cached for two months, French
+names and photos are fetched in small batches. The brands' shops mostly refuse automated clients; this is not worked
+around.
+
+### To-do, by priority
+
+| # | What | Why | Effort |
+|---|---|---|---|
+| 1 | Load the film vectors after the first screen, and ship the Home a small "top titles" slice of the catalogue | First visit 7.6 MB → ~3 MB, ~2x faster on phones | 1-2 days |
+| 2 | Turn the genre/kind features on only past ~30 answers, then re-run `tune.eval.ts` | Recover the 1.7 points on new users without losing your own gains | ½ day |
+| 3 | Agora: a per-install key the app sends, instead of trusting the whole github.io origin | Only CineGraph can call it | ½ day |
+| 4 | Sports: say "ESPN is unavailable, retry" instead of an empty list when every retry fails | Clarity | 1 h |
+| 5 | A size budget in CI (fail when a published file grows by more than 20%) | Keeps the speed gains | 2 h |
+| 6 | Unit tests for syncing comments and YouTube subscriptions between devices | Only covered end-to-end today | 1 h |
+| 7 | Cache Wikidata answers between weekly builds | Build time and timeouts | 1 day |
+| 8 | Free disk space on the owner's PC (96% full) | Local builds and tests were cut short | — |
+
 ## Speed audit (November 30)
 
 Measured on the live site with a fresh browser (desktop; a phone on 4G with a 4x slower CPU for the first visit).

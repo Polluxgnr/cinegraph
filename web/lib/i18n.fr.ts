@@ -1272,5 +1272,20 @@ export const FR: Record<string, string> = {
  "Film festivals": "Festivals de cinéma",
  "Arts festivals": "Festivals d'art",
  "Sports events": "Événements sportifs",
- "World's fairs": "Expositions universelles"
+ "World's fairs": "Expositions universelles",
+ "Test matches": "Tests internationaux",
+ "Rugby league": "Rugby à XIII",
+ "World Cup qualifiers (Europe)": "Qualifications Coupe du monde (Europe)",
+ "Women's Champions League": "Ligue des champions féminine",
+ "Nations League": "Ligue des nations",
+ "Club World Cup": "Coupe du monde des clubs",
+ "Web application": "Application web",
+ "NCAA (men)": "NCAA (hommes)",
+ "NCAA (women)": "NCAA (femmes)",
+ "Première Ligue (women)": "Première Ligue (féminine)",
+ "WSL (women)": "WSL (féminine)",
+ "AFL (Aussie rules)": "AFL (football australien)",
+ "Lacrosse (PLL)": "Crosse (PLL)",
+ "{n}s": "années {n}",
+ "Space": "Espace"
 };

@@ -164,8 +164,3 @@ export function calibration(d: DomainData, s: State): number {
   const n = Object.values(s.feedback).filter((f) => f.domain === d.name && ACTION_VALUE[f.action] != null).length;
   return Math.min(1, Math.sqrt(n / 60));
 }
-
-export function entityOf(d: DomainData, key: string): Entity | undefined {
-  const r = d.index.get(key);
-  return r == null ? undefined : d.entities[r];
-}
