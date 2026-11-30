@@ -42,4 +42,10 @@ it("profile the engine", () => {
   t("nextCard 1", () => nextCard(d, s));
   t("nextCard 2", () => nextCard(d, s));
   t("recommend", () => recommend(d, s, { n: 20 }));
+  // a films Home: ~10 rankings in a row on one memory of 300 answers
+  const big = emptyState();
+  for (let i = 0; i < 300; i++) { const k = entities[i * 37 % entities.length].key; big.feedback[k] = { key: k, domain: "films", action: i % 3 ? "liked" : "disliked", at: i }; }
+  t("home: 10 rankings", () => { for (let i = 0; i < 10; i++) recommend(d, big, { n: 16, filter: i % 2 ? (e) => e.film?.k === "movie" : undefined }); });
+  t("home: 10 rankings again", () => { for (let i = 0; i < 10; i++) recommend(d, big, { n: 16, filter: i % 2 ? (e) => e.film?.k === "movie" : undefined }); });
+  t("my list: 50 scoreOne", () => { for (let i = 0; i < 50; i++) scoreOne(d, big, i * 11); });
 });

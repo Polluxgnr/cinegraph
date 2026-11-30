@@ -5,6 +5,7 @@ import { useT } from "@/lib/i18n";
 import { useState } from "react";
 import Connectors from "@/components/Connectors";
 import PairDevice from "@/components/PairDevice";
+import { HomeAirport } from "@/components/PlaceTravel";
 import ProfileSwitcher from "@/components/ProfileSwitcher";
 import { DOMAINS } from "@/lib/domains";
 import { relearn } from "@/lib/engine/learn";
@@ -109,6 +110,10 @@ export default function Settings() {
         <a href={asset("/import/")} className="btn-ghost text-sm">{T("Open Import & connect →")}</a>
       </Section>
 
+      <Section id="travel" title={T("Travel")} hint={T("Destinations price flights and open flight searches from this airport.")}>
+        <label className="flex flex-wrap items-center gap-2 text-sm">{T("Home airport")} <HomeAirport /></label>
+      </Section>
+
       <Section id="ai" title={T("AI (optional)")} hint="Your Anthropic API key enables smarter search parsing and a written taste portrait. Stored only in this browser, never synced.">
         <Secret value={s.anthropicKey} placeholder={T("sk-ant-…")} onSave={(v) => setSettings({ anthropicKey: v || undefined })} />
       </Section>
@@ -131,7 +136,7 @@ export default function Settings() {
       </Section>
 
       {msg && <p className="fixed bottom-24 left-1/2 z-40 max-w-[90vw] -translate-x-1/2 rounded-xl bg-panel-2 px-4 py-2 text-sm shadow-xl md:bottom-6">{msg}</p>}
-      <p className="text-xs text-muted/70">
+      <p className="text-xs text-muted">
         {T("Data: TMDB (this product uses the TMDB API but is not endorsed or certified by TMDB), Wikidata & Wikimedia Commons (CC0 / CC BY-SA), Wikipedia (CC BY-SA), GeoNames (CC BY 4.0), Open-Meteo (CC BY 4.0), MovieLens (GroupLens), TheMealDB, Deezer API, YouTube RSS, ESPN's public scores feed. Streaming availability: TMDB / JustWatch.")}</p>
     </div>
   );

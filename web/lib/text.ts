@@ -1,5 +1,6 @@
 import { effortOf, formatMinutes, timeOf } from "./recipe";
 import type { Entity } from "./types";
+import { t } from "./i18n";
 /** Same normalisation as backend/cinegraph/textnorm.py, so matching behaves identically. */
 const ARTICLES = ["the ", "a ", "an ", "le ", "la ", "les ", "l ", "un ", "une ", "el ", "il ", "lo ", "der ", "die ", "das "];
 const ROMAN: [string, string][] = [[" ii", " 2"], [" iii", " 3"], [" iv", " 4"], [" v", " 5"]];
@@ -76,6 +77,8 @@ export function itemFacts(e: { domain: string; item?: { meta?: Record<string, un
     if (t) out.push(`⏱ ${formatMinutes(t)}`);
     out.push(effortOf(r));
   }
+  // places: what a mid-range holiday day costs there (World Bank price levels, see lib/travel.ts)
+  if (e.domain === "places" && Array.isArray(m.day) && typeof m.day[1] === "number") out.push(t("≈ {n} € a day", { n: m.day[1] }));
   if (num(m.price)) {
     const p = fmtPrice(num(m.price), m.price_approx === true);
     out.push(m.kind === "brand" ? `pieces around ${p}` : m.price_kind === "from" ? `from ${p}` : m.price_kind === "market" ? `${p} (market)` : m.price_kind === "new" ? `${p} new` : p);
@@ -84,7 +87,7 @@ export function itemFacts(e: { domain: string; item?: { meta?: Record<string, un
 }
 
 /** Useful places to go next for anything, by space (searches only: no tracking, no affiliate). */
-export function exploreLinks(e: { domain: string; title: string; subtitle: string; film?: { y?: number; k?: string } }): Record<string, string> {
+export function exploreLinks(e: { domain: string; title: string; subtitle: string; film?: { y?: number; k?: string }; item?: { meta?: Record<string, unknown> } }): Record<string, string> {
   const q = (s: string) => encodeURIComponent(s);
   const t = e.title;
   switch (e.domain) {
@@ -110,13 +113,24 @@ export function exploreLinks(e: { domain: string; title: string; subtitle: strin
         "Best time to go": `https://www.google.com/search?q=${q(`best time to visit ${t}`)}`,
         "Videos": `https://www.youtube.com/results?search_query=${q(`${t} travel guide 4k`)}`,
       };
-    case "cars":
+    case "cars": {
+      const fam = e.item?.meta?.family;
+      if (fam && fam !== "car") {
+        // motorbikes, bicycles, boards, aircraft, boats...: reviews, second-hand listings, the encyclopedia
+        return {
+          "Video reviews": `https://www.youtube.com/results?search_query=${q(`${t} review`)}`,
+          "Second-hand (leboncoin)": `https://www.leboncoin.fr/recherche?text=${q(t)}`,
+          Wikipedia: `https://en.wikipedia.org/wiki/Special:Search?search=${q(t)}`,
+          ...(fam === "moto" ? { Sound: `https://www.youtube.com/results?search_query=${q(`${t} exhaust sound`)}` } : {}),
+        };
+      }
       return {
         "Video reviews": `https://www.youtube.com/results?search_query=${q(`${t} review`)}`,
         "For sale (La Centrale)": `https://www.lacentrale.fr/listing?makesModelsCommercialNames=&searchText=${q(t)}`,
         "For sale (AutoScout24)": `https://www.autoscout24.fr/lst?search=${q(t)}`,
         "Sound": `https://www.youtube.com/results?search_query=${q(`${t} exhaust sound`)}`,
       };
+    }
     case "brands":
       return {
         Instagram: `https://www.instagram.com/explore/search/keyword/?q=${q(t)}`,

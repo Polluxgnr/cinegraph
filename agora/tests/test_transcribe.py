@@ -33,7 +33,7 @@ def client(monkeypatch):
     monkeypatch.setattr(tx, "load_model", lambda *a: FakeWhisper())
     monkeypatch.setattr(tx, "decode_audio", lambda p: p.read_bytes() and b"decoded")
     monkeypatch.setattr(tx, "settings", lambda: {**tx.DEFAULTS})
-    return TestClient(server.app)
+    return TestClient(server.app, base_url="http://127.0.0.1:8765")  # the server answers only to its own host
 
 
 def events(resp):

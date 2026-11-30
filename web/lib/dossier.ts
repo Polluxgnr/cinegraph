@@ -5,7 +5,7 @@
  */
 import { loadSpace } from "./custom";
 import { manifest } from "./data";
-import { actionLabel, DOMAIN, DOMAINS } from "./domains";
+import { actionLabel, DOMAINS } from "./domains";
 import { summarise, summaryText } from "./engine/summary";
 import { getState } from "./store";
 
@@ -69,5 +69,4 @@ export async function buildDossier(): Promise<string> {
   return out.join("\n");
 }
 
-export const domainLabel = (d: string) => DOMAIN[d]?.label ?? d;
 export { actionLabel };

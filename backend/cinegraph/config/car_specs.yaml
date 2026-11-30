@@ -1,7 +1,8 @@
 # Dream-garage spec sheet: approximate figures (manufacturer data, rounded), editable. Each entry enriches the
 # catalogue car with the same title, or adds it when Wikidata doesn't have that model or version.
 # Fields: maker, year, engine (layout + fuel), cyl (cylinders, 0 = electric/rotary), litres, hp, nm,
-# seats, drive (RWD/AWD/FWD/4WD), gearbox, zero100 (s), vmax (km/h), kg (curb weight), body, price [euros, new|market|from], wiki (en.wikipedia page).
+# seats, drive (RWD/AWD/FWD/4WD), gearbox, zero100 (s), vmax (km/h), kg (curb weight), body, price [euros, new|market|from], wiki (en.wikipedia page),
+# family (moto, scooter, air... for the garage's other families; car when absent), span (wingspan, m).
 cars:
   Porsche 911 GT3 (992):     {maker: Porsche, year: 2021, engine: Flat-6 petrol, cyl: 6, litres: 4.0, hp: 510, nm: 470, seats: 2, drive: RWD, gearbox: Manual / PDK, zero100: 3.4, vmax: 318, kg: 1435, body: Coupé, price: [200000, new], wiki: Porsche_911_GT3}
   Porsche 911 RSR:           {maker: Porsche, year: 2017, engine: Flat-6 petrol, cyl: 6, litres: 4.2, hp: 515, seats: 1, drive: RWD, gearbox: Sequential, kg: 1245, body: Race car, price: [1000000, market], wiki: Porsche_911_RSR}
@@ -57,3 +58,11 @@ cars:
   Ford Bronco Raptor:        {maker: Ford, year: 2022, engine: V6 twin-turbo petrol, cyl: 6, litres: 3.0, hp: 418, seats: 5, drive: 4WD, gearbox: Automatic, kg: 2600, body: Off-roader, price: [90000, new], wiki: Ford_Bronco}
   DeLorean DMC-12:           {maker: DeLorean Motor Company, year: 1981, engine: V6 petrol, cyl: 6, litres: 2.85, hp: 130, seats: 2, drive: RWD, gearbox: Manual, zero100: 10.5, vmax: 210, kg: 1230, body: Coupé, price: [65000, market], wiki: DeLorean_DMC-12}
   Mazda MX-5 (NA):           {maker: Mazda, year: 1989, engine: Inline-4 petrol, cyl: 4, litres: 1.6, hp: 116, seats: 2, drive: RWD, gearbox: Manual, zero100: 8.7, vmax: 195, kg: 960, body: Roadster, price: [12000, market], wiki: Mazda_MX-5_(NA)}
+  # other families of the garage
+  Ducati Panigale V4 S:      {family: moto, maker: Ducati, year: 2018, engine: V4 petrol, cyl: 4, litres: 1.1, hp: 214, nm: 124, seats: 2, kg: 195, body: Sport bike, price: [30000, new], wiki: Ducati_Panigale_V4}
+  Kawasaki Ninja H2R:        {family: moto, maker: Kawasaki, year: 2015, engine: Inline-4 supercharged petrol, cyl: 4, litres: 1.0, hp: 310, seats: 1, kg: 216, body: Track bike, price: [55000, new], wiki: Kawasaki_Ninja_H2}
+  Honda CB750 (1969):        {family: moto, maker: Honda, year: 1969, engine: Inline-4 petrol, cyl: 4, litres: 0.74, hp: 67, seats: 2, kg: 218, body: Standard, price: [20000, market], wiki: Honda_CB750}
+  BMW R 1250 GS:             {family: moto, maker: BMW Motorrad, year: 2019, engine: Boxer twin petrol, cyl: 2, litres: 1.25, hp: 136, nm: 143, seats: 2, kg: 249, body: Adventure, price: [20000, new], wiki: BMW_R1250GS}
+  Vespa GTS 300:             {family: scooter, maker: Piaggio, year: 2008, engine: Single-cylinder petrol, cyl: 1, litres: 0.28, hp: 23, seats: 2, kg: 160, body: Scooter, price: [7000, new], wiki: Vespa_GTS}
+  Cessna 172:                {family: air, maker: Cessna, year: 1956, engine: Flat-4 petrol, cyl: 4, hp: 180, seats: 4, kg: 767, span: 11.0, body: Light aircraft, price: [450000, new], wiki: Cessna_172}
+  Robinson R44:              {family: air, maker: Robinson Helicopter, year: 1992, engine: Flat-6 petrol, cyl: 6, hp: 245, seats: 4, kg: 680, body: Helicopter, price: [500000, new], wiki: Robinson_R44}

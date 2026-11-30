@@ -65,7 +65,7 @@ export default function SportsPage() {
           ))}
         </div>
       </section>
-      <p className="text-[11px] text-muted/80">{T("Data: ESPN's public scores feed. Odds are shown for information only, when bookmakers publish them for a fixture.")}</p>
+      <p className="text-[11px] text-muted">{T("Data: ESPN's public scores feed. Odds are shown for information only, when bookmakers publish them for a fixture.")}</p>
     </div>
   );
 }

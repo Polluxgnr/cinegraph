@@ -21,7 +21,6 @@ export type Action =
   | "later"
   | "never";
 
-export const SEEN_ACTIONS: Action[] = ["fav", "loved", "liked", "ok", "disliked", "dropped", "watching"];
 /** Answers that mean "I've seen / tried it all" (sagas, progress, lists marked done). */
 export const DONE_ACTIONS: Action[] = ["fav", "loved", "liked", "ok", "disliked", "dropped"];
 export const isDone = (a?: string) => !!a && (DONE_ACTIONS as string[]).includes(a);
@@ -114,6 +113,7 @@ export interface Settings {
   followAt?: Record<string, number>; // when each follow changed (sync merges per person; a removal keeps its date)
   sportsTeams?: string[]; // teams and players you follow in Sports
   ytSubs?: string[]; // YouTube channels you subscribed to here (names); your account's subscriptions count too
+  homeAirport?: string; // IATA code flights are priced from in Destinations (default CDG, Paris)
   agoraUrl?: string; // your local Agora (multi-platform review reader), default http://127.0.0.1:8765
   tasteAt?: number; // last change to the settings that follow you across devices (following, swipeFilters)
 }
@@ -148,6 +148,21 @@ export interface Trip {
   updated: number;
 }
 
+/** A cool find you keep on your map: a cliff-diving spot, a good deal, a restaurant, a review... */
+export interface Tip {
+  id: string;
+  title: string;
+  category: string; // see TIP_CATEGORIES in lib/tips.ts
+  note?: string;
+  url?: string;
+  lat: number;
+  lon: number;
+  where?: string; // the place it was searched from or found near ("Marseille, France")
+  source?: string; // manual | agora
+  created: number;
+  updated: number;
+}
+
 export interface State {
   v: 1;
   feedback: Record<string, Feedback>;
@@ -165,7 +180,9 @@ export interface State {
   settings: Settings;
   /** trips you're planning: spots per day, like a travel journal */
   trips: Trip[];
-  /** deletions, so they sync: "list:<key>" | "custom:<id>" | "trip:<id>" | "vault:<id>" | "hist:<key>|<at>" -> when */
+  /** your map of cool finds (Destinations → Map) */
+  tips: Tip[];
+  /** deletions, so they sync: "list:<key>" | "custom:<id>" | "trip:<id>" | "tip:<id>" | "vault:<id>" | "hist:<key>|<at>" -> when */
   deleted: Record<string, number>;
   spotify?: {
     connectedAt: number;
@@ -190,6 +207,7 @@ export function emptyState(): State {
     learned: { ranker: {}, arms: {} },
     custom: [],
     trips: [],
+    tips: [],
     deleted: {},
     imports: {},
     settings: {
@@ -567,7 +585,7 @@ export function setList(key: string, domain: string, status: ListEntry["status"]
 }
 
 /** Settings that are part of your taste and sync across devices; everything else stays with the device. */
-export const SYNCED_SETTINGS = ["following", "swipeFilters", "sportsTeams"] as const;
+export const SYNCED_SETTINGS = ["following", "swipeFilters", "sportsTeams", "homeAirport"] as const;
 
 export function setSettings(patch: Partial<Settings>) {
   update((s) => {
@@ -628,8 +646,5 @@ export function setSpace(space: string) {
   if (state.settings.space !== space) setSettings({ space });
 }
 
-export function exportJSON(): string {
-  return JSON.stringify(state, null, 1);
-}
-
 export { deleteTrip, toggleTripSpot, tripFor, updateTrip } from "./trips";
+export { addTip, removeTip, updateTip } from "./tips";

@@ -189,3 +189,6 @@ body::before {
 @keyframes hero-settle { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
 .hero-backdrop { animation: hero-settle 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) { .hero-backdrop { animation: none; } }
+
+/* a link inside a sentence must not rely on colour alone (WCAG 1.4.1) */
+p a.text-accent, li > p a.text-accent { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }

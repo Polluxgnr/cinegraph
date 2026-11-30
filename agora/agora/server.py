@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, File, Form, UploadFile
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
@@ -30,6 +31,9 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="agora", lifespan=lifespan)
+# Only this PC may talk to it by name: a website whose domain is re-pointed at 127.0.0.1 ("DNS rebinding") would
+# otherwise reach the API as if it were the page itself and run searches or rewrite your profile.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]"])
 
 # CineGraph (your taste app on GitHub Pages) may ask questions from the browser; nothing else may.
 # Chrome asks public pages for permission before they reach 127.0.0.1 ("local network access"), and the

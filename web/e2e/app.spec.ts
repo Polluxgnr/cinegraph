@@ -495,3 +495,179 @@ test("ask page: the transcript panel says when Agora is off", async ({ page }) =
   await expect(page.getByTestId("transcript")).toContainText("Agora is not running");
   await expect(page.getByTestId("transcript")).toContainText("python -m agora");
 });
+
+// ------------------------------------------------------------------ destinations: tips map, events, flights, day cost
+test.describe("destinations planning", () => {
+// the service worker would fetch the catalogue's side files itself, past the mocks
+test.use({ serviceWorkers: "block" });
+
+const EVENTS = [
+  { id: "Q1143768", name: "Falles", fr: "Fallas", kind: "festival", pop: 40, cc: ["ES"], lat: 39.47, lon: -0.37, where: "Valencia", months: [2], next: "2099-03-15", past: ["2026-03-15"] },
+  { id: "Q1", name: "La Mercè", kind: "festival", pop: 30, cc: ["ES"], lat: 41.38, lon: 2.17, where: "Barcelona", months: [8] },
+  { id: "Q2", name: "Primavera Sound", kind: "music", pop: 35, cc: ["ES"], lat: 41.41, lon: 2.22, where: "Barcelona", months: [5], next: "2099-06-01" },
+  { id: "Q3", name: "1992 Summer Olympics", kind: "sport", pop: 90, cc: ["ES"], lat: 41.36, lon: 2.15, where: "Barcelona", months: [6], date: "1992-07-25", end: "1992-08-09" },
+];
+
+async function mockPlaces(page: Page) {
+  await page.route("**/data/places/events.json*", (r) => r.fulfill({ json: EVENTS }));
+  // the catalogue as built, plus what this week's pipeline adds to Barcelona (ISO code, day cost, price level)
+  await page.route("**/data/places/items.json*", async (r) => {
+    const items = await (await r.fetch()).json();
+    for (const it of items) if (it.id === "places:Q1492") it.meta = { ...it.meta, cc: "ES", day: [50, 110, 240], plr: 0.82 };
+    await r.fulfill({ json: items });
+  });
+  await page.route("https://tile.openstreetmap.org/**", (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: "<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256'/>" }));
+  await page.route("https://query.wikidata.org/**", (r) => r.fulfill({ json: { results: { bindings: [] } } }));
+  await page.route("https://*open-meteo.com/**", (r) => r.fulfill({ status: 503, body: "" }));
+}
+
+test("destinations: flight estimate and searches, cost of a day, events by month", async ({ page }) => {
+  await mockPlaces(page);
+  await open(page, "/item/?k=places%3AQ1492");
+  const budget = page.getByTestId("budget");
+  await expect(budget.getByTestId("flight-estimate")).toContainText("€");
+  await expect(budget).toContainText(/\d+ km/);
+  await expect(budget.getByRole("link", { name: /Skyscanner/ })).toHaveAttribute("href", /cdg\/bcn/);
+  await expect(budget.getByRole("link", { name: /Google Flights/ })).toHaveAttribute("href", /google\.com\/travel\/flights/);
+  await expect(budget.getByTestId("day-cost")).toContainText("110");
+  await expect(budget).toContainText("18% lower than in France");
+  // from Barcelona itself, no flight
+  await budget.getByTestId("home-airport").selectOption("BCN");
+  await expect(budget).toContainText("Close to home");
+
+  const ev = page.getByTestId("place-events");
+  await expect(ev).toContainText("La Mercè");
+  await expect(ev).toContainText("Primavera Sound");
+  await expect(ev).not.toContainText("Falles"); // Valencia is 300 km away
+  await ev.getByRole("button", { name: /^September/ }).click();
+  await expect(ev).toContainText("La Mercè");
+  await expect(ev).not.toContainText("Primavera Sound");
+  await ev.getByRole("button", { name: /^September/ }).click(); // back to the whole year
+  await ev.getByRole("button", { name: /^Past/ }).click();
+  await expect(ev).toContainText("1992 Summer Olympics");
+  expect(await cspViolations(page)).toEqual([]);
+});
+
+test("events: filter by month, kind and past or upcoming", async ({ page }) => {
+  await mockPlaces(page);
+  await open(page, "/events/");
+  const list = page.locator("main ul");
+  await expect(list).toContainText("Falles");
+  await expect(list).not.toContainText("1992 Summer Olympics");
+  await page.getByRole("button", { name: /Music festivals/ }).click();
+  await expect(page.getByTestId("event-count")).toHaveText("1 events");
+  await expect(list).toContainText("Primavera Sound");
+  await page.getByRole("button", { name: /Music festivals/ }).click();
+  await page.getByTestId("event-month").selectOption("2");
+  await expect(list).toContainText("Falles");
+  await expect(list).not.toContainText("Primavera Sound");
+  await page.getByRole("tab", { name: "Past" }).click();
+  await page.getByTestId("event-month").selectOption("");
+  await expect(list).toContainText("1992 Summer Olympics");
+});
+
+test("tips map: add a tip from a searched destination, filter it, see it on the destination's page", async ({ page }) => {
+  await mockPlaces(page);
+  await open(page, "/map/");
+  const form = page.getByTestId("add-tip");
+  await form.getByLabel("Search a destination to place it…").fill("Barcel");
+  await form.getByRole("button", { name: /^Barcelona/ }).first().click();
+  await expect(page.getByTestId("tip-position")).toContainText("Barcelona");
+  await form.getByLabel("Title").fill("Bunkers del Carmel at sunset");
+  await form.getByLabel("Category").selectOption("view");
+  await form.getByLabel("Note").fill("Free, bring a drink");
+  await form.getByRole("button", { name: "Save to my map" }).click();
+  const list = page.getByTestId("tip-list");
+  await expect(list).toContainText("Bunkers del Carmel at sunset");
+  await page.getByTestId("tip-filters").getByRole("button", { name: /Restaurant/ }).click();
+  await expect(list).not.toContainText("Bunkers");
+  await page.getByTestId("tip-filters").getByRole("button", { name: /View & nature/ }).click();
+  await expect(list).toContainText("Bunkers");
+  // a click on the map places the next one
+  await page.locator(".leaflet-container").click({ position: { x: 60, y: 60 } });
+  await expect(page.getByTestId("tip-position")).toContainText("click the map to move it");
+
+  await page.waitForTimeout(1000);
+  await page.goto("/item/?k=places%3AQ1492");
+  await expect(page.getByTestId("place-tips")).toContainText("Bunkers del Carmel at sunset");
+  expect(await cspViolations(page)).toEqual([]);
+});
+
+test("Agora: save a place from a 'places' answer to my map", async ({ page }) => {
+  await mockPlaces(page);
+  await page.route("http://127.0.0.1:8765/api/meta", (r) => r.fulfill({ json: { ok: true } }));
+  await page.route("http://127.0.0.1:8765/api/search", (r) => r.fulfill({ contentType: "application/x-ndjson", body: [
+    { type: "sources", items: [{ id: 1, platform: "reddit", url: "https://reddit.com/r/marseille/1", title: "Cliff jumping" }] },
+    { type: "answer", answer: { tldr: "Sormiou is the classic [1].", places: [
+      { name: "Calanque de Sormiou", area: "Marseille, France", summary: "Deep water, 3-8 m rocks [1]", sources: [1], lat: 43.209, lon: 5.42, approx: true },
+      { name: "Somewhere vague", area: "Provence" },
+    ] } },
+  ].map((x) => JSON.stringify(x)).join("\n") + "\n" }));
+  await open(page, "/ask/");
+  await page.getByPlaceholder(/Ask:/).fill("Best cliff diving near Marseille?");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  const places = page.getByTestId("agora-places");
+  await expect(places).toContainText("Calanque de Sormiou");
+  await expect(places).toContainText("no position");
+  await places.getByRole("button", { name: "Save to my map" }).click();
+  await expect(places.getByRole("button", { name: "✓ On my map" })).toBeDisabled();
+  await page.waitForTimeout(1000); // memory is written to IndexedDB shortly after a change
+  await page.goto("/map/?cat=swim");
+  await expect(page.getByTestId("tip-list")).toContainText("Calanque de Sormiou");
+  await expect(page.getByTestId("tip-list")).toContainText("Agora");
+});
+});
+
+test.describe("garage families", () => {
+  // the published catalogue may predate families: tag a few of its items so these tests don't depend on this week's build
+  test.use({ serviceWorkers: "block" });
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/data/cars/items.json*", async (route) => {
+      const items = await (await route.fetch()).json();
+      items.forEach((it: { title: string; meta?: Record<string, unknown> }, i: number) => {
+        if (/Zonda|911/.test(it.title)) return; // the cars the other compare test uses
+        if (i % 5 === 1) it.meta = { ...it.meta, family: "moto", kind: "model", hp: 120, kg: 190 };
+        if (i % 5 === 2) it.meta = { ...it.meta, family: "air", kind: "model", seats: 4 };
+      });
+      Object.assign(items[1], { title: "Ducati Monster", subtitle: "Ducati · 1993" });
+      items[1].meta = { ...items[1].meta, maker: "Ducati", aliases: ["Il Mostro"], hp: 99 };
+      await route.fulfill({ json: items });
+    });
+  });
+
+  test("search: family chips, family filters and a nickname", async ({ page }) => {
+    await open(page, "/discover/?d=cars");
+    const fams = page.getByTestId("families");
+    await expect(fams.locator("[data-family='moto']")).toBeVisible();
+    await expect(fams.locator("[data-family='air']")).toBeVisible();
+    await fams.locator("[data-family='moto']").click();
+    await expect(page).toHaveURL(/f=moto/);
+    await expect(page.getByTestId("spec-hp")).toBeVisible();
+    await expect(page.getByTestId("spec-span")).toHaveCount(0); // wingspan is for aircraft
+    await page.getByRole("searchbox").fill("mostro");
+    await expect(page.locator("main article").first()).toContainText("Ducati Monster");
+    await page.getByTestId("spec-hp").getByRole("button", { name: "50–100 hp" }).click();
+    await expect(page.locator("main article").first()).toContainText("Ducati Monster");
+    await page.getByTestId("spec-hp").getByRole("button", { name: "150 hp +" }).click();
+    await expect(page.getByText("Nothing matches these filters.")).toBeVisible();
+  });
+
+  test("home: one chip per family leads to its search", async ({ page }) => {
+    await open(page, "/?d=cars");
+    const nav = page.getByTestId("garage-families");
+    await nav.locator("[data-family='air']").click();
+    await expect(page).toHaveURL(/\/discover\/\?f=air/);
+    await expect(page.getByTestId("families").locator("[data-family='air']")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("spec-seats")).toBeVisible();
+  });
+
+  test("compare stays within one family", async ({ page }) => {
+    await open(page, "/compare/?f=moto");
+    await expect(page.locator("h1")).toContainText("Motorbikes");
+    await page.getByTestId("compare-search").fill("Il Mostro");
+    await page.locator("ul button").filter({ hasText: "Ducati Monster" }).click();
+    await expect(page.getByTestId("compare-table")).toContainText("Ducati Monster");
+    await page.getByTestId("compare-search").fill("Zonda"); // a car: not offered next to a motorbike
+    await expect(page.locator("ul button")).toHaveCount(0);
+  });
+});

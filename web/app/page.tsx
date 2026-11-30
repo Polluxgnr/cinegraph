@@ -12,6 +12,7 @@ import FilmHero from "@/components/FilmHero";
 import Welcome from "@/components/Welcome";
 import TonightPanel from "@/components/TonightPanel";
 import RecCard, { detailHref, Progress, Row } from "@/components/RecCard";
+import { FAMILIES, type Family, familyCounts, familyOf } from "@/lib/garage";
 import type { DomainData, FilmData } from "@/lib/data";
 import { isFilmData } from "@/lib/data";
 import { DOMAIN } from "@/lib/domains";
@@ -33,7 +34,7 @@ const HERO: Record<string, { title: string; sub: string }> = {
   music: { title: "What do we listen to", sub: "Artists close to what you love, and a few to stretch your ears." },
   recipes: { title: "What do we cook", sub: "Dishes matched to your palate." },
   places: { title: "Where do we go next", sub: "Destinations shaped by where you loved being." },
-  cars: { title: "What goes in the garage", sub: "Your dream garage: icons, supercars, classics. No Kangoo." },
+  cars: { title: "What goes in the garage", sub: "Your dream garage: cars, motorbikes, bikes, boards, planes and boats. Icons and classics. No Kangoo." },
   brands: { title: "What's your style", sub: "Design-led and independent labels, the pieces you want, your Pinterest and Instagram finds." },
 };
 
@@ -51,6 +52,7 @@ export default function Home() {
       <Hero space={space} d={d} />
       <ConnectStrip space={space} />
       {space === "youtube" && <SubscriptionsRow d={d} />}
+      {space === "cars" && <GarageFamilies d={d} />}
       {isFilmData(d) && <ContinueRow films={d} />}
       <ForYou d={d} />
       <BecauseYouLiked d={d} />
@@ -63,6 +65,33 @@ export default function Home() {
       <Mine d={d} />
     </div>
   );
+}
+
+/** Dream garage: every family as a chip (straight to its search), then a row of picks for each family. */
+function GarageFamilies({ d }: { d: DomainData }) {
+  const T = useT();
+  const counts = useMemo(() => familyCounts(d.entities), [d]);
+  const fams = FAMILIES.filter((f) => counts.has(f.id));
+  if (fams.length < 2) return null;
+  return (
+    <div className="space-y-10">
+      <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" aria-label={T("Families")} data-testid="garage-families">
+        {fams.map((f) => (
+          <Link key={f.id} href={`/discover/?f=${f.id}`} className="card flex shrink-0 items-center gap-2 px-3 py-2 text-sm hover:border-accent" data-family={f.id}>
+            <span className="text-xl">{f.icon}</span>
+            <span><span className="block font-medium leading-tight">{T(f.label)}</span><span className="text-[11px] text-muted">{counts.get(f.id)!.toLocaleString()}</span></span>
+          </Link>
+        ))}
+      </nav>
+      {fams.filter((f) => f.id !== "car" && counts.get(f.id)! >= 4).map((f) => <FamilyRow key={f.id} d={d} family={f.id} label={`${f.icon} ${T(f.label)}`} />)}
+    </div>
+  );
+}
+
+function FamilyRow({ d, family, label }: { d: DomainData; family: Family; label: string }) {
+  const recs = useRecs(d, { n: 14, explore: 0.1, filter: (e) => familyOf(e) === family }, `garage|${family}`);
+  if (!recs?.length) return null;
+  return <Row title={label} href={`/discover/?f=${family}`}>{recs.map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}</Row>;
 }
 
 /** Until sync is on, answers live in one browser only: say so once there is something to lose. */
@@ -166,7 +195,7 @@ function NewForYou({ d }: { d: FilmData }) {
           {([["out", "Out now"], ["soon", "Coming soon"]] as const).map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
                     className={`rounded-full px-4 py-1.5 font-display text-lg transition md:text-xl ${tab === k ? "bg-accent text-bg" : "text-muted hover:text-ink"}`}>
-              {T(l)}{k === "soon" && soon?.length ? <span className="ml-1 text-xs opacity-70">{soon.length}</span> : null}
+              {T(l)}{k === "soon" && soon?.length ? <span className="ml-1 text-xs">{soon.length}</span> : null}
             </button>
           ))}
         </div>

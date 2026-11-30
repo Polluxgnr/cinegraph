@@ -70,10 +70,31 @@ export function sagaNext(d: FilmData, s: State): Set<string> {
   return out;
 }
 
+/**
+ * Your profile and lists, ready to score with. The state object is replaced on every change, so one context per
+ * (state, catalogue) is shared by every row of a page (a films Home ranks ~10 times: the profile was rebuilt each time).
+ */
+const ctxCache = new WeakMap<State, WeakMap<DomainData, Ctx>>();
+/** Scores that depend only on the context and the title, kept for the next row of the same page. */
+const scoreCache = new WeakMap<Ctx, { quick: Float32Array; feat: Map<number, Scored> }>();
+function scoresOf(c: Ctx, n: number) {
+  let m = scoreCache.get(c);
+  if (!m) scoreCache.set(c, (m = { quick: new Float32Array(n).fill(NaN), feat: new Map() }));
+  return m;
+}
 export function context(d: DomainData, s: State, profile?: Profile): Ctx {
+  if (!profile) {
+    const hit = ctxCache.get(s)?.get(d);
+    if (hit) return hit;
+  }
   const p = profile ?? buildProfile(d, s);
   const listed = new Set(Object.values(s.lists).filter((l) => l.status !== "done").map((l) => l.key));
-  return makeCtx(d, p, listed, isFilmData(d) ? sagaNext(d, s) : new Set());
+  const c = makeCtx(d, p, listed, isFilmData(d) ? sagaNext(d, s) : new Set());
+  if (!profile) {
+    if (!ctxCache.has(s)) ctxCache.set(s, new WeakMap());
+    ctxCache.get(s)!.set(d, c);
+  }
+  return c;
 }
 
 const STRONG = new Set(["Thriller", "Crime", "War", "Science Fiction", "Horror", "Mystery", "Action", "Western", "Documentary",
@@ -107,6 +128,7 @@ export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
   const n = o.n ?? 20;
   const c = context(d, s);
   const w = weights(s.learned.ranker[d.name]);
+  const memo = scoresOf(c, d.entities.length);
   // stage 1: cheap score over the whole catalogue
   const pre: { row: number; q: number }[] = [];
   for (let row = 0; row < d.entities.length; row++) {
@@ -114,7 +136,9 @@ export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
     if (!o.includeAnswered && c.p.answered.has(e.key) && !(o.includeListed && c.listed.has(e.key))) continue;
     if (!o.includeListed && c.listed.has(e.key) && c.p.answered.has(e.key)) continue;
     if (blocked(e, s) || (o.filter && !o.filter(e))) continue;
-    pre.push({ row, q: quickScore(c, row) + (o.boost?.get(e.key) ?? 0) });
+    let q = memo.quick[row];
+    if (Number.isNaN(q)) q = memo.quick[row] = quickScore(c, row);
+    pre.push({ row, q: q + (o.boost?.get(e.key) ?? 0) });
   }
   pre.sort((a, b) => b.q - a.q);
   // stage 2: full features + learned ranker on the best 600 (plus a random slice for exploration)
@@ -123,7 +147,8 @@ export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
   const scored: { row: number; p: number; sc: Scored }[] = [];
   for (const { row } of shortlist) {
     const e = d.entities[row];
-    const sc = features(c, row);
+    let sc = memo.feat.get(row);
+    if (!sc) memo.feat.set(row, (sc = features(c, row)));
     let z = 0;
     for (let i = 0; i < sc.x.length; i++) z += w[i] * sc.x[i];
     z += o.boost?.get(e.key) ?? 0;

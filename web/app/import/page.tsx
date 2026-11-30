@@ -72,7 +72,7 @@ export default function ImportPage() {
           <li>{T("In “Multiple formats”, set")}{" "}<b>{T("history")}</b> {T("to")}{" "}<b>JSON</b>{T(". Create the export; Google e-mails you a .zip (minutes to hours).")}</li>
           <li>{T("Drop the zip here: watched videos, channels you watch most, subscriptions and Watch later come in.")}</li>
         </ol>
-        <p className="text-xs text-muted/80">{T("YouTube's API no longer gives access to watch history or Watch later, so Takeout is the complete route.")}</p>
+        <p className="text-xs text-muted">{T("YouTube's API no longer gives access to watch history or Watch later, so Takeout is the complete route.")}</p>
         {drop("youtube", ".zip,.json,.html", async (f) => (await importYouTube(f)).summary)}
         <div id="connect-youtube" className="border-t border-line pt-3">
           <p className="mb-2 text-sm text-muted">{T("Or connect your account (liked videos with their length and likes, subscriptions, playlists):")}</p>
@@ -203,7 +203,7 @@ function PinterestForm({ onRun, busy }: { onRun: (url: string, space: string) =>
     <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (url.trim()) onRun(url.trim(), space); }}>
       <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://pinterest.com/you/your-board/"
              className="min-w-0 flex-1 rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
-      <select value={space} onChange={(e) => setSpace(e.target.value)} className="rounded-lg border border-line bg-panel px-2 py-2 text-sm">
+      <select aria-label={T("Space")} value={space} onChange={(e) => setSpace(e.target.value)} className="rounded-lg border border-line bg-panel px-2 py-2 text-sm">
         {DOMAINS.filter((d) => d.name !== "films").map((d) => <option key={d.name} value={d.name}>{d.emoji} {d.short}</option>)}
       </select>
       <button className="btn text-sm" disabled={busy}>{busy ? T("Importing…") : T("Import pins")}</button>
