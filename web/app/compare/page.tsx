@@ -6,7 +6,8 @@ import { useMemo, useState } from "react";
 import EntityImage from "@/components/EntityImage";
 import { detailHref } from "@/components/RecCard";
 import { COMPARE_ROWS, MAX_COMPARE, setCompare, toggleCompare, useCompare } from "@/lib/compare";
-import { useDomain } from "@/lib/hooks";
+import { FAMILIES, type Family, familyInfo, familyOf, garageNames, isFamily } from "@/lib/garage";
+import { useDomain, useQueryParam } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { fmtPrice, normTitle } from "@/lib/text";
 import type { Entity } from "@/lib/types";
@@ -20,19 +21,27 @@ const num = (e: Entity, k: string): number | undefined => {
   return typeof v === "number" && v > 0 ? v : undefined;
 };
 
-/** Cars side by side: every number with a bar, the best of each row lit, and what each one is for. */
+/** Garage items side by side, within one family (cars with cars, aircraft with aircraft): every number with a bar,
+ * the best of each row lit, and what each one is for. */
 export default function ComparePage() {
   const T = useT();
   const { data: d } = useDomain("cars");
   const keys = useCompare();
   const [q, setQ] = useState("");
-  const cars = useMemo(() => (d ? keys.map((k) => d.entities[d.index.get(k) ?? -1]).filter(Boolean) : []), [d, keys]);
+  const all = useMemo(() => (d ? keys.map((k) => d.entities[d.index.get(k) ?? -1]).filter(Boolean) : []), [d, keys]);
+  // the family being compared: the one asked for (?f=), else the one of the last thing added
+  const [fParam, setAsked] = useQueryParam("f");
+  const asked: Family | null = isFamily(fParam) ? fParam : null;
+  const family: Family = asked ?? (all.length ? familyOf(all[all.length - 1]) : "car");
+  const families = FAMILIES.filter((f) => f.id === family || all.some((c) => familyOf(c) === f.id));
+  const cars = all.filter((c) => familyOf(c) === family);
   const results = useMemo(() => {
     if (!d || q.trim().length < 2) return [];
     const w = normTitle(q).split(" ").filter(Boolean);
-    return d.entities.filter((e) => !keys.includes(e.key) && w.every((x) => normTitle(`${e.title} ${e.subtitle}`).includes(x)))
+    return d.entities.filter((e) => !keys.includes(e.key) && familyOf(e) === family && w.every((x) => normTitle(`${garageNames(e)} ${e.subtitle}`).includes(x)))
       .sort((a, b) => (num(b, "hp") ? 1 : 0) - (num(a, "hp") ? 1 : 0) || b.pop - a.pop).slice(0, 8);
-  }, [d, q, keys]);
+  }, [d, q, keys, family]);
+  const info = familyInfo(family);
   const rows = COMPARE_ROWS.filter((r) => cars.some((c) => num(c, r.key) != null));
   const text = (k: string) => cars.map((c) => String(c.item?.meta?.[k] ?? "—"));
 
@@ -41,15 +50,25 @@ export default function ComparePage() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[11px] uppercase tracking-[0.18em] text-muted">{T("Dream garage")}</p>
-          <h1 className="font-display text-4xl md:text-5xl">{T("Compare")}</h1>
-          <p className="text-sm text-muted">{T("Up to {n} cars side by side. Add them from a car's page or search here.", { n: MAX_COMPARE })}</p>
+          <h1 className="font-display text-4xl md:text-5xl">{T("Compare")} <span className="text-2xl text-muted">{info.icon} {T(info.label)}</span></h1>
+          <p className="text-sm text-muted">{T("Up to {n} side by side, within one family. Add them from their page or search here.", { n: MAX_COMPARE })}</p>
         </div>
-        {cars.length > 0 && <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => setCompare([])}>{T("Clear")}</button>}
+        {cars.length > 0 && <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => setCompare(keys.filter((k) => !cars.some((c) => c.key === k)))}>{T("Clear")}</button>}
       </header>
+
+      {families.length > 1 && (
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={T("Vehicle family")} data-testid="compare-families">
+          {families.map((f) => (
+            <button key={f.id} className="chip text-sm" role="radio" aria-checked={f.id === family} data-on={f.id === family} onClick={() => setAsked(f.id)}>
+              {f.icon} {T(f.label)} <span className="text-[10px] text-muted">{all.filter((c) => familyOf(c) === f.id).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {cars.length < MAX_COMPARE && (
         <div className="relative max-w-md">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Add a car: 911 GT3, Supra, Zonda…")} aria-label={T("Add a car")}
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={family === "car" ? T("Add a car: 911 GT3, Supra, Zonda…") : T("Add one: search by name or maker…")} aria-label={T("Add to the comparison")}
                  className="w-full rounded-xl border border-line bg-panel px-4 py-2.5 outline-none focus:border-accent" data-testid="compare-search" />
           {results.length > 0 && (
             <ul className="absolute z-20 mt-1 w-full overflow-hidden rounded-xl border border-line bg-panel shadow-xl">
@@ -67,7 +86,7 @@ export default function ComparePage() {
       )}
 
       {cars.length === 0 ? (
-        <p className="card p-6 text-muted">{T("Nothing to compare yet. Open a car and press “Compare”, or search above.")}</p>
+        <p className="card p-6 text-muted">{T("Nothing to compare yet. Open a model and press “Compare”, or search above.")}</p>
       ) : (
         <div className="-mx-4 overflow-x-auto px-4">
           <table className="w-full min-w-[560px] border-separate border-spacing-x-3 border-spacing-y-0 text-sm" data-testid="compare-table">
@@ -135,7 +154,7 @@ export default function ComparePage() {
               ))}
             </tbody>
           </table>
-          {cars.some((c) => num(c, "hp") == null) && <p className="mt-3 text-xs text-muted">{T("Cars without a spec sheet show “—”: figures exist for the curated models only.")}</p>}
+          {cars.some((c) => num(c, "hp") == null) && <p className="mt-3 text-xs text-muted">{T("“—” means the figure isn't known: Wikidata and the spec sheet don't have it yet.")}</p>}
         </div>
       )}
     </div>

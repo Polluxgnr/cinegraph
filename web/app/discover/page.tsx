@@ -12,9 +12,10 @@ import { GROUPS, groupTest, isAnimation, isAnime, subgenres } from "@/lib/groups
 import { cuisineOf, dietOf, type Diet, driveOf, engineOf, ENGINES, hpOf, ingredientText, MAINS, mainsOf, POWER, seatsOf, VIDEO_THEMES, videoScore, videoThemes } from "@/lib/facets";
 import type { FilmData } from "@/lib/data";
 import { DOMAIN } from "@/lib/domains";
+import { decadeOf, decadesIn, FAMILIES, type Family, familyCounts, familyOf, garageNames, inRange, isFamily, type Kind, KINDS, kindOf, makerOf, makersIn, SPEC_FILTERS } from "@/lib/garage";
 import { crowdRating, minutesOf, normTitle } from "@/lib/text";
 import type { Rec } from "@/lib/engine/recommend";
-import { useDomain, useSpace } from "@/lib/hooks";
+import { useDomain, useQueryParam, useSpace } from "@/lib/hooks";
 import { LANG_NAMES } from "@/lib/text";
 import type { Entity } from "@/lib/types";
 import { useRecs } from "@/lib/useRecs";
@@ -56,6 +57,13 @@ export default function Discover() {
   const [power, setPower] = useState<string | null>(null);
   const [seats, setSeats] = useState<number | null>(null);
   const [drive, setDrive] = useState<string | null>(null);
+  // garage: cars, motorbikes, aircraft... kept in the URL (?f=moto) so the garage's Home can link to one
+  const [fParam, setFParam] = useQueryParam("f");
+  const family: Family | null = isFamily(fParam) ? fParam : null;
+  const [specs, setSpecs] = useState<Record<string, string>>({}); // garage: spec key -> range label
+  const [maker, setMaker] = useState<string | null>(null);
+  const [gKind, setGKind] = useState<Kind | null>(null);
+  const setFamily = (f: Family | null) => { setFParam(f); setSpecs({}); setMaker(null); setEngine(null); setPower(null); setSeats(null); setDrive(null); setTag(null); };
   const words = useMemo(() => (fridge && domain === "recipes" ? [] : normTitle(q).split(" ").filter((w) => w.length > 1)), [q, fridge, domain]);
 
   const facets = useMemo(() => {
@@ -63,6 +71,7 @@ export default function Discover() {
     const tc = new Map<string, number>();
     const lc = new Map<string, number>();
     for (const e of d.entities) {
+      if (family && d.name === "cars" && familyOf(e) !== family) continue;
       // places: the kind of place (city, island...) only; their country has its own picker
       for (const t of e.film ? e.film.g ?? [] : e.domain === "places" ? e.tags.filter((x) => x === "capital" || x === e.tags[0]) : e.tags.slice(0, 3)) tc.set(t, (tc.get(t) ?? 0) + 1);
       if (e.film?.lang) lc.set(e.film.lang, (lc.get(e.film.lang) ?? 0) + 1);
@@ -73,12 +82,17 @@ export default function Discover() {
     const co = new Map<string, number>();
     if (d.name === "places") for (const e of d.entities) { const c = e.item?.meta?.country; if (typeof c === "string" && c) co.set(c, (co.get(c) ?? 0) + 1); }
     return { tags: top(tc, 24), langs: top(lc, 12), cuisines: [...cc.keys()].sort(), countries: [...co.keys()].sort((a, b) => a.localeCompare(b)) };
-  }, [d]);
+  }, [d, family]);
+  const garage = useMemo(() => {
+    if (!d || d.name !== "cars") return null;
+    return { counts: familyCounts(d.entities), makers: makersIn(d.entities, family), decades: decadesIn(d.entities, family) };
+  }, [d, family]);
 
   // search fields, strongest first: a hit in the title beats one in the director, the cast, then the tags
   const fields = (e: Entity): string[] => {
     const f = e.film;
     const names = (ids?: number[]) => (f && d && "people" in d ? (ids ?? []).map((i) => (d as FilmData).people[i]).join(" ") : "");
+    if (e.domain === "cars") return [garageNames(e), makerOf(e) ?? "", e.subtitle, e.tags.join(" ")].map(normTitle);
     return [`${e.title} ${f?.t ?? ""} ${f?.tf ?? ""} ${f?.ot ?? ""} ${typeof e.item?.meta?.fr === "string" ? e.item.meta.fr : ""}`, `${names(f?.dir)} ${names(f?.cre)}`, `${names(f?.cast?.slice(0, 8))} ${e.subtitle}`, `${e.tags.join(" ")} ${e.domain === "recipes" ? ingredientText(e) : ""}`].map(normTitle);
   };
   const inGroup = group && d && "films" in d ? groupTest(d as FilmData, group) : null;
@@ -120,6 +134,13 @@ export default function Discover() {
     }
     if (seats && (seatsOf(e) ?? 0) < seats) return false;
     if (drive && !(driveOf(e) ?? "").includes(drive)) return false;
+    if (e.domain === "cars") {
+      if (family && familyOf(e) !== family) return false;
+      if (gKind && kindOf(e) !== gKind) return false;
+      if (maker && makerOf(e) !== maker) return false;
+      if (decade && decadeOf(e) !== decade) return false;
+      for (const sf of family ? SPEC_FILTERS[family] : []) if (specs[sf.key] && !inRange(e, sf, specs[sf.key])) return false;
+    }
     if (country && e.item?.meta?.country !== country && e.title !== country) return false;
     if (cuisine && cuisineOf(e) !== cuisine) return false;
     if (main && !mainsOf(e).includes(main)) return false;
@@ -131,7 +152,7 @@ export default function Discover() {
     }
     return true;
   };
-  const key = [domain, kind, tag, lang, decade, maxRt, showAnswered, country, theme, vLen, vLang, vSubs, vSubs ? mySubs.size : 0, cuisine, main, diet, free.join(","), effort, terms.join(","), group, anim, sub, engine, power, seats, drive, words.join(" ")].join("|");
+  const key = [domain, kind, tag, lang, decade, maxRt, showAnswered, country, theme, vLen, vLang, vSubs, vSubs ? mySubs.size : 0, cuisine, main, diet, free.join(","), effort, terms.join(","), group, anim, sub, engine, power, seats, drive, family, gKind, maker, JSON.stringify(specs), words.join(" ")].join("|");
   const recs = useRecs(d, { n: 60, filter, explore: sort === "match" && !words.length ? 0.1 : 0, includeAnswered: showAnswered || words.length > 0, includeListed: true, diversity: words.length ? 1 : 0.9, noCaps: words.length > 0 }, key);
   const sorted = useMemo(() => {
     // fridge: most of your ingredients used first, then fewest still to buy
@@ -173,7 +194,7 @@ export default function Discover() {
         </label>
       </header>
       <input value={q} onChange={(e) => setQ(e.target.value)} type="search" autoFocus
-             placeholder={domain === "films" ? T("Search a title, a director, an actor, a theme…") : domain === "recipes" && fridge ? T("chicken, lemon, rice…") : domain === "recipes" ? T("A dish, an ingredient (chicken, lentils…), a cuisine…") : T("Search…")}
+             placeholder={domain === "films" ? T("Search a title, a director, an actor, a theme…") : domain === "cars" ? T("A model, a maker, a nickname: Monster, Brompton, 747, Vespa…") : domain === "recipes" && fridge ? T("chicken, lemon, rice…") : domain === "recipes" ? T("A dish, an ingredient (chicken, lentils…), a cuisine…") : T("Search…")}
              className="w-full rounded-xl border border-line bg-panel px-4 py-3 outline-none placeholder:text-muted/70 focus:border-accent" />
       {isFilm && words.length > 0 && d ? <PeopleRow d={d as FilmData} q={q} /> : null}
       {isFilm && (
@@ -201,22 +222,13 @@ export default function Discover() {
             <button className="chip text-xs" data-on={vSubs} onClick={() => setVSubs(!vSubs)} disabled={!mySubs.size} title={mySubs.size ? undefined : T("Subscribe to channels on the Videos Home first")}>★ {T("My subscriptions")}{mySubs.size ? ` · ${mySubs.size}` : ""}</button>
           </div>
         )}
-        {domain === "cars" && (
-          <div className="space-y-1.5">
-            <p className="text-[11px] text-muted">{T("Specs are known for the cars in the spec sheet; filtering by them shows only those.")}</p>
-            <div className="flex flex-wrap gap-1.5" aria-label={T("Engine")}>
-              <button className="chip text-xs" data-on={!engine} onClick={() => setEngine(null)}>{T("Any engine")}</button>
-              {ENGINES.map(([n]) => <button key={n} className="chip text-xs" data-on={engine === n} onClick={() => setEngine(engine === n ? null : n)}>{T(n)}</button>)}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {POWER.map(([n]) => <button key={n} className="chip text-xs" data-on={power === n} onClick={() => setPower(power === n ? null : n)}>{n}</button>)}
-              <span className="mx-1 w-px bg-line" />
-              {[2, 4, 5].map((n) => <button key={n} className="chip text-xs" data-on={seats === n} onClick={() => setSeats(seats === n ? null : n)}>{n === 2 ? T("2 seats +") : T("{n} seats +", { n })}</button>)}
-              <span className="mx-1 w-px bg-line" />
-              {["RWD", "AWD", "4WD"].map((x) => <button key={x} className="chip text-xs" data-on={drive === x} onClick={() => setDrive(drive === x ? null : x)}>{x}</button>)}
-              <Link href="/compare/" className="chip text-xs">⚖️ {T("Compare cars")}</Link>
-            </div>
-          </div>
+        {domain === "cars" && garage && (
+          <GarageFilters
+            T={T} counts={garage.counts} family={family} setFamily={setFamily} makers={garage.makers} decades={garage.decades}
+            maker={maker} setMaker={setMaker} decade={decade} setDecade={setDecade} kind={gKind} setKind={setGKind}
+            specs={specs} setSpec={(k, v) => setSpecs((o) => { const n = { ...o }; if (v) n[k] = v; else delete n[k]; return n; })}
+            car={{ engine, setEngine, power, setPower, seats, setSeats, drive, setDrive }}
+          />
         )}
         {domain === "places" && facets.countries.length > 0 && (
           <select value={country ?? ""} onChange={(e) => setCountry(e.target.value || null)} className="chip bg-transparent" aria-label={T("Country")} data-testid="country">
@@ -411,3 +423,67 @@ function FilmFilters({ T, kind, setKind, tags, tag, setTag, subs, sub, setSub, m
 
 /** Video length buckets, in minutes: [label, from, to). */
 const VIDEO_LENGTHS: [string, number, number][] = [["Under 10 min", 0, 10], ["10–30 min", 10, 30], ["30–60 min", 30, 60], ["Over an hour", 60, 1e9]];
+
+type CarChips = {
+  engine: string | null; setEngine: (x: string | null) => void; power: string | null; setPower: (x: string | null) => void;
+  seats: number | null; setSeats: (x: number | null) => void; drive: string | null; setDrive: (x: string | null) => void;
+};
+
+/**
+ * Dream garage: the family first (cars, motorbikes, bicycles, aircraft...), then what that family is judged by —
+ * power and weight for motorbikes, seats and wingspan for aircraft — plus maker, decade and models / kinds / makers.
+ */
+function GarageFilters({ T, counts, family, setFamily, makers, decades, maker, setMaker, decade, setDecade, kind, setKind, specs, setSpec, car }: {
+  T: Tr; counts: Map<Family, number>; family: Family | null; setFamily: (f: Family | null) => void; makers: string[]; decades: number[];
+  maker: string | null; setMaker: (m: string | null) => void; decade: number | null; setDecade: (d: number | null) => void;
+  kind: Kind | null; setKind: (k: Kind | null) => void; specs: Record<string, string>; setSpec: (k: string, v: string | null) => void; car: CarChips;
+}) {
+  const filters = family ? SPEC_FILTERS[family] : [];
+  return (
+    <div className="space-y-2" data-testid="garage-filters">
+      <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4" role="radiogroup" aria-label={T("Vehicle family")} data-testid="families">
+        <button className="chip shrink-0" role="radio" aria-checked={!family} data-on={!family} onClick={() => setFamily(null)}>{T("Everything")}</button>
+        {FAMILIES.filter((f) => counts.has(f.id)).map((f) => (
+          <button key={f.id} className="chip shrink-0" role="radio" aria-checked={family === f.id} data-on={family === f.id} data-family={f.id} onClick={() => setFamily(family === f.id ? null : f.id)}>
+            {f.icon} {T(f.label)} <span className="text-[10px] text-muted">{counts.get(f.id)}</span>
+          </button>
+        ))}
+      </div>
+      {family === "car" && (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap gap-1.5" aria-label={T("Engine")}>
+            <button className="chip text-xs" data-on={!car.engine} onClick={() => car.setEngine(null)}>{T("Any engine")}</button>
+            {ENGINES.map(([n]) => <button key={n} className="chip text-xs" data-on={car.engine === n} onClick={() => car.setEngine(car.engine === n ? null : n)}>{T(n)}</button>)}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {POWER.map(([n]) => <button key={n} className="chip text-xs" data-on={car.power === n} onClick={() => car.setPower(car.power === n ? null : n)}>{n}</button>)}
+            <span className="mx-1 w-px bg-line" />
+            {[2, 4, 5].map((n) => <button key={n} className="chip text-xs" data-on={car.seats === n} onClick={() => car.setSeats(car.seats === n ? null : n)}>{n === 2 ? T("2 seats +") : T("{n} seats +", { n })}</button>)}
+            <span className="mx-1 w-px bg-line" />
+            {["RWD", "AWD", "4WD"].map((x) => <button key={x} className="chip text-xs" data-on={car.drive === x} onClick={() => car.setDrive(car.drive === x ? null : x)}>{x}</button>)}
+          </div>
+        </div>
+      )}
+      {filters.map((f) => (
+        <div key={f.key} className="flex flex-wrap items-center gap-1.5" aria-label={T(f.label)} data-testid={`spec-${f.key}`}>
+          <span className="w-20 shrink-0 text-[11px] uppercase tracking-[0.14em] text-muted">{T(f.label)}</span>
+          {f.ranges.map(([n]) => <button key={n} className="chip text-xs" data-on={specs[f.key] === n} onClick={() => setSpec(f.key, specs[f.key] === n ? null : n)}>{n}</button>)}
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {KINDS.map(([k, l]) => <button key={k} className="chip text-xs" data-on={kind === k} onClick={() => setKind(kind === k ? null : k)}>{T(l)}</button>)}
+        <span className="mx-1 w-px self-stretch bg-line" />
+        <select value={maker ?? ""} onChange={(e) => setMaker(e.target.value || null)} className="chip bg-transparent text-xs" aria-label={T("Maker")} data-testid="maker">
+          <option value="">{T("Every maker")}</option>
+          {makers.map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+        <select value={decade ?? ""} onChange={(e) => setDecade(e.target.value ? Number(e.target.value) : null)} className="chip bg-transparent text-xs" aria-label={T("Decade")} data-testid="decade">
+          <option value="">{T("Any decade")}</option>
+          {decades.map((x) => <option key={x} value={x}>{x}{T("s")}</option>)}
+        </select>
+        <Link href={family ? `/compare/?f=${family}` : "/compare/"} className="chip text-xs">⚖️ {T("Compare")}</Link>
+      </div>
+      {(family === "car" || filters.length > 0) && <p className="text-[11px] text-muted">{T("Specs come from Wikidata and the spec sheet; filtering by one shows only the models where it is known.")}</p>}
+    </div>
+  );
+}
