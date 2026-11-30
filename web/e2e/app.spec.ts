@@ -665,7 +665,7 @@ test.describe("garage families", () => {
     await open(page, "/compare/?f=moto");
     await expect(page.locator("h1")).toContainText("Motorbikes");
     await page.getByTestId("compare-search").fill("Il Mostro");
-    await page.locator("ul button").filter({ hasText: "Ducati Monster" }).click();
+    await page.locator("ul button").filter({ hasText: "Ducati Monster" }).first().click(); // the live catalogue may hold the real one too
     await expect(page.getByTestId("compare-table")).toContainText("Ducati Monster");
     await page.getByTestId("compare-search").fill("Zonda"); // a car: not offered next to a motorbike
     await expect(page.locator("ul button")).toHaveCount(0);
