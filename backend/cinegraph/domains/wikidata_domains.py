@@ -10,8 +10,8 @@ from .base import Item, commons_image
 log = logging.getLogger(__name__)
 
 
-def _rows(query: str) -> list[dict]:
-    return Sparql(min_interval=1.0).query(query, retries=2)
+def _rows(query: str, retries: int = 2) -> list[dict]:
+    return Sparql(min_interval=1.0).query(query, retries=retries)
 
 
 def _group(res: list[dict], multi: tuple[str, ...]) -> dict[str, dict]:
@@ -282,7 +282,7 @@ def big_cities(min_pop: int = 100_000, batch: int = 250) -> list[Item]:
     return out
 
 
-# ------------------------------------------------------------------ cars (dream garage)
+# ------------------------------------------------------------------ dream garage: every vehicle family
 DREAM_MAKES = [
     "Porsche", "Ferrari", "Lamborghini", "McLaren", "Aston Martin", "Bugatti", "Pagani", "Koenigsegg", "Lotus Cars",
     "Alpine", "Maserati", "Bentley", "Rolls-Royce Motor Cars", "Rimac Automobili", "Lancia", "Alfa Romeo", "Jaguar Cars",
@@ -303,60 +303,192 @@ DREAM_MODELS = [
 # sports car, supercar, grand tourer, muscle car, hypercar, roadster, luxury car, rally car
 DREAM_CLASSES = "wd:Q274586 wd:Q815679 wd:Q1067089 wd:Q1414386 wd:Q3043012 wd:Q1132617 wd:Q1849137 wd:Q2302136"
 
-CARS_Q = """
-SELECT ?item ?itemLabel ?itemDescription ?makerLabel ?img ?links ?start ?classLabel WHERE {{
-  {{ SELECT DISTINCT ?item ?links WHERE {{
-      {selector}
-      ?item wikibase:sitelinks ?links . FILTER(?links > 5)
-  }} ORDER BY DESC(?links) LIMIT {limit} }}
-  ?item wdt:P18 ?img .
+# Families of the garage, in the order the app shows them (web/lib/garage.ts has the same ids).
+FAMILIES = ["car", "moto", "bike", "scooter", "skate", "surf", "snow", "air", "boat", "utility"]
+
+
+def _vals(*qids: str) -> str:
+    return " ".join(f"wd:{q}" for q in qids)
+
+
+# (family, name, selector, limit, min sitelinks, kind). One small query each: the endpoint can't finish a UNION of
+# them in 60 s. "model" = a product (Ducati Monster), "type" = a kind of vehicle (gravel bike), "maker" = a brand.
+VEHICLE_SELECTORS: list[tuple[str, str, str, int, int, str]] = [
+    ("car", "makes", "VALUES ?mkl {{ {makes} }} ?mk rdfs:label ?mkl . ?item wdt:P176 ?mk ; wdt:P31 wd:Q3231690 .", 700, 5, "model"),
+    ("car", "models", "VALUES ?il {{ {models} }} ?item rdfs:label ?il ; wdt:P31 wd:Q3231690 .", 200, 5, "model"),
+    ("car", "classes", "VALUES ?cls {{ {classes} }} ?item wdt:P279 ?cls ; wdt:P31 wd:Q3231690 .", 400, 5, "model"),
+    # motorcycle models; motorcycle makers
+    ("moto", "models", "?item wdt:P31 wd:Q23866334 .", 1000, 3, "model"),
+    ("moto", "makers", "?item wdt:P1056 wd:Q34493 .", 150, 4, "maker"),
+    # bicycle and e-bike models; kinds of bicycle (road, gravel, MTB, BMX, e-bike...); bicycle makers
+    ("bike", "models", f"VALUES ?c {{{{ {_vals('Q102234498', 'Q112972684')} }}}} ?item wdt:P31 ?c .", 150, 1, "model"),
+    ("bike", "types", "?item wdt:P279 wd:Q11442 .", 150, 2, "type"),
+    ("bike", "makers", "?item wdt:P1056 wd:Q11442 .", 200, 2, "maker"),
+    # scooter and moped models, motor / electric scooters as such (Vespa), their kinds and makers
+    ("scooter", "models", f"VALUES ?c {{{{ {_vals('Q23867828', 'Q23868001', 'Q193234', 'Q1327012')} }}}} ?item wdt:P31 ?c .", 200, 1, "model"),
+    ("scooter", "types", f"VALUES ?c {{{{ {_vals('Q193234', 'Q502057', 'Q1327012', 'Q7448027')} }}}} ?item wdt:P279 ?c .", 80, 2, "type"),
+    ("scooter", "makers", f"VALUES ?p {{{{ {_vals('Q193234', 'Q1327012', 'Q502057')} }}}} ?item wdt:P1056 ?p .", 80, 2, "maker"),
+    # skateboards, longboards, roller and inline skates
+    ("skate", "types", f"VALUES ?c {{{{ {_vals('Q15783', 'Q1332016', 'Q1031639', 'Q616765')} }}}} ?item wdt:P279 ?c .", 80, 1, "type"),
+    ("skate", "makers", f"VALUES ?p {{{{ {_vals('Q15783', 'Q1332016', 'Q1031639', 'Q616765')} }}}} ?item wdt:P1056 ?p .", 100, 1, "maker"),
+    # surfboards and their kinds (longboard, fish, shortboard...), surf brands
+    ("surf", "types", "?item wdt:P279 wd:Q457689 .", 60, 1, "type"),
+    ("surf", "makers", "?item wdt:P1056 wd:Q457689 .", 80, 1, "maker"),
+    # snowboards, skis, snowmobiles
+    ("snow", "types", f"VALUES ?c {{{{ {_vals('Q2000617', 'Q172226', 'Q17240')} }}}} ?item wdt:P279 ?c .", 80, 1, "type"),
+    ("snow", "makers", f"VALUES ?p {{{{ {_vals('Q2000617', 'Q172226', 'Q17240')} }}}} ?item wdt:P1056 ?p .", 120, 1, "maker"),
+    # aircraft models and families (747...), then helicopters and gliders apart so the famous jets don't crowd them out
+    ("air", "models", "?item wdt:P31 wd:Q15056995 .", 1200, 6, "model"),
+    ("air", "families", "?item wdt:P31 wd:Q15056993 .", 600, 6, "model"),
+    ("air", "helicopters", "?item wdt:P31 wd:Q15056995 ; wdt:P279 wd:Q34486 .", 200, 2, "model"),
+    ("air", "gliders", "?item wdt:P31 wd:Q15056995 ; wdt:P279 wd:Q2165278 .", 150, 1, "model"),
+    # sailing classes (Laser, Optimist...), famous ship classes, kinds of boat, boat and jet ski makers
+    ("boat", "classes", "?item wdt:P31 wd:Q1307792 .", 150, 1, "model"),
+    ("boat", "ships", "?item wdt:P31 wd:Q559026 .", 250, 8, "model"),
+    ("boat", "types", f"VALUES ?c {{{{ {_vals('Q35872', 'Q1075310', 'Q622416', 'Q170173', 'Q171529', 'Q179246')} }}}} ?item wdt:P279 ?c .", 200, 3, "type"),
+    ("boat", "makers", f"VALUES ?p {{{{ {_vals('Q35872', 'Q170173', 'Q1075310', 'Q622416')} }}}} ?item wdt:P1056 ?p .", 120, 1, "maker"),
+    # trucks, tractors, buses, vans and pick-ups of note, all-terrain vehicles
+    ("utility", "trucks", "?item wdt:P31 wd:Q21546143 .", 400, 3, "model"),
+    ("utility", "tractors", "?item wdt:P31 wd:Q55725952 .", 250, 2, "model"),
+    ("utility", "buses", "?item wdt:P31 wd:Q23039057 .", 250, 3, "model"),
+    ("utility", "vans", f"VALUES ?c {{{{ {_vals('Q193468', 'Q215601', 'Q210988')} }}}} ?item wdt:P31 wd:Q3231690 ; wdt:P279 ?c .", 200, 3, "model"),
+]
+# the selectors of the original car garage, under their old name
+CAR_SELECTORS = [(name, sel, limit) for fam, name, sel, limit, _, _ in VEHICLE_SELECTORS if fam == "car"]
+
+# Specs are Wikidata quantities normalised to SI (psn:): kg, W, m/s, m, m³. Aggregated in the inner query so a model
+# with three masses or ten aliases stays one row per maker/class pair.
+VEHICLE_Q = """
+SELECT ?item ?itemLabel ?itemDescription ?makerLabel ?classLabel ?img ?links ?start ?fr ?aliases ?kg ?w ?ms ?span ?len ?cap ?cc WHERE {{
+  {{ SELECT ?item ?links (SAMPLE(?i) AS ?img) (MIN(?s) AS ?start) (SAMPLE(?f) AS ?fr) (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?aliases)
+      (SAMPLE(?kg0) AS ?kg) (SAMPLE(?w0) AS ?w) (SAMPLE(?ms0) AS ?ms) (SAMPLE(?span0) AS ?span) (SAMPLE(?len0) AS ?len)
+      (SAMPLE(?cap0) AS ?cap) (SAMPLE(?cc0) AS ?cc) WHERE {{
+    {{ SELECT DISTINCT ?item ?links WHERE {{
+        {selector}
+        ?item wikibase:sitelinks ?links . FILTER(?links > {min_links})
+    }} ORDER BY DESC(?links) LIMIT {limit} }}
+    ?item {image} ?i .
+    OPTIONAL {{ ?item wdt:P571|wdt:P606|wdt:P729 ?s }}
+    OPTIONAL {{ ?item rdfs:label ?f FILTER(LANG(?f) = "fr") }}
+    OPTIONAL {{ ?item skos:altLabel ?a FILTER(LANG(?a) = "en" || LANG(?a) = "fr") }}
+    OPTIONAL {{ ?item p:P2067/psn:P2067/wikibase:quantityAmount ?kg0 }}
+    OPTIONAL {{ ?item p:P2109/psn:P2109/wikibase:quantityAmount ?w0 }}
+    OPTIONAL {{ ?item p:P2052/psn:P2052/wikibase:quantityAmount ?ms0 }}
+    OPTIONAL {{ ?item p:P2050/psn:P2050/wikibase:quantityAmount ?span0 }}
+    OPTIONAL {{ ?item p:P2043/psn:P2043/wikibase:quantityAmount ?len0 }}
+    OPTIONAL {{ ?item wdt:P1083 ?cap0 }}
+    OPTIONAL {{ ?item p:P8628/psn:P8628/wikibase:quantityAmount ?cc0 }}
+  }} GROUP BY ?item ?links }}
   OPTIONAL {{ ?item wdt:P176 ?maker }}
-  OPTIONAL {{ ?item wdt:P571 ?start }}
   OPTIONAL {{ ?item wdt:P279 ?class }}
   SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,fr". }}
 }}"""
 
-# three cheap selectors instead of one UNION the endpoint can't finish in 60 s
-CAR_SELECTORS = [
-    ("makes", "VALUES ?mkl {{ {makes} }} ?mk rdfs:label ?mkl . ?item wdt:P176 ?mk ; wdt:P31 wd:Q3231690 .", 700),
-    ("models", "VALUES ?il {{ {models} }} ?item rdfs:label ?il ; wdt:P31 wd:Q3231690 .", 200),
-    ("classes", "VALUES ?cls {{ {classes} }} ?item wdt:P279 ?cls ; wdt:P31 wd:Q3231690 .", 400),
-]
+
+def _num(v: str | None) -> float | None:
+    try:
+        x = float(v) if v not in (None, "") else None
+    except ValueError:
+        return None
+    return x if x is not None and x > 0 else None
 
 
-def cars() -> list[Item]:
+def wikidata_specs(d: dict) -> dict:
+    """The figures Wikidata has, in the units the app shows: hp, kg, km/h, seats, wingspan and length in m, litres."""
+    out: dict = {}
+    if (w := _num(d.get("w"))) and w < 2e8:
+        out["hp"] = round(w / 745.7)
+    if (kg := _num(d.get("kg"))) and kg < 5e8:
+        out["kg"] = round(kg)
+    if (ms := _num(d.get("ms"))) and ms < 1500:
+        out["vmax"] = round(ms * 3.6)
+    if (cap := _num(d.get("cap"))) and cap < 10000:
+        out["seats"] = int(cap)
+    if (span := _num(d.get("span"))) and span < 200:
+        out["span"] = round(span, 1)
+    if (ln := _num(d.get("len"))) and ln < 500:
+        out["length"] = round(ln, 2)
+    if (cc := _num(d.get("cc"))) and cc < 0.1:
+        out["litres"] = round(cc * 1000, 2)
+    return {k: v for k, v in out.items() if v}
+
+
+def _vehicle_item(q_: str, d: dict, family: str, kind: str) -> Item | None:
+    label = d.get("itemLabel", q_)
+    if label == q_:
+        return None
+    maker = ", ".join(m for m in d.get("makerLabel", [])[:2] if not m.startswith("Q"))
+    classes = [c for c in d.get("classLabel", []) if not c.startswith("Q")][:3]
+    year = (d.get("start") or "")[:4]
+    aliases = [a for a in (d.get("aliases") or "").split("|") if a and a != label][:8]
+    fr = d.get("fr") if d.get("fr") and d.get("fr") != label else None
+    meta = {"family": family, "kind": kind, "maker": maker, "description": d.get("itemDescription"),
+            **({"aliases": aliases} if aliases else {}), **({"fr": fr} if fr else {}), **wikidata_specs(d)}
+    return Item(
+        id=f"cars:{q_}", title=label, subtitle=" · ".join(x for x in (maker, year) if x),
+        image=commons_image(d.get("img")), url=f"https://en.wikipedia.org/wiki/Special:Search?search={label.replace(' ', '%20')}",
+        tags=classes + ([maker] if maker else []),
+        text=f"{label}. {d.get('itemDescription', '')}. {maker}. {', '.join(classes)}. {', '.join(aliases)}.",
+        date=f"{year}-01-01" if year.isdigit() else None, pop=float(d.get("links", 0)),
+        links={"wikidata": f"https://www.wikidata.org/wiki/{q_}",
+               "pinterest": f"https://www.pinterest.com/search/pins/?q={label.replace(' ', '%20')}"},
+        meta=meta,
+    )
+
+
+def vehicle_query(fam: str, name: str) -> str:
+    """The SPARQL of one selector (also handy to paste into query.wikidata.org)."""
     fill = {"makes": " ".join(f'"{m}"@en' for m in DREAM_MAKES),
             "models": " ".join(f'"{m}"@en' for m in DREAM_MODELS), "classes": DREAM_CLASSES}
-    g: dict[str, dict] = {}
-    for name, sel, limit in CAR_SELECTORS:
-        try:
-            part = _group(_rows(CARS_Q.format(selector=sel.format(**fill), limit=limit)), ("makerLabel", "classLabel"))
-            for k, v in part.items():
-                g.setdefault(k, v)
-        except Exception as e:  # noqa: BLE001
-            log.warning("cars selector %s failed: %s", name, e)
-    items = []
-    for q_, d in g.items():
-        label = d.get("itemLabel", q_)
-        if label == q_:
+    _, _, sel, limit, min_links, kind = next(s for s in VEHICLE_SELECTORS if s[0] == fam and s[1] == name)
+    return VEHICLE_Q.format(selector=sel.format(**fill), limit=limit, min_links=min_links,
+                            image="wdt:P18|wdt:P154" if kind == "maker" else "wdt:P18")
+
+
+def cars(families: list[str] | None = None) -> list[Item]:
+    """The whole garage: cars, motorbikes, bicycles, scooters, boards, aircraft, boats, trucks. Each Wikidata selector
+    runs on its own; one that times out costs only its own slice (the exporter tops it up from last week's export)."""
+    seen: dict[str, tuple[dict, str, str]] = {}
+    for fam, name, _, _, _, kind in VEHICLE_SELECTORS:
+        if families and fam not in families:
             continue
-        maker = ", ".join(m for m in d.get("makerLabel", [])[:2] if not m.startswith("Q"))
-        classes = [c for c in d.get("classLabel", []) if not c.startswith("Q")][:3]
-        year = (d.get("start") or "")[:4]
-        items.append(Item(
-            id=f"cars:{q_}", title=label, subtitle=" · ".join(x for x in (maker, year) if x),
-            image=commons_image(d.get("img")), url=f"https://en.wikipedia.org/wiki/Special:Search?search={label.replace(' ', '%20')}",
-            tags=classes + ([maker] if maker else []),
-            text=f"{label}. {d.get('itemDescription', '')}. {maker}. {', '.join(classes)}.",
-            date=f"{year}-01-01" if year.isdigit() else None, pop=float(d.get("links", 0)),
-            links={"wikidata": f"https://www.wikidata.org/wiki/{q_}",
-                   "pinterest": f"https://www.pinterest.com/search/pins/?q={label.replace(' ', '%20')}"},
-            meta={"maker": maker, "description": d.get("itemDescription")},
-        ))
-    priced = apply_car_prices(items)
+        try:
+            part = _group(_rows(vehicle_query(fam, name), retries=1), ("makerLabel", "classLabel"))
+        except Exception as e:  # noqa: BLE001
+            log.warning("garage selector %s/%s failed: %s", fam, name, e)
+            continue
+        for k, v in part.items():
+            seen.setdefault(k, (v, fam, kind))  # the first family to claim a model keeps it
+    items = [it for q_, (d, fam, kind) in seen.items() if (it := _vehicle_item(q_, d, fam, kind))]
+    priced = apply_car_prices([i for i in items if i.meta.get("family") == "car"])
     specced = apply_car_specs(items)
-    log.info("cars (dream garage): %d (%d with a price, %d with specs)", len(items), priced, specced)
+    log.info("dream garage: %d (%d with a price, %d with curated specs) %s", len(items), priced, specced,
+             " ".join(f"{k}={v}" for k, v in family_counts(items).items()))
     return items
+
+
+def family_counts(items: list) -> dict[str, int]:
+    """Items per family, in FAMILIES order (items from before families existed are cars)."""
+    out = dict.fromkeys(FAMILIES, 0)
+    for it in items:
+        meta = it.meta if isinstance(it, Item) else it.get("meta") or {}
+        fam = meta.get("family") or "car"
+        out[fam] = out.get(fam, 0) + 1
+    return out
+
+
+def merge_kept_cars(items: list[Item], old: list[dict], keep_below: float = 0.6) -> list[Item]:
+    """A family that came back much smaller than last week (its query timed out) gets last week's items back, so one
+    slow selector doesn't empty the motorbikes while the cars are fine. Families that came back whole are left alone."""
+    new = family_counts(items)
+    have = {it.id for it in items}
+    out = list(items)
+    for fam, n_old in family_counts(old).items():
+        if n_old and new.get(fam, 0) < keep_below * n_old:
+            back = [o for o in old if ((o.get("meta") or {}).get("family") or "car") == fam and o["id"] not in have]
+            out += [Item(**{**o, "meta": {**(o.get("meta") or {}), "family": fam}}) for o in back]
+            log.warning("garage family %s: %d items vs %d last week, %d kept from last week", fam, new.get(fam, 0), n_old, len(back))
+    return out
 
 
 def _wiki_image(page: str) -> str | None:
@@ -373,6 +505,9 @@ def _wiki_image(page: str) -> str | None:
         return (j.get("originalimage") or j.get("thumbnail") or {}).get("source")
     except Exception:  # noqa: BLE001 - a missing photo is fine
         return None
+
+
+SPEC_KEYS = ("engine", "cyl", "litres", "hp", "nm", "seats", "drive", "gearbox", "zero100", "vmax", "kg", "body", "span")
 
 
 def apply_car_specs(items: list[Item]) -> int:
@@ -395,9 +530,9 @@ def apply_car_specs(items: list[Item]) -> int:
                       tags=[t for t in (sp.get("body"), sp.get("maker")) if t],
                       date=f"{sp['year']}-01-01" if sp.get("year") else None, pop=30.0,
                       links={"pinterest": f"https://www.pinterest.com/search/pins/?q={title.replace(' ', '%20')}"},
-                      meta={"maker": sp.get("maker"), "description": sp.get("body")})
+                      meta={"maker": sp.get("maker"), "description": sp.get("body"), "family": sp.get("family", "car"), "kind": "model"})
             items.append(it)
-        specs = {k: sp[k] for k in ("engine", "cyl", "litres", "hp", "nm", "seats", "drive", "gearbox", "zero100", "vmax", "kg", "body") if sp.get(k) is not None}
+        specs = {k: sp[k] for k in SPEC_KEYS if sp.get(k) is not None}
         it.meta.update(specs)
         if sp.get("price"):
             it.meta.update(price=int(sp["price"][0]), price_approx=True, price_kind=sp["price"][1])
@@ -420,7 +555,7 @@ def refresh_kept_cars(items: list[dict]) -> int:
         if it is None:
             continue
         meta = it.setdefault("meta", {})
-        meta.update({k: sp[k] for k in ("engine", "cyl", "litres", "hp", "nm", "seats", "drive", "gearbox", "zero100", "vmax", "kg", "body") if sp.get(k) is not None})
+        meta.update({k: sp[k] for k in SPEC_KEYS if sp.get(k) is not None})
         if sp.get("price"):
             meta.update(price=int(sp["price"][0]), price_approx=True, price_kind=sp["price"][1])
         n += 1

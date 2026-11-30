@@ -376,6 +376,9 @@ def export_domain(out: Path, name: str, label: str, items, embedder) -> dict:
     dd.mkdir(parents=True, exist_ok=True)
     texts = [i.text or i.title for i in items]
     vecs = embedder.embed(texts)
+    if len(items) >= 2000:  # big spaces (destinations, the garage): half the download, neighbours kept (as for films)
+        vecs, kept = reduce_dims(np.asarray(vecs, dtype=np.float32))
+        log.info("%s embeddings: %d dims (%.0f%% of variance kept)", name, vecs.shape[1], kept * 100)
     write_json(dd / "items.json", [i.to_json() for i in items])
     write_matrix(dd / "emb", vecs)
     return {"count": len(items), "label": label, "images": sum(1 for i in items if i.image)}
@@ -413,6 +416,20 @@ DOMAINS = {
 }
 
 
+def merge_kept(out: Path, name: str, module, items: list) -> list:
+    """A domain made of parts (the garage's families) may define `merge_kept_<name>(items, last_week)` to put back the
+    parts whose source timed out this week, before the whole-domain shrink guard below looks at the count."""
+    fn = getattr(module, f"merge_kept_{name}", None)
+    kept = out / name / "items.json"
+    if fn is None or not kept.exists():
+        return items
+    try:
+        return fn(items, json.loads(kept.read_text("utf-8")))
+    except Exception as e:  # noqa: BLE001 - a bad old file must not cost this week's items
+        log.warning("merge with last week's %s failed: %s", name, e)
+        return items
+
+
 def export_all(out: Path | None = None, domains: list[str] | None = None, skip_films: bool = False) -> dict:
     import importlib
 
@@ -447,6 +464,7 @@ def export_all(out: Path | None = None, domains: list[str] | None = None, skip_f
         label, mod, fn = DOMAINS[name]
         try:
             items = getattr(importlib.import_module(mod), fn)()
+            items = merge_kept(out, name, importlib.import_module(mod), items)
             prev = (manifest["domains"].get(name) or {}).get("count", 0)
             if prev and len(items) < 0.6 * prev:
                 # a source that timed out half-way shouldn't wipe last week's catalogue

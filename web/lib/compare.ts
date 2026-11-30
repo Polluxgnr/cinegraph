@@ -1,5 +1,5 @@
 /**
- * The cars you're comparing, kept in this browser (up to four). Pages listen for "cinegraph:compare".
+ * The garage models you're comparing, kept in this browser (up to four). Pages listen for "cinegraph:compare".
  */
 import { useSyncExternalStore } from "react";
 
@@ -62,5 +62,7 @@ export const COMPARE_ROWS: { key: string; label: string; unit: string; better: "
   { key: "litres", label: "Displacement", unit: "L", better: "high" },
   { key: "cyl", label: "Cylinders", unit: "", better: "high" },
   { key: "seats", label: "Seats", unit: "", better: "high" },
+  { key: "span", label: "Wingspan", unit: "m", better: "high" },
+  { key: "length", label: "Overall length", unit: "m", better: "high" },
   { key: "price", label: "Price", unit: "€", better: "low" },
 ];

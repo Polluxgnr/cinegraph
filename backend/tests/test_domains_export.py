@@ -162,3 +162,79 @@ def test_commons_photo_only_when_the_file_is_of_the_piece(monkeypatch):
     assert style.commons_piece_photos([boots, shirt]) == 1
     assert boots.image == "https://up/0.jpg" and boots.meta["photo"] is True
     assert shirt.image is None  # a building that shares the brand's name is not the shirt
+
+
+def _binding(**kw):
+    return {k: {"value": str(v)} for k, v in kw.items()}
+
+
+def test_garage_families_specs_and_search_fields(monkeypatch):
+    from cinegraph.domains import wikidata_domains as wd
+
+    def rows(query, retries=2):
+        if "wd:Q23866334" in query:  # motorcycle models
+            return [_binding(item="http://www.wikidata.org/entity/Q1263388", itemLabel="Ducati Monster", itemDescription="motorcycle",
+                             makerLabel="Ducati", classLabel="naked bike", img="Monster.jpg", links=30, start="1993-01-01T00:00:00Z",
+                             fr="Ducati Monster", aliases="Il Mostro|Monster", w="73549.1", kg="185", ms="58.33", cc="0.000904"),
+                    _binding(item="http://www.wikidata.org/entity/Q1263388", itemLabel="Ducati Monster", makerLabel="Ducati",
+                             classLabel="standard motorcycle", img="Monster.jpg", links=30)]
+        if "wdt:P1056 wd:Q11442" in query:  # bicycle makers, with a logo
+            return [_binding(item="http://www.wikidata.org/entity/Q318730", itemLabel="Canyon Bicycles", img="Canyon logo.svg", links=12)]
+        if "wd:Q15056995 ." in query:  # aircraft models (the Ducati can't be an aircraft: first family wins)
+            return [_binding(item="http://www.wikidata.org/entity/Q6505", itemLabel="Concorde", makerLabel="Aérospatiale",
+                             classLabel="supersonic airliner", img="Concorde.jpg", links=90, span="25.6", cap="128", ms="604")]
+        if "wd:Q23039057" in query:
+            raise TimeoutError("504")
+        return []
+
+    monkeypatch.setattr(wd, "_rows", rows)
+    monkeypatch.setattr(wd, "_wiki_image", lambda page: None)
+    items = wd.cars()
+    by = {i.title: i for i in items}
+    monster = by["Ducati Monster"]
+    assert monster.id == "cars:Q1263388" and monster.meta["family"] == "moto" and monster.meta["kind"] == "model"
+    assert monster.meta["hp"] == 99 and monster.meta["kg"] == 185 and monster.meta["vmax"] == 210 and monster.meta["litres"] == 0.9
+    assert monster.meta["aliases"] == ["Il Mostro", "Monster"] and "fr" not in monster.meta  # same as the label
+    assert set(monster.tags) == {"naked bike", "standard motorcycle", "Ducati"} and monster.date == "1993-01-01"
+    assert "Il Mostro" in monster.text
+    canyon = by["Canyon Bicycles"]
+    assert canyon.meta["family"] == "bike" and canyon.meta["kind"] == "maker" and canyon.image.startswith("https://commons")
+    concorde = by["Concorde"]
+    assert concorde.meta["family"] == "air" and concorde.meta["span"] == 25.6 and concorde.meta["seats"] == 128
+    # curated sheets of other families keep their family; the buses timing out cost only the buses
+    assert by["Kawasaki Ninja H2R"].meta["family"] == "moto" and by["Robinson R44"].meta["family"] == "air"
+    counts = wd.family_counts(items)
+    assert counts["moto"] >= 2 and counts["bike"] == 1 and list(counts)[:2] == ["car", "moto"]
+
+
+def test_garage_queries_stay_small():
+    from cinegraph.domains import wikidata_domains as wd
+
+    fams = {s[0] for s in wd.VEHICLE_SELECTORS}
+    assert fams == set(wd.FAMILIES)
+    for fam, name, *_ in wd.VEHICLE_SELECTORS:
+        q = wd.vehicle_query(fam, name)
+        assert "UNION" not in q and "LIMIT" in q and "{{" not in q and "{selector}" not in q
+        assert q.count("{") == q.count("}")
+    assert [n for n, *_ in wd.CAR_SELECTORS] == ["makes", "models", "classes"]
+
+
+def test_garage_keeps_last_weeks_family_when_its_query_failed(tmp_path):
+    import json
+
+    from cinegraph.domains import wikidata_domains as wd
+    from cinegraph.domains.base import Item
+    from cinegraph.export_static import merge_kept
+
+    old = [{"id": f"cars:Q{i}", "title": f"Car {i}", "meta": {"maker": "X"}} for i in range(10)]  # before families: cars
+    old += [{"id": f"cars:M{i}", "title": f"Moto {i}", "meta": {"family": "moto"}} for i in range(10)]
+    new = [Item(id=f"cars:Q{i}", title=f"Car {i}", meta={"family": "car"}) for i in range(9)]  # cars fine, motos timed out
+    new += [Item(id="cars:M0", title="Moto 0", meta={"family": "moto"})]
+    (tmp_path / "cars").mkdir()
+    (tmp_path / "cars" / "items.json").write_text(json.dumps(old), "utf-8")
+    merged = merge_kept(tmp_path, "cars", wd, new)
+    counts = wd.family_counts(merged)
+    assert counts["car"] == 9 and counts["moto"] == 10  # the car that left stays gone, the motorbikes are back
+    assert len({i.id for i in merged}) == len(merged)
+    # a domain without the hook, or no export last week: untouched
+    assert merge_kept(tmp_path / "nowhere", "cars", wd, new) is new

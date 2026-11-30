@@ -167,6 +167,28 @@ the films Home (`/tonight/` leads there).
 The review reader now lives in this repository (`agora/`, its own `config.toml` and `data/` stay out of git). The app
 has an "Ask people" page and asks it from film, place, recipe, brand, team and athlete pages.
 
+## Speed audit (November 30)
+
+Measured on the live site with a fresh browser (desktop; a phone on 4G with a 4x slower CPU for the first visit).
+
+| | Before | After |
+|---|---|---|
+| Style Home, first card | 7.1 s, 6.6 MB of film files downloaded | **1.5 s**, 180 KB |
+| Any non-film space | waited for the whole film catalogue | loads only its own catalogue |
+| Films Home, 10 ranked rows (CPU) | 2.3 s | **0.5-0.9 s** |
+| My list sorted by match, 50 titles | rebuilt the profile per title | 16 ms |
+
+- Cause 1: before the saved space and the link's `?d=` were read, the space read "films" for a moment and the film
+  catalogue started downloading. Spaces now load once the space is known (`useDomain` in `lib/hooks.ts`).
+- Cause 2: every ranking rebuilt the taste profile and every title's features. One context per memory state, and
+  per-title scores cached on it, are shared by all rows of a page (`lib/engine/recommend.ts`). Results are identical.
+- ESPN sometimes answers without its CORS header: the request is retried with a fresh URL (twice). ESPN also refuses
+  headless browsers (403): measure Sports with a normal browser.
+- Destinations' vectors (7,500 places) were 2.2 MB: spaces of 2,000+ items are now compressed like films (384 to 192
+  dimensions) at the next data build.
+- Still heavy: a first visit to Films downloads ~7.6 MB (catalogue 3 MB, vectors 2.9 MB). Next step: load the vectors
+  after the first screen, and split the catalogue so the Home needs only the top titles.
+
 ## Design
 
 Done this round: 3D poster on title pages (leans towards the cursor, glare, spring back; off with "reduce
