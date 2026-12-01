@@ -304,6 +304,21 @@ def commons_piece_photos(pieces: list[Item]) -> int:
     return n
 
 
+def merge_kept_brands(items: list[Item], old: list[dict]) -> list[Item]:
+    """A brand whose shop didn't answer this week (timeouts, refusals come and go) keeps last week's pieces, so the
+    catalogue doesn't swing between 3,000 pieces and none, and the rest of Style still updates."""
+    from dataclasses import fields
+
+    shop = lambda m: bool((m or {}).get("from_shop"))  # noqa: E731
+    answered = {it.meta.get("brand") for it in items if shop(it.meta)}
+    have = {it.id for it in items}
+    names = {f.name for f in fields(Item)}
+    back = [o for o in old if shop(o.get("meta")) and (o.get("meta") or {}).get("brand") not in answered and o["id"] not in have]
+    if back:
+        log.warning("style: %d pieces kept from last week for %d shops that didn't answer", len(back), len({(o.get("meta") or {}).get("brand") for o in back}))
+    return list(items) + [Item(**{k: v for k, v in o.items() if k in names}) for o in back]
+
+
 # ------------------------------------------------------------------ the brands' own shops
 CATEGORY = [  # shop product types -> the app's categories
     ("sneakers", r"sneaker|trainer|shoe|boot|slide|mule|loafer|footwear|chaussure|zapatilla"),

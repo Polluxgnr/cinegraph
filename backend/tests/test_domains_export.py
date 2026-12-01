@@ -238,3 +238,19 @@ def test_garage_keeps_last_weeks_family_when_its_query_failed(tmp_path):
     assert len({i.id for i in merged}) == len(merged)
     # a domain without the hook, or no export last week: untouched
     assert merge_kept(tmp_path / "nowhere", "cars", wd, new) is new
+
+
+def test_shops_that_did_not_answer_keep_last_weeks_pieces():
+    from cinegraph.domains import style
+    from cinegraph.domains.base import Item
+
+    now = [Item(id="brands:lemaire", title="Lemaire", meta={"kind": "brand"}),
+           Item(id="brands:shop:bode-shirt", title="Bode shirt", meta={"kind": "piece", "brand": "Bode", "from_shop": True})]
+    old = [{"id": "brands:shop:lemaire-croissant", "title": "Lemaire Croissant bag", "meta": {"kind": "piece", "brand": "Lemaire", "from_shop": True}},
+           {"id": "brands:shop:bode-old", "title": "Bode old", "meta": {"kind": "piece", "brand": "Bode", "from_shop": True}},
+           {"id": "brands:old-curated", "title": "Curated", "meta": {"kind": "piece"}}]
+    out = style.merge_kept_brands(now, old)
+    ids = {it.id for it in out}
+    assert "brands:shop:lemaire-croissant" in ids  # Lemaire's shop was silent this week: its pieces stay
+    assert "brands:shop:bode-old" not in ids  # Bode answered: this week's list is the truth
+    assert "brands:old-curated" not in ids
