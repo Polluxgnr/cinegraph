@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BackToSports, useLoad, WikiCard } from "@/components/SportsBits";
+import { BackToSports, useLoad, WikiCard, Unavailable } from "@/components/SportsBits";
 import { ATHLETE } from "@/lib/artistBio";
 import AskPeople from "@/components/AskPeople";
 import { useQueryParam } from "@/lib/hooks";
@@ -20,8 +20,8 @@ export default function AthletePage() {
 
 function AthleteView({ league, id }: { league: League; id: string }) {
   const T = useT();
-  const { data: a, err } = useLoad<Athlete>(() => athlete(league, id), [league.id, id]);
-  if (err) return <p className="card p-4 text-sm text-nope">{T("Couldn't load")}: {err}</p>;
+  const { data: a, err, retry } = useLoad<Athlete>(() => athlete(league, id), [league.id, id]);
+  if (err) return <Unavailable err={err} retry={retry} />;
   if (!a) return <div className="space-y-4"><div className="card h-48 animate-pulse" /><div className="card h-40 animate-pulse" /></div>;
   const facts: [string, string | undefined][] = [
     ["Position", a.pos], ["Age", a.age ? `${a.age}` : undefined], ["Born", a.born], ["Birthplace", a.birthPlace],

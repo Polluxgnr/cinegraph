@@ -27,6 +27,7 @@ import { groupTest } from "@/lib/groups";
 import { careerInCatalog, personHref, personIndex } from "@/lib/people";
 import { Channels, SubscriptionsRow, VideoCategories } from "@/components/VideoHub";
 import type { Entity } from "@/lib/types";
+import { CATEGORIES, categoryOf, LABEL as PIECE_LABEL } from "@/components/BrandPieces";
 
 const HERO: Record<string, { title: string; sub: string }> = {
   films: { title: "What are we watching", sub: "Films & series picked for you, with the reason why." },
@@ -402,6 +403,60 @@ function Fresh({ d }: { d: DomainData }) {
   return <Row title={T("New this week")} hint="latest from the channels, ranked for you">{recs.map((r) => <RecCard key={r.entity.key} r={r} />)}</Row>;
 }
 
+/** Style: every piece that has a real photo (the brands' shops, Wikidata, Commons), by category and brand. */
+function PieceCatalogue({ d }: { d: DomainData }) {
+  const T = useT();
+  const [cat, setCat] = useState<string | null>(null);
+  const [brand, setBrand] = useState<string | null>(null);
+  const [sort, setSort] = useState<"match" | "price-up" | "price-down" | "new">("match");
+  const [all, setAll] = useState(false);
+  const recs = useRecs(d, { n: 5000, explore: 0, includeListed: true, noCaps: true, diversity: 1, filter: (e) => e.tags.includes("piece") && !!(e.item?.meta?.photo || e.item?.meta?.from_shop) }, "piece-catalogue");
+  const { cats, brands } = useMemo(() => {
+    const c = new Map<string, number>();
+    const b = new Map<string, number>();
+    for (const r of recs ?? []) {
+      const k = categoryOf(r.entity);
+      if (k !== "other") c.set(k, (c.get(k) ?? 0) + 1);
+      const br = r.entity.item?.meta?.brand;
+      if (typeof br === "string") b.set(br, (b.get(br) ?? 0) + 1);
+    }
+    return { cats: [...c].sort((x, y) => CATEGORIES.indexOf(x[0] as never) - CATEGORIES.indexOf(y[0] as never)), brands: [...b].sort((x, y) => x[0].localeCompare(y[0])) };
+  }, [recs]);
+  if (!recs?.length) return null;
+  const price = (e: Entity) => (typeof e.item?.meta?.price === "number" ? (e.item.meta.price as number) : null);
+  let list = recs.filter((r) => (!cat || categoryOf(r.entity) === cat) && (!brand || r.entity.item?.meta?.brand === brand));
+  if (sort === "price-up") list = [...list].sort((a, b) => (price(a.entity) ?? 1e12) - (price(b.entity) ?? 1e12));
+  if (sort === "price-down") list = [...list].sort((a, b) => (price(b.entity) ?? -1) - (price(a.entity) ?? -1));
+  if (sort === "new") list = [...list].sort((a, b) => (b.entity.date ?? "").localeCompare(a.entity.date ?? ""));
+  const shown = all ? list : list.slice(0, 24);
+  return (
+    <section data-testid="piece-catalogue">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-display text-3xl">{T("Catalogue")}</h2>
+        <span className="text-xs text-muted">{list.length} {T("pieces")} · {brands.length} {T("brands")}</span>
+      </div>
+      <div className="no-scrollbar -mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4">
+        <button className="chip shrink-0" data-on={!cat} onClick={() => setCat(null)}>{T("All")}</button>
+        {cats.map(([k, n]) => <button key={k} className="chip shrink-0" data-on={cat === k} onClick={() => setCat(cat === k ? null : k)}>{T(PIECE_LABEL[k] ?? k)} <span className="text-muted">{n}</span></button>)}
+      </div>
+      <div className="mb-3 flex flex-wrap gap-2">
+        <select value={brand ?? ""} onChange={(e) => setBrand(e.target.value || null)} className="chip bg-transparent" aria-label={T("Brand")} data-testid="piece-brand">
+          <option value="">{T("Every brand")}</option>
+          {brands.map(([b, n]) => <option key={b} value={b}>{b} ({n})</option>)}
+        </select>
+        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="chip bg-transparent" aria-label={T("Sort")}>
+          <option value="match">{T("Best match")}</option>
+          <option value="new">{T("Newest first")}</option>
+          <option value="price-up">{T("Price: low to high")}</option>
+          <option value="price-down">{T("Price: high to low")}</option>
+        </select>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{shown.map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}</div>
+      {list.length > shown.length && <button className="btn-ghost mt-4 w-full" onClick={() => setAll(true)}>{T("Show all {n}", { n: list.length })}</button>}
+    </section>
+  );
+}
+
 /**
  * Style: no open source lists a brand's whole range (Nike makes thousands of shoes), so the full catalogue is on each
  * brand's own site: every brand here with its website, best match first, searchable and by style; then the iconic
@@ -418,18 +473,13 @@ function Catalogue({ d }: { d: DomainData }) {
     for (const r of recs ?? []) for (const t of r.entity.tags.slice(0, 2)) if (t && t !== "label") c.set(t, (c.get(t) ?? 0) + 1);
     return [...c].filter(([, n]) => n >= 3).sort((x, y) => y[1] - x[1]).slice(0, 16).map(([t]) => t);
   }, [recs]);
-  const photos = useRecs(d, { n: 24, explore: 0, includeListed: true, noCaps: true, filter: (e) => e.tags.includes("piece") && !!(e.item?.meta?.photo || e.item?.meta?.from_shop) }, "photo-pieces");
   if (!recs?.length) return null;
   const n = q.trim().toLowerCase();
   const list = recs.filter((r) => (!n || `${r.entity.title} ${r.entity.subtitle} ${r.entity.tags.join(" ")}`.toLowerCase().includes(n)) && (!tag || r.entity.tags.includes(tag)));
   const shown = all || n ? list : list.slice(0, 24);
   return (
     <>
-      {photos && photos.length > 0 && (
-        <Row title={T("Iconic pieces")} hint={T("with a real photo · the full ranges are on the brands' sites below")}>
-          {photos.map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}
-        </Row>
-      )}
+      <PieceCatalogue d={d} />
       <section data-testid="catalogue">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-3xl">{T("Brands and their shops")}</h2>

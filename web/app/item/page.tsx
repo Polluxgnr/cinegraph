@@ -13,7 +13,7 @@ import { type DomainData, type FilmData, isFilmData } from "@/lib/data";
 import { actionLabel, DOMAIN } from "@/lib/domains";
 import { answer } from "@/lib/engine/learn";
 import { recommend, scoreOne } from "@/lib/engine/recommend";
-import { useDomain, useQueryParam } from "@/lib/hooks";
+import { useDomain, useQueryParam, useFilmExtras } from "@/lib/hooks";
 import { addVault, getState, isDone, setList, setProgress, useLoaded, useStore } from "@/lib/store";
 import { crowdRating, exploreLinks, fmtRuntime, itemFacts, LANG_NAMES } from "@/lib/text";
 import type { Entity } from "@/lib/types";
@@ -57,6 +57,7 @@ export default function ItemPage() {
 }
 
 function Detail({ d, row }: { d: DomainData; row: number }) {
+  useFilmExtras(); // backdrop, trailer and links arrive after the first screen
   const T = useT();
   const e = d.entities[row];
   useFilmDetails(e.film);

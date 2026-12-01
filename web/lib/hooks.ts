@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { withCustom } from "./custom";
 import { DOMAIN } from "./domains";
 import { setSpace, useLoaded, useStore } from "./store";
-import { type DomainData, type FilmData, loadDomain, loadFilms, manifest } from "./data";
+import { type DomainData, type FilmData, filmExtras, loadDomain, loadFilms, manifest } from "./data";
 import type { Manifest } from "./types";
 
 type Loadable<T> = { data: T | null; error: string | null };
@@ -37,6 +37,8 @@ export function useDomain(name: string): Loadable<DomainData> {
   const data = useMemo(() => (base.data ? withCustom(base.data, custom) : null), [base.data, custom]);
   return { data, error: base.error };
 }
+/** Re-renders once backdrops, trailers and external ids (loaded after the first screen) have arrived. */
+export const useFilmExtras = () => useSyncExternalStore(filmExtras.subscribe, filmExtras.version, () => 0);
 export const useFilms = () => useLoad<FilmData>(() => loadFilms(), "films");
 export const useManifest = () => useLoad<Manifest>(() => manifest(), "manifest");
 

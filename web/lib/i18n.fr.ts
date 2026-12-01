@@ -1310,5 +1310,8 @@ export const FR: Record<string, string> = {
  "AFL (Aussie rules)": "AFL (football australien)",
  "Lacrosse (PLL)": "Crosse (PLL)",
  "{n}s": "années {n}",
- "Space": "Espace"
+ "Space": "Espace",
+ "Every brand": "Toutes les marques",
+ "ESPN's scores service isn't answering right now. It usually comes back within minutes.": "Le service de scores d'ESPN ne répond pas pour le moment. Il revient en général en quelques minutes.",
+ "This couldn't be loaded.": "Impossible de charger ceci."
 };

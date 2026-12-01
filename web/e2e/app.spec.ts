@@ -671,3 +671,16 @@ test.describe("garage families", () => {
     await expect(page.locator("ul button")).toHaveCount(0);
   });
 });
+
+test("sports: when ESPN doesn't answer, say so and let me retry", async ({ page }) => {
+  let down = true;
+  const when = new Date(Date.now() - 864e5).toISOString();
+  const match = { id: "5", name: "PSG at OM", date: when, competitions: [{ id: "5", date: when, status: { type: { state: "post", shortDetail: "FT" } },
+    competitors: [{ homeAway: "home", score: "1", team: { displayName: "Marseille" } }, { homeAway: "away", winner: true, score: "2", team: { displayName: "Paris Saint-Germain" } }] }] };
+  await page.route("https://site.api.espn.com/apis/site/v2/**/scoreboard*", (r) => (down ? r.abort("failed") : r.fulfill({ json: { events: [match] } })));
+  await open(page, "/sports/");
+  await expect(page.getByTestId("sports-unavailable")).toBeVisible({ timeout: 30_000 }); // after the app's own retries
+  down = false;
+  await page.getByTestId("sports-unavailable").getByRole("button").click();
+  await expect(page.getByText("Paris Saint-Germain").first()).toBeVisible();
+});

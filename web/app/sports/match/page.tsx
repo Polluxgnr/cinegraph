@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { BackToSports, MatchDetail, MaybeLink, useLoad } from "@/components/SportsBits";
+import { BackToSports, MatchDetail, MaybeLink, useLoad, Unavailable } from "@/components/SportsBits";
 import { useQueryParam } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { type EventDetail, eventDetail, hasSummary, type League, leagueById, type Match, matchSummary, sideHref, sportOf, type Summary } from "@/lib/sports";
@@ -25,8 +25,8 @@ export default function MatchPage() {
 
 function MatchView({ league, id }: { league: League; id: string }) {
   const T = useT();
-  const { data, err } = useLoad<Summary>(() => matchSummary(league, id), [league.id, id]);
-  if (err) return <p className="card p-4 text-sm text-nope">{T("Couldn't load")}: {err}</p>;
+  const { data, err, retry } = useLoad<Summary>(() => matchSummary(league, id), [league.id, id]);
+  if (err) return <Unavailable err={err} retry={retry} />;
   if (!data) return <div className="card h-60 animate-pulse" />;
   const [a, b] = data.sides;
   const live = data.state === "in";
@@ -72,13 +72,13 @@ function Side({ league, s }: { league: League; s: Summary["sides"][number] }) {
 /** A multi-part event: sessions (F1), rounds (tennis), fights (UFC) or the leaderboard (golf), grouped by round. */
 function EventView({ league, eventId, focus, date }: { league: League; eventId: string; focus: string; date?: string }) {
   const T = useT();
-  const { data, err } = useLoad<EventDetail>(() => eventDetail(league, eventId, date), [league.id, eventId, date]);
+  const { data, err, retry } = useLoad<EventDetail>(() => eventDetail(league, eventId, date), [league.id, eventId, date]);
   const groups = useMemo(() => {
     const g = new Map<string, Match[]>();
     for (const m of data?.parts ?? []) g.set(m.kind ?? "", [...(g.get(m.kind ?? "") ?? []), m]);
     return [...g];
   }, [data]);
-  if (err) return <p className="card p-4 text-sm text-nope">{T("Couldn't load")}: {err}</p>;
+  if (err) return <Unavailable err={err} retry={retry} />;
   if (!data) return <div className="card h-60 animate-pulse" />;
   const last = data.parts[data.parts.length - 1];
   return (

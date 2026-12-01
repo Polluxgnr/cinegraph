@@ -1,5 +1,6 @@
 "use client";
 
+import { useFilmExtras } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -17,6 +18,7 @@ import { fmtRuntime } from "@/lib/text";
  * film. The only orchestrated motion on the page: the image settles, then the title and actions arrive.
  */
 export default function FilmHero({ r, label }: { r: Rec; label: string }) {
+  useFilmExtras(); // backdrop, trailer and links arrive after the first screen
   const T = useT();
   const e = r.entity;
   const f = e.film!;

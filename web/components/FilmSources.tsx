@@ -1,5 +1,6 @@
 "use client";
 
+import { useFilmExtras } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 
 import { motion } from "motion/react";
@@ -86,6 +87,7 @@ async function wikipediaSummary(url: string): Promise<{ text: string; url: strin
 }
 
 export default function FilmSources({ f }: { f: Film }) {
+  useFilmExtras(); // backdrop, trailer and links arrive after the first screen
   const T = useT();
   const [scores, setScores] = useState<Score[] | null>(null);
   const [wiki, setWiki] = useState<{ text: string; url: string } | null>(null);

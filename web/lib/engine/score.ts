@@ -238,6 +238,9 @@ export function features(c: Ctx, row: number): Scored {
     }
     const cr = crowdRating(f);
     if (cr) x[F.quality] = (cr.v - 6.5) / 1.5;
+    // genre and kind affinities are noisy on a few answers (they cost new users ~2 points of hit rate): they count
+    // fully from KNOBS.trustAt answers on
+    const trust = Math.min(1, p.n / KNOBS.trustAt);
     if (p.genre && f.g?.length) {
       let ga = 0;
       let gn = 0;
@@ -248,9 +251,9 @@ export function features(c: Ctx, row: number): Scored {
           gn++;
         }
       }
-      x[F.genre_aff] = gn ? ga / gn : 0;
+      x[F.genre_aff] = gn ? (ga / gn) * trust : 0;
     }
-    x[F.kind_aff] = p.kind?.get(f.k) ?? 0;
+    x[F.kind_aff] = (p.kind?.get(f.k) ?? 0) * trust;
     x[F.saga_next] = c.sagaNext.has(e.key) ? 1 : 0;
   } else if (e.item?.related?.length) {
     // music: "related artists" edges act as the graph
@@ -276,7 +279,7 @@ function jitter(key: string): number {
 }
 
 /** Tuning knobs, set by the offline evaluations (lib/engine/*.eval.ts) and kept at their measured best. */
-export const KNOBS = { cfQuick: 0, popQuick: 1 / 30, cfCap: 5 };
+export const KNOBS = { cfQuick: 0, popQuick: 1 / 30, cfCap: 5, trustAt: 30 };
 
 /** Stage-1 score: cheap enough for the whole catalogue (one dot product + lookups). */
 export function quickScore(c: Ctx, row: number): number {

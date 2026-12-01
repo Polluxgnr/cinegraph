@@ -1,5 +1,6 @@
 "use client";
 
+import { useFilmExtras } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 
 import { useEffect, useRef, useState } from "react";
@@ -41,6 +42,7 @@ export function trailerSearch(e: Entity): string {
  * ▶ the video (Videos). Stops pointer events so it doesn't start a drag.
  */
 export default function MediaPreview({ e, className = "" }: { e: Entity; className?: string }) {
+  useFilmExtras(); // backdrop, trailer and links arrive after the first screen
   const T = useT();
   const [open, setOpen] = useState(false);
   const yt = videoKey(e);

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { BackToSports, useLoad, toggleTeam, WikiCard } from "@/components/SportsBits";
+import { BackToSports, useLoad, toggleTeam, WikiCard, Unavailable } from "@/components/SportsBits";
 import { TEAM } from "@/lib/artistBio";
 import AskPeople from "@/components/AskPeople";
 import { useQueryParam } from "@/lib/hooks";
@@ -22,9 +22,9 @@ export default function TeamPage() {
 
 function TeamView({ league, id }: { league: League; id: string }) {
   const T = useT();
-  const { data: t, err } = useLoad<Team>(() => team(league, id), [league.id, id]);
+  const { data: t, err, retry } = useLoad<Team>(() => team(league, id), [league.id, id]);
   const mine = useStore((s) => s.settings.sportsTeams ?? []);
-  if (err) return <p className="card p-4 text-sm text-nope">{T("Couldn't load")}: {err}</p>;
+  if (err) return <Unavailable err={err} retry={retry} />;
   if (!t) return <div className="space-y-4"><div className="card h-40 animate-pulse" /><div className="card h-64 animate-pulse" /></div>;
   const followed = mine.includes(t.name);
   const sport = sportOf(league);

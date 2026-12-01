@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
-import { MatchDetail, MaybeLink, toggleTeam, useLoad } from "@/components/SportsBits";
+import { MatchDetail, MaybeLink, toggleTeam, useLoad, Unavailable } from "@/components/SportsBits";
 import { useT } from "@/lib/i18n";
 import { dayKey, ELSEWHERE, hasSummary, type Injury, injuries, type League, leagueById, type Match, matchHref, monthBoard, type News, news, scoreboard, sideHref, sportOf, SPORTS, standings, type Table } from "@/lib/sports";
 import { useQueryParam } from "@/lib/hooks";
@@ -105,7 +105,7 @@ function Calendar({ league, mine }: { league: League; mine: string[] }) {
   const T = useT();
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const key = `${month.getFullYear()}${String(month.getMonth() + 1).padStart(2, "0")}`;
-  const { data, err } = useLoad(() => monthBoard(league, key), [league.id, key]);
+  const { data, err, retry } = useLoad(() => monthBoard(league, key), [league.id, key]);
   const today = dayKey(new Date().toISOString());
   const [day, setDay] = useState<string | null>(null);
   const byDay = useMemo(() => {
@@ -125,7 +125,7 @@ function Calendar({ league, mine }: { league: League; mine: string[] }) {
         <p className="font-display text-2xl capitalize">{month.toLocaleDateString(T.lang, { month: "long", year: "numeric" })}</p>
         <button className="btn-ghost px-3 py-1" onClick={() => shift(1)} aria-label={T("Next month")}>→</button>
       </div>
-      {err && <p className="card p-3 text-sm text-nope">{T("Couldn't load")}: {err}</p>}
+      {err && <Unavailable err={err} retry={retry} />}
       <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-muted">{WEEKDAYS.map((w) => <span key={w}>{T(w)}</span>)}</div>
       <div className="grid grid-cols-7 gap-1">
         {cells.map((d, i) => {
@@ -156,7 +156,7 @@ function Calendar({ league, mine }: { league: League; mine: string[] }) {
 
 function Matches({ league, past, mine }: { league: League; past: boolean; mine: string[] }) {
   const T = useT();
-  const { data, err } = useLoad(() => (past ? scoreboard(league, -7, 0) : scoreboard(league, 0, 14)));
+  const { data, err, retry } = useLoad(() => (past ? scoreboard(league, -7, 0) : scoreboard(league, 0, 14)));
   const [onlyMine, setOnlyMine] = useState(false);
   const list = useMemo(() => {
     let m = (data ?? []).filter((x) => (past ? x.state !== "pre" : x.state !== "post"));
@@ -172,7 +172,7 @@ function Matches({ league, past, mine }: { league: League; past: boolean; mine: 
     return [...g];
   }, [list]);
 
-  if (err) return <p className="card p-4 text-sm text-nope">{T("Couldn't load")}: {err}</p>;
+  if (err) return <Unavailable err={err} retry={retry} />;
   if (!data) return <div className="space-y-2">{Array.from({ length: 4 }, (_, i) => <div key={i} className="card h-20 animate-pulse" />)}</div>;
   return (
     <div className="space-y-4">
@@ -266,9 +266,8 @@ function Standings({ league, mine }: { league: League; mine: string[] }) {
 }
 
 function NewsList({ league }: { league: League }) {
-  const T = useT();
-  const { data, err } = useLoad<News[]>(() => news(league));
-  if (err) return <p className="card p-4 text-sm text-nope">{T("Couldn't load")}: {err}</p>;
+  const { data, err, retry } = useLoad<News[]>(() => news(league));
+  if (err) return <Unavailable err={err} retry={retry} />;
   if (!data) return <div className="card h-64 animate-pulse" />;
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -289,9 +288,9 @@ function NewsList({ league }: { league: League }) {
 
 function Injuries({ league, mine }: { league: League; mine: string[] }) {
   const T = useT();
-  const { data, err } = useLoad<Injury[]>(() => injuries(league));
+  const { data, err, retry } = useLoad<Injury[]>(() => injuries(league));
   const [team, setTeam] = useState<string | null>(null);
-  if (err) return <p className="card p-4 text-sm text-nope">{T("Couldn't load")}: {err}</p>;
+  if (err) return <Unavailable err={err} retry={retry} />;
   if (!data) return <div className="card h-64 animate-pulse" />;
   const teams = [...new Set(data.map((x) => x.team))].sort((a, b) => Number(mine.includes(b)) - Number(mine.includes(a)) || a.localeCompare(b));
   const shown = data.filter((x) => !team || x.team === team);

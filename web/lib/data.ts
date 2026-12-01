@@ -216,13 +216,52 @@ export function fromColumns(c: { n: number; cols: Record<string, unknown[]> }): 
   return out;
 }
 
-/** Column file first (smaller to download and parse), the row file for data built before it existed. */
-async function loadCatalog(): Promise<Film[]> {
+type Cols = { n: number; cols: Record<string, unknown[] | { d: string[]; i: (number[] | null)[] }> };
+
+/** A core-file column of word lists comes as {d: words, i: indexes per row}: back to the words. */
+export function decodeCols(c: Cols): { n: number; cols: Record<string, unknown[]> } {
+  const cols: Record<string, unknown[]> = {};
+  for (const [k, v] of Object.entries(c.cols)) cols[k] = Array.isArray(v) ? v : v.i.map((ix) => (ix ? ix.map((j) => v.d[j]) : null));
+  return { n: c.n, cols };
+}
+
+/**
+ * What the first screen needs (core file); then the full column file, then the row file, for data built before
+ * each existed. `full` says whether backdrops, trailers and external ids are already in.
+ */
+async function loadCatalog(): Promise<{ films: Film[]; full: boolean }> {
   try {
-    return fromColumns(await json<{ n: number; cols: Record<string, unknown[]> }>("/data/films/catalog.cols.json"));
+    return { films: fromColumns(decodeCols(await json<Cols>("/data/films/catalog.core.json"))), full: false };
   } catch {
-    return json<Film[]>("/data/films/catalog.json");
+    try {
+      return { films: fromColumns(await json<{ n: number; cols: Record<string, unknown[]> }>("/data/films/catalog.cols.json")), full: true };
+    } catch {
+      return { films: await json<Film[]>("/data/films/catalog.json"), full: true };
+    }
   }
+}
+
+/* Backdrops, trailers and external ids arrive after the first screen: pages showing them listen to this. */
+let extrasVersion = 0;
+const extrasListeners = new Set<() => void>();
+export const filmExtras = {
+  version: () => extrasVersion,
+  subscribe: (fn: () => void) => {
+    extrasListeners.add(fn);
+    return () => extrasListeners.delete(fn);
+  },
+};
+async function loadExtras(films: Film[]) {
+  try {
+    const x = await json<{ n: number; cols: Record<string, unknown[]> }>("/data/films/catalog.extra.json");
+    if (x.n !== films.length) return; // a different export: the next load gets them whole
+    for (const [k, vs] of Object.entries(x.cols)) vs.forEach((v, i) => v != null && ((films[i] as unknown as Record<string, unknown>)[k] = v));
+    films.forEach(expandFilm);
+  } catch {
+    return; // offline or older data: the pages fall back to posters and search links
+  }
+  extrasVersion++;
+  extrasListeners.forEach((fn) => fn());
 }
 
 export function loadFilms(): Promise<FilmData> {
@@ -230,7 +269,7 @@ export function loadFilms(): Promise<FilmData> {
     cache.set(
       "films",
       (async () => {
-        const [films, people, collections, emb, cf, cfIds] = await Promise.all([
+        const [{ films, full }, people, collections, emb, cf, cfIds] = await Promise.all([
           loadCatalog(),
           json<string[]>("/data/films/people.json"),
           json<Collection[]>("/data/films/collections.json"),
@@ -239,6 +278,7 @@ export function loadFilms(): Promise<FilmData> {
           json<number[]>("/data/films/cf_ids.json").catch(() => [] as number[]),
         ]);
         films.forEach(expandFilm);
+        if (!full) setTimeout(() => void loadExtras(films), 0); // after the first screen's own work
         const entities = films.map(filmEntity);
         const collectionOf = new Map(collections.map((c) => [c.key, c]));
         return {

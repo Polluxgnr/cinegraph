@@ -254,3 +254,27 @@ def test_shops_that_did_not_answer_keep_last_weeks_pieces():
     assert "brands:shop:lemaire-croissant" in ids  # Lemaire's shop was silent this week: its pieces stay
     assert "brands:shop:bode-old" not in ids  # Bode answered: this week's list is the truth
     assert "brands:old-curated" not in ids
+
+
+def test_catalogue_core_and_extra_rebuild_every_field():
+    from cinegraph.export_static import split_catalog
+
+    cat = [{"id": 1, "t": "Heat", "kw": ["heist", "la"], "bd": "/b.jpg", "tr": "abc", "x": {"im": "tt1"}},
+           {"id": 2, "t": "Amélie", "kw": ["love"], "g": ["Romance"]},
+           {"id": 3, "t": "Solaris", "ne": 0}]
+    keys = sorted({k for t in cat for k in t})
+    core, extra = split_catalog(cat, keys)
+    assert set(extra["cols"]) == {"bd", "tr", "x", "ne"} and "bd" not in core["cols"]
+    kw = core["cols"]["kw"]
+    assert kw["d"] == ["heist", "la", "love"] and kw["i"] == [[0, 1], [2], None]
+    rows = [{} for _ in cat]
+    for k, col in core["cols"].items():
+        vals = [[col["d"][j] for j in ix] if ix else None for ix in col["i"]] if isinstance(col, dict) else col
+        for r, v in zip(rows, vals):
+            if v is not None:
+                r[k] = v
+    for k, col in extra["cols"].items():
+        for r, v in zip(rows, col):
+            if v is not None:
+                r[k] = v
+    assert rows == cat

@@ -8,17 +8,33 @@ import { useT } from "@/lib/i18n";
 import { athleteHref, type League, matchSummary, type Summary, teamHref } from "@/lib/sports";
 import { getState, setSettings } from "@/lib/store";
 
-/** Load once per mount; `null` while loading. */
-export function useLoad<V>(fn: () => Promise<V>, deps: unknown[] = []): { data: V | null; err: string | null } {
+/** Load once per mount; `null` while loading; `retry()` asks again. */
+export function useLoad<V>(fn: () => Promise<V>, deps: unknown[] = []): { data: V | null; err: string | null; retry: () => void } {
   const [s, setS] = useState<{ data: V | null; err: string | null }>({ data: null, err: null });
+  const [nonce, setNonce] = useState(0);
   useEffect(() => {
     let live = true;
     fn().then((data) => live && setS({ data, err: null })).catch((e) => live && setS({ data: null, err: (e as Error).message }));
     return () => {
       live = false;
     };
-  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
-  return s;
+  }, [...deps, nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { ...s, retry: () => { setS({ data: null, err: null }); setNonce((n) => n + 1); } };
+}
+
+/** ESPN didn't answer (it sometimes refuses for a while): say so plainly, with a way to try again. */
+export function Unavailable({ err, retry }: { err: string; retry: () => void }) {
+  const T = useT();
+  const network = /fetch|network|cors|timeout|abort/i.test(err);
+  return (
+    <div className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm" role="alert" data-testid="sports-unavailable">
+      <p className="text-muted">
+        {network ? T("ESPN's scores service isn't answering right now. It usually comes back within minutes.") : T("This couldn't be loaded.")}
+        <span className="block text-[11px] text-muted">{err}</span>
+      </p>
+      <button className="btn-ghost px-3 py-1.5" onClick={retry}>↻ {T("Try again")}</button>
+    </div>
+  );
 }
 
 export function toggleTeam(name: string) {

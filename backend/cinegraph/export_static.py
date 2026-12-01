@@ -112,6 +112,28 @@ def _ids(t: dict) -> dict:
     return out
 
 
+LATER_COLS = ("bd", "tr", "x", "ne")  # backdrops, trailers, external ids, episode counts: title page and hero only
+
+
+def split_catalog(catalog: list[dict], keys: list[str]) -> tuple[dict, dict]:
+    """The catalogue by column, in two files. In the core one, a column of word lists (keywords, countries...) is
+    {"d": [words], "i": [[indexes] or null per row]}: the same words over 18,000 titles compress far better as numbers."""
+    cols: dict[str, object] = {}
+    for k in keys:
+        if k in LATER_COLS:
+            continue
+        col = [t.get(k) for t in catalog]
+        lists = [v for v in col if isinstance(v, list) and v and all(isinstance(s, str) for s in v)]
+        if lists and all(v is None or (isinstance(v, list) and all(isinstance(s, str) for s in v)) for v in col):
+            vocab = sorted({s for v in lists for s in v})
+            ix = {s: i for i, s in enumerate(vocab)}
+            cols[k] = {"d": vocab, "i": [[ix[s] for s in v] if v else None for v in col]}
+        else:
+            cols[k] = col
+    extra = {k: [t.get(k) for t in catalog] for k in LATER_COLS if k in keys}
+    return {"n": len(catalog), "cols": cols}, {"n": len(catalog), "cols": extra}
+
+
 def reduce_dims(m: np.ndarray, k: int = 192) -> tuple[np.ndarray, float]:
     """PCA to k dimensions (centred, top-k right singular vectors), rows re-normalised: halves the download
     while keeping cosine neighbourhoods. Returns the matrix and the share of variance kept."""
@@ -337,6 +359,11 @@ def export_films(out: Path) -> dict:
     # catalog.json stays for app versions still cached on phones
     keys = sorted({k for t in catalog for k in t})
     write_json(fd / "catalog.cols.json", {"n": len(catalog), "cols": {k: [t.get(k) for t in catalog] for k in keys}})
+    # what the first screen needs (core, lists of words stored as numbers into a dictionary), and what only a
+    # title's page or the hero shows (extra: backdrops, trailers, external ids), loaded after: ~0.8 MB less up front
+    core, extra = split_catalog(catalog, keys)
+    write_json(fd / "catalog.core.json", core)
+    write_json(fd / "catalog.extra.json", extra)
     write_json(fd / "people.json", names[:n_core])
     # photos and ids per person, sharded like the details (loaded when a cast list or person page is shown)
     (fd / "people").mkdir(exist_ok=True)

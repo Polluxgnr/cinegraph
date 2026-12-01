@@ -214,14 +214,15 @@ around.
 
 | # | What | Why | Effort |
 |---|---|---|---|
-| 1 | Load the film vectors after the first screen, and ship the Home a small "top titles" slice of the catalogue | First visit 7.6 MB → ~3 MB, ~2x faster on phones | 1-2 days |
-| 2 | Turn the genre/kind features on only past ~30 answers, then re-run `tune.eval.ts` | Recover the 1.7 points on new users without losing your own gains | ½ day |
+| 1 | ~~Lighter first Films screen~~: the catalogue ships as a core file (word lists as dictionary indexes) and an extras file (backdrops, trailers, external ids) loaded after the first screen: 2.99 → ~2.2 MB up front. Next: the vectors (2.9 MB) | Phones | done (Dec 1); vectors 1 day |
+| 2 | ~~Genre/kind features ramp in over the first 30 answers~~ (`KNOBS.trustAt`); the weekly held-out eval shows the effect | New users | done (Dec 1), measured at the next build |
 | 3 | Agora: a per-install key the app sends, instead of trusting the whole github.io origin | Only CineGraph can call it | ½ day |
-| 4 | Sports: say "ESPN is unavailable, retry" instead of an empty list when every retry fails | Clarity | 1 h |
-| 5 | A size budget in CI (fail when a published file grows by more than 20%) | Keeps the speed gains | 2 h |
+| 4 | ~~Sports: "ESPN isn't answering" with a retry button~~ on every Sports page | Clarity | done (Dec 1) |
+| 5 | ~~Size budget~~: each data build writes the first-load sizes to its summary and warns above the caps (`scripts/size_budget.py`) | Keeps the speed gains | done (Dec 1) |
 | 6 | Unit tests for syncing comments and YouTube subscriptions between devices | Only covered end-to-end today | 1 h |
 | 7 | Cache Wikidata answers between weekly builds | Build time and timeouts | 1 day |
 | 8 | Free disk space on the owner's PC (96% full) | Local builds and tests were cut short | — |
+| 9 | Style: a photo catalogue of the brands' shop pieces (category, brand, price), back on the Style Home | — | done (Dec 1) |
 
 ## Speed audit (November 30)
 
