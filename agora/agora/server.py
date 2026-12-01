@@ -2,21 +2,24 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
+from . import prompts
 from .config import load_config, read_profile, reload_config, write_profile
-from .llm import LLMError
+from .llm import LLMError, get_llm
 from .models import SearchRequest
 from .pipeline import clarify, run_search
 from .sources import all_sources
 from .sources.browser import BrowserManager
+from .transcribe import parse_time, settings as transcribe_settings, transcribe, transcript_for_model
 
 WEB = Path(__file__).parent / "web"
 
@@ -70,6 +73,13 @@ class SearchIn(BaseModel):
     model: str | None = None
 
 
+class SummarizeIn(BaseModel):
+    segments: list[dict[str, Any]]
+    title: str = ""
+    lang: str | None = None   # language to write the summary in ("fr", "en"...); default: the transcript's
+    model: str | None = None
+
+
 class ProfileIn(BaseModel):
     text: str
 
@@ -114,6 +124,62 @@ async def api_search(body: SearchIn):
             yield json.dumps({"type": "error", "message": f"{type(e).__name__}: {e}"}) + "\n"
 
     return StreamingResponse(stream(), media_type="application/x-ndjson")
+
+
+def _ndjson(events):
+    async def stream():
+        try:
+            async for event in events:
+                yield json.dumps(event, ensure_ascii=False, default=str) + "\n"
+        except Exception as e:
+            yield json.dumps({"type": "error", "message": f"{type(e).__name__}: {e}"}) + "\n"
+        yield json.dumps({"type": "done"}) + "\n"
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson")
+
+
+@app.post("/api/transcribe")
+async def api_transcribe(file: UploadFile | None = File(None), url: str | None = Form(None),
+                         captions: bool | None = Form(None), language: str | None = Form(None)):
+    """An uploaded audio/video file, or a link. Streams progress, then the timestamped transcript."""
+    path = None
+    if file is not None and file.filename:
+        limit = int(transcribe_settings()["max_upload_mb"]) * 1024 * 1024
+        suffix = Path(file.filename).suffix[:10]
+        with tempfile.NamedTemporaryFile(prefix="agora-upload-", suffix=suffix, delete=False) as out:
+            path = Path(out.name)
+            size = 0
+            while chunk := await file.read(1 << 20):
+                size += len(chunk)
+                if size > limit:
+                    out.close()
+                    path.unlink(missing_ok=True)
+                    return JSONResponse({"error": f"File over {limit >> 20} MB (max_upload_mb in config.toml)"}, status_code=413)
+                out.write(chunk)
+    elif not (url or "").strip():
+        return JSONResponse({"error": "Send a file or a url"}, status_code=400)
+    return _ndjson(transcribe(file=path, url=None if path else (url or "").strip(),
+                              filename=file.filename if (path and file) else None,
+                              captions=captions, language=language or None))
+
+
+@app.post("/api/summarize")
+async def api_summarize(body: SummarizeIn):
+    """A transcript's summary and key points, written by the configured model."""
+    try:
+        llm = get_llm(body.model)
+        language = {"fr": "French", "en": "English", "es": "Spanish", "de": "German", "it": "Italian"}.get(
+            (body.lang or "").split("-")[0], body.lang or "the transcript's language")
+        text = transcript_for_model(body.segments, max(4000, llm.context_chars - 2000))
+        user = (f"Title: {body.title}\n\n" if body.title else "") + "Transcript:\n" + text
+        out = await llm.chat_json(prompts.SUMMARIZE_TRANSCRIPT.format(language=language), user, max_tokens=3000)
+        points = [{"t": parse_time(p.get("t")), "point": str(p.get("point", "")).strip()}
+                  for p in out.get("key_points") or [] if isinstance(p, dict) and p.get("point")]
+        return {"summary": str(out.get("summary", "")).strip(), "key_points": points, "model": llm.name}
+    except LLMError as e:
+        return JSONResponse({"error": str(e)}, status_code=502)
+    except Exception as e:
+        return JSONResponse({"error": f"{type(e).__name__}: {e}"}, status_code=500)
 
 
 @app.put("/api/profile")

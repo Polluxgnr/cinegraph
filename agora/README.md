@@ -58,6 +58,43 @@ Every `[n]` in an answer jumps to the source it came from.
 Depth: **Quick** reads ~8 results, **Standard** ~20, **Deep** ~40, each with its comments. Tune in
 `[search.modes]`.
 
+## Transcribe: any video into text
+
+The **Transcribe** tab (and `POST /api/transcribe`, which CineGraph's video pages and *Ask people* page use)
+turns a video or audio file, or a link, into timestamped text, free and on your PC:
+
+- **A YouTube link**: the video's own captions first (uploaded ones, else YouTube's automatic ones in the
+  video's language). Only the caption track is fetched; it takes seconds.
+- **No captions, another site (Vimeo, a podcast, a direct .mp4…), or a file you drop in**: the audio goes
+  through [faster-whisper](https://github.com/SYSTRAN/faster-whisper), an open Whisper model running on the
+  CPU. The language is detected by itself.
+
+Click a timestamp to play from there, search inside the transcript, copy it, download it as `.txt` or
+`.srt` subtitles, or **Summarise** it with the model picked at the top (summary plus timestamped key points).
+
+DRM-protected, paid, members-only and private videos are refused, never worked around.
+
+**Install.** `pip install -e .` brings `faster-whisper` (and PyAV, which carries its own FFmpeg libraries,
+so mp4, mkv, mov, webm, mp3, m4a, wav… all decode without anything else). Installing
+[ffmpeg](https://ffmpeg.org/download.html) as well (`winget install ffmpeg`) is recommended: yt-dlp uses it
+for the few sites that serve audio in pieces. The model downloads once on first use, into the Hugging Face
+cache.
+
+**Model size** (`[transcribe] model` in `config.toml`, default `small`). Rough speeds on a recent 8-core
+CPU with `int8`, for one hour of speech:
+
+| Model | Download | Time for 1 h of audio | Quality |
+|---|---|---|---|
+| `tiny` | 75 MB | ~3 min | rough, fine to search through |
+| `base` | 145 MB | ~5 min | decent in English |
+| `small` | 465 MB | ~12 min | good in English and French (default) |
+| `medium` | 1.5 GB | ~30 min | very good |
+| `turbo` | 1.6 GB | ~25 min | near large-v3, faster |
+| `large-v3` | 3 GB | ~60 min | best |
+
+`beam_size = 1` roughly halves the time; an NVIDIA GPU (`device = "cuda"`, `compute_type = "float16"`) makes
+any size several times faster.
+
 ## How it works
 
 ```
@@ -75,6 +112,7 @@ question ─► refining questions (model, uses your profile)
 | `agora/prompts.py` | Every instruction the model gets. Edit here to change its judgement |
 | `agora/llm.py` | Model slot: OpenAI-compatible endpoints and Claude |
 | `agora/rank.py` | Which results get read, without spending model calls |
+| `agora/transcribe.py` | Video/audio to text: YouTube captions, else faster-whisper |
 | `agora/sources/*.py` | One file per platform, discovered automatically |
 | `agora/sources/browser.py` | The general reader for logged-in sites |
 | `agora/web/index.html` | The interface (single file, no build step) |
