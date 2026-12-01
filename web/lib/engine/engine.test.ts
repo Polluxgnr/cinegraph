@@ -107,16 +107,6 @@ describe("taste profile and ranking", () => {
     expect(keys(changed)).not.toEqual(first); // a new memory is never served stale scores
   });
 
-  it("genre and kind affinities count less on a handful of answers", () => {
-    const d = world();
-    const gi = FEATURES.indexOf("genre_aff");
-    const few = withAnswers([[0, "loved"], [1, "disliked"]]);
-    const many = withAnswers(Array.from({ length: 60 }, (_, i) => [i, i % 2 ? "disliked" : "loved"] as [number, "loved" | "disliked"]));
-    const xFew = scoreOne(d, few, 100).scored!.x[gi];
-    const xMany = scoreOne(d, many, 100).scored!.x[gi];
-    expect(Math.abs(xFew)).toBeLessThan(Math.abs(xMany)); // same crime title, far less weight after 2 answers than 60
-  });
-
   it("predicts a higher match for the liked side", () => {
     const d = world();
     const s = withAnswers([[0, "loved"], [2, "loved"], [1, "disliked"]]);

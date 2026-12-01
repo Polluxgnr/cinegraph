@@ -215,7 +215,7 @@ around.
 | # | What | Why | Effort |
 |---|---|---|---|
 | 1 | ~~Lighter first Films screen~~: the catalogue ships as a core file (word lists as dictionary indexes) and an extras file (backdrops, trailers, external ids) loaded after the first screen: 2.99 → ~2.2 MB up front. Next: the vectors (2.9 MB) | Phones | done (Dec 1); vectors 1 day |
-| 2 | ~~Genre/kind features ramp in over the first 30 answers~~ (`KNOBS.trustAt`); the weekly held-out eval shows the effect | New users | done (Dec 1), measured at the next build |
+| 2 | Tried and reverted (Dec 1): ramping the genre/kind features in over the first 30 answers gave HR@10 0.59 on held-out users (0.613 before; within noise for 300 users, but no gain). Next idea: separate weights for new users, tuned on held-out users | New users | ½-1 day |
 | 3 | Agora: a per-install key the app sends, instead of trusting the whole github.io origin | Only CineGraph can call it | ½ day |
 | 4 | ~~Sports: "ESPN isn't answering" with a retry button~~ on every Sports page | Clarity | done (Dec 1) |
 | 5 | ~~Size budget~~: each data build writes the first-load sizes to its summary and warns above the caps (`scripts/size_budget.py`) | Keeps the speed gains | done (Dec 1) |
