@@ -63,3 +63,17 @@ def test_dated_events():
     (e,) = dated_rows(rows)
     assert e["date"] == "2024-07-26" and e["end"] == "2024-08-11" and e["months"] == [6] and e["kind"] == "sport"
     assert e["cc"] == ["FR"] and e["where"] == "Paris"
+
+
+def test_a_kind_of_place_that_timed_out_comes_back_from_last_week():
+    from cinegraph.domains.base import Item
+    from cinegraph.domains.places import merge_kept_places
+
+    now = [Item(id=f"places:c{i}", title=f"City {i}", tags=["city", "Spain"]) for i in range(100)]
+    old = [{"id": f"places:c{i}", "title": f"City {i}", "tags": ["city", "Spain"]} for i in range(98)]
+    old += [{"id": f"places:b{i}", "title": f"Beach {i}", "tags": ["beach", "Spain"], "meta": {"coord": "Point(0 0)"}} for i in range(20)]
+    out = merge_kept_places(now, old)
+    assert len(out) == 120  # every city once, and last week's 20 beaches back
+    assert sum(1 for it in out if it.tags[0] == "beach") == 20
+    assert next(it for it in out if it.id == "places:b3").meta["coord"] == "Point(0 0)"
+    assert len(merge_kept_places(now, old[:98])) == 100  # nothing lost: nothing added

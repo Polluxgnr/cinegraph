@@ -31,6 +31,30 @@ def collect() -> list[Item]:
     return items
 
 
+def _kind(tags: list[str] | None) -> str:
+    return (tags or ["?"])[0]
+
+
+def merge_kept_places(items: list[Item], old: list[dict], keep_below: float = 0.6) -> list[Item]:
+    """A kind of place (beaches, islands, national parks...) that came back much smaller than last week, because its
+    Wikidata query timed out, gets last week's places back. The whole-domain guard can't see it: losing every beach
+    and island costs only ~12% of the destinations (cities are most of them)."""
+    from collections import Counter
+
+    from dataclasses import fields
+
+    new = Counter(_kind(it.tags) for it in items)
+    have = {it.id for it in items}
+    names = {f.name for f in fields(Item)}
+    out = list(items)
+    for kind, n_old in Counter(_kind(o.get("tags")) for o in old).items():
+        if new.get(kind, 0) < keep_below * n_old:
+            back = [o for o in old if _kind(o.get("tags")) == kind and o["id"] not in have]
+            out += [Item(**{k: v for k, v in o.items() if k in names}) for o in back]
+            log.warning("places %s: %d vs %d last week, %d kept from last week", kind, new.get(kind, 0), n_old, len(back))
+    return out
+
+
 def extras(items: list[Item]) -> dict[str, list[dict]]:
     return {"events": events()}
 
