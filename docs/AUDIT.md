@@ -52,6 +52,27 @@ caching it, and a page whose load had failed once kept failing until a reload.
 **Limits.** The owner has only 17 rejections, so taste figures on their answers move a lot. No public data says how
 quickly the "last days" signal should fade: its weight is a judgment, not a measurement.
 
+## Family recipes and tastes across spaces (December 2026)
+
+**My recipes.** Cards are kept as the Markdown they were written in: reading one never rewrites it, an edit touches only
+the lines it changes, and every older text stays readable. Cards live in the browser and the private Gist, never in the
+repository or the site; only those marked `partage: famille` or `public` enter the dossier and the Obsidian export.
+Allergens are read in French from the ingredients and the steps. The page never says "none": stock cubes, chocolate,
+sausages and anything unrecognised are listed as not known.
+
+**Tastes across spaces: measured, and left off for cooking.** The owner's memory holds 397 answers on films and series,
+11 on cars and none on recipes, so nothing can show whether cooking helps films or the other way round. What can be checked:
+
+| Predicting (167 opinions, walked in order) | From its own kind only | From films and series together |
+|---|---|---|
+| Films (88 clear opinions) | 0.661 | 0.674 |
+| Series (59) | 0.626 | 0.655 |
+
+Films and series already share one profile, and it helps a little. The one bridge there would be to cooking, a taste for
+a country's or a language's titles, does not even carry from films to series: AUC 0.58 by language (0.50 to 0.67) and 0.45
+by country (0.35 to 0.55), where 0.5 is chance. So no film answer changes a recipe and no recipe answer changes a film. Re-run
+`lib/engine/cross.eval.ts` once there are about 40 opinions on recipes.
+
 ## Your own score (added November 23)
 
 The Taste page now measures the engine on *your* answers: one liked film in five is hidden, the model is rebuilt
