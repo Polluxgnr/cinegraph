@@ -3,6 +3,7 @@
  * The taste dossier: everything CineGraph knows about your taste, as one Markdown document
  * written for an AI assistant (or for you). Paste it into a chat to get advice that knows you.
  */
+import { cardsForDossier } from "./cards";
 import { loadSpace } from "./custom";
 import { manifest } from "./data";
 import { actionLabel, DOMAINS } from "./domains";
@@ -57,6 +58,7 @@ export async function buildDossier(): Promise<string> {
     const mine = s.custom.filter((c) => c.domain === cfg.name && c.note);
     if (mine.length) out.push("### My own notes", ...mine.map((c) => `- ${c.title}: ${c.note}${c.url ? ` (${c.url})` : ""}`), "");
   }
+  out.push(...cardsForDossier(s.cards ?? {}));
   const imp = Object.entries(s.imports);
   if (imp.length) out.push("## Imported history", ...imp.map(([k, v]) => `- ${k}: ${v.summary}`), "");
   if (s.imports.youtube?.channels?.length) out.push(`YouTube channels I watch most: ${s.imports.youtube.channels.slice(0, 20).map((c) => c.name).join(", ")}`, "");

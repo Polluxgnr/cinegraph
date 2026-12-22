@@ -8,6 +8,7 @@ import RecCard from "@/components/RecCard";
 import WebLookup from "@/components/WebLookup";
 import PeopleRow from "@/components/PeopleRow";
 import PieceFromLink from "@/components/PieceFromLink";
+import MyCards from "@/components/MyCards";
 import SubGenrePicker from "@/components/SubGenrePicker";
 import { GROUPS, groupTest, isAnimation, isAnime } from "@/lib/groups";
 import { subGenreTest } from "@/lib/subgenres";
@@ -273,6 +274,7 @@ export default function Discover() {
         <label className="flex items-center gap-2 text-xs text-muted">
           <input type="checkbox" checked={showAnswered} onChange={(e) => setShowAnswered(e.target.checked)} /> {T("include things I already answered")}</label>
       </div>
+      {domain === "recipes" && words.length > 0 && <MyCards q={q} />}
       {domain === "brands" && words.length > 0 && recs && recs.length < 6 && <WebLookup key={q.trim()} query={q.trim()} />}
       {domain === "brands" && !words.length && <PieceFromLink d={d} />}
       <div key={key + sort} className="stagger grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">

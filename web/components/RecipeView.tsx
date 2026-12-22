@@ -96,7 +96,7 @@ export default function RecipeView({ e }: { e: Entity }) {
 }
 
 /** A countdown chip: tap to start, tap to pause; rings (vibrates) at zero. */
-function Timer({ minutes }: { minutes: number }) {
+export function Timer({ minutes }: { minutes: number }) {
   const T = useT();
   const total = Math.round(minutes * 60);
   const [left, setLeft] = useState(total);
@@ -125,7 +125,7 @@ function Timer({ minutes }: { minutes: number }) {
 }
 
 /** One step at a time, big type, screen kept awake; arrows or swipe to move. */
-function CookMode({ title, steps, lines, onClose }: { title: string; steps: string[]; lines: string[]; onClose: () => void }) {
+export function CookMode({ title, steps, lines, durations = durationsIn, onClose }: { title: string; steps: string[]; lines: string[]; durations?: (step: string) => number[]; onClose: () => void }) {
   const T = useT();
   const [i, setI] = useState(0);
   const [showIng, setShowIng] = useState(false);
@@ -174,7 +174,7 @@ function CookMode({ title, steps, lines, onClose }: { title: string; steps: stri
           <motion.div key={i} className="mx-auto max-w-3xl space-y-6 px-6 py-10"
                       initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 }} transition={{ duration: 0.22 }}>
             <p className="font-display text-3xl leading-snug md:text-4xl">{steps[i]}</p>
-            <div className="flex flex-wrap gap-2">{durationsIn(steps[i]).slice(0, 3).map((m, j) => <Timer key={`${i}-${j}`} minutes={m} />)}</div>
+            <div className="flex flex-wrap gap-2">{durations(steps[i]).slice(0, 3).map((m, j) => <Timer key={`${i}-${j}`} minutes={m} />)}</div>
           </motion.div>
         </AnimatePresence>
         {showIng && (

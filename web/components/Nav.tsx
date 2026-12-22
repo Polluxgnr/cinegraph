@@ -30,6 +30,7 @@ export function moreTabs(space: string): NavLink[] {
   const taste = { href: "/me/", label: "My taste" };
   if (space === "films") return [taste, { href: "/graph/", label: "Taste graph" }];
   if (space === "music") return [taste, { href: "/playlists/", label: "Playlists" }, { href: "/add/", label: "+ Add" }];
+  if (space === "recipes") return [{ href: "/my-recipes/", label: "My recipes" }, taste, { href: "/add/", label: "+ Add" }];
   if (space === "places") return [taste, { href: "/map/", label: "My map" }, { href: "/events/", label: "Events" }, { href: "/trips/", label: "Trips" }, { href: "/add/", label: "+ Add" }];
   return [taste, { href: "/add/", label: "+ Add" }];
 }
