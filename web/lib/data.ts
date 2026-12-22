@@ -134,6 +134,27 @@ export function filmLinks(f: Film): Record<string, string> {
   return out;
 }
 
+/** Builds the links again from every id known so far: ids come in two files (extras, details), in either order. */
+function relink(f: Film) {
+  if (f.x) f.links = filmLinks(f);
+  if (f.jw && f.links) f.links.justwatch = f.jw;
+}
+
+/** The extras file, merged into the films; what a title's details already brought is kept. */
+export function mergeExtras(films: Film[], cols: Record<string, unknown[]>) {
+  for (const [k, vs] of Object.entries(cols)) {
+    vs.forEach((v, i) => {
+      if (v == null) return;
+      const f = films[i] as unknown as Record<string, unknown>;
+      f[k] = k === "x" ? { ...(v as object), ...(f.x as object | undefined) } : v;
+    });
+  }
+  for (const f of films) {
+    expandFilm(f);
+    relink(f);
+  }
+}
+
 const detailShards = new Map<number, Promise<Record<string, Partial<Film>>>>();
 
 /** Synopsis, full keywords & cast, rent/buy offers, nominations: fetched with the film's shard, merged in place. */
@@ -151,11 +172,8 @@ export async function filmDetails(f: Film): Promise<Film> {
   Object.assign(f, d, { full: true });
   // link ids that only the title page needs (IMDb, AlloCiné, Letterboxd…) arrive with the details
   const xl = (d as { xl?: Film["x"] }).xl;
-  if (xl) {
-    f.x = { ...f.x, ...xl };
-    f.links = filmLinks(f);
-  }
-  if (d.jw && f.links) f.links.justwatch = d.jw;
+  if (xl) f.x = { ...f.x, ...xl };
+  relink(f);
   return f;
 }
 
@@ -260,8 +278,7 @@ async function loadExtras(films: Film[]) {
   try {
     const x = await json<{ n: number; cols: Record<string, unknown[]> }>("/data/films/catalog.extra.json");
     if (x.n !== films.length) return; // a different export: the next load gets them whole
-    for (const [k, vs] of Object.entries(x.cols)) vs.forEach((v, i) => v != null && ((films[i] as unknown as Record<string, unknown>)[k] = v));
-    films.forEach(expandFilm);
+    mergeExtras(films, x.cols);
   } catch {
     return; // offline or older data: the pages fall back to posters and search links
   }
