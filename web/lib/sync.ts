@@ -4,6 +4,7 @@
  * Every profile is a file in that Gist; each sync round merges both sides (nothing answered anywhere is lost).
  */
 import { asset } from "./data";
+import { mergeCards } from "./cards";
 import { pruneSignals } from "./interest";
 import { getProfiles, getState, mergeProfiles, migrate, readProfileState, replaceState, saveProfileState, setSettings, type Settings, type State, SYNCED_SETTINGS } from "./store";
 
@@ -76,7 +77,8 @@ export function merge(a: State, b: State): State {
   for (const t of [...(a.trips ?? []), ...(b.trips ?? [])]) if (!gone(`trip:${t.id}`, t.updated) && (!trips.has(t.id) || trips.get(t.id)!.updated < t.updated)) trips.set(t.id, t);
   const tips = new Map<string, State["tips"][number]>();
   for (const t of [...(a.tips ?? []), ...(b.tips ?? [])]) if (!gone(`tip:${t.id}`, t.updated) && (!tips.has(t.id) || tips.get(t.id)!.updated < t.updated)) tips.set(t.id, t);
-  return migrate({ ...newer, history, feedback, vault, custom, deleted, trips: [...trips.values()], tips: [...tips.values()], lists, notes, signals: pruneSignals(signals), settings: mergeSettings(a.settings, b.settings) });
+  const cards = a.cards || b.cards ? mergeCards(a.cards, b.cards, (slug, at) => gone(`card:${slug}`, at)) : undefined;
+  return migrate({ ...newer, ...(cards ? { cards } : {}), history, feedback, vault, custom, deleted, trips: [...trips.values()], tips: [...tips.values()], lists, notes, signals: pruneSignals(signals), settings: mergeSettings(a.settings, b.settings) });
 }
 
 const fileFor = (id: string) => (id === "default" ? "cinegraph-memory.json" : `cinegraph-memory-${id}.json`);
@@ -85,7 +87,7 @@ const strip = (s: State): State => ({ ...s, settings: { ...s.settings, gistToken
 const gained = (local: State, merged: State) =>
   merged.history.length !== local.history.length || merged.vault.length !== local.vault.length ||
   JSON.stringify(merged.trips) !== JSON.stringify(local.trips) || JSON.stringify(merged.tips ?? []) !== JSON.stringify(local.tips ?? []) ||
-  Object.keys(merged.lists).length !== Object.keys(local.lists).length || JSON.stringify(merged.notes ?? {}) !== JSON.stringify(local.notes ?? {}) || merged.custom.length !== local.custom.length ||
+  Object.keys(merged.lists).length !== Object.keys(local.lists).length || JSON.stringify(merged.notes ?? {}) !== JSON.stringify(local.notes ?? {}) || merged.custom.length !== local.custom.length || JSON.stringify(merged.cards ?? {}) !== JSON.stringify(local.cards ?? {}) ||
   Object.keys(merged.deleted ?? {}).length !== Object.keys(local.deleted ?? {}).length || merged.updatedAt > local.updatedAt ||
   (merged.settings.tasteAt ?? 0) > (local.settings.tasteAt ?? 0);
 

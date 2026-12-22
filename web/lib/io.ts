@@ -7,6 +7,7 @@
  *   and [[wikilinks]] between people, sagas and titles, ready to drop into a second brain
  */
 import JSZip from "jszip";
+import { cardsForVault } from "./cards";
 import { loadSpace as loadDomain } from "./custom";
 import { filmDetails, isFilmData, loadFilms, manifest } from "./data";
 import { DOMAIN } from "./domains";
@@ -162,6 +163,12 @@ export async function exportObsidian() {
       index.push(`- [[${slug(e.title)}]] — ${actionLabel(name, f.action)}`);
     }
     index.push("");
+  }
+  const recipes = cardsForVault(s.cards ?? {});
+  if (recipes.length) {
+    const f = root.folder("Recettes")!;
+    for (const r of recipes) f.file(r.file, r.text);
+    index.push("## My own recipes", "", ...recipes.map((r) => `- [[${r.file.replace(/\.md$/, "")}|${r.title}]]`), "");
   }
   if (s.vault.length) {
     const v = root.folder("Vault")!;

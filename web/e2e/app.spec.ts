@@ -734,3 +734,78 @@ test("sub-genres filter the search and the swipe deck", async ({ page }) => {
   await expect(page.getByTestId("swipe-filters")).toHaveText(/Filters · 1/);
   await expect(page.getByTestId("swipe-card")).toBeVisible();
 });
+
+/** Made-up cards: the family's own never enter the repository. */
+const card = (title: string, body: string, extra = "partage: famille") => `---
+titre: ${title}
+categorie: Entrées & apéritif
+tags: [test]
+origine: famille
+portions: 4
+version: 1.0
+statut: à tester
+${extra}
+---
+
+# ${title}
+
+> Inventée pour les tests.
+
+${body}
+
+## Historique
+- v1.0 — 2026-01-02 : première version.
+`;
+const CARDS = [
+  { name: "soupe-de-la-lune.md", body: card("Soupe de la lune", "## Ingrédients\n- 2 ou 3 carottes\n- 40 g de beurre, 1 cube de bouillon\n\n## Étapes\n1. Éplucher.\n2. Cuire 20 à 25 min avec [[tarte-imaginaire]].") },
+  { name: "tarte-imaginaire.md", body: card("Tarte imaginaire", "## Ingrédients\n- 200 g de farine\n\n## Étapes\n1. Cuire 1 h.", "partage: privé") },
+];
+for (const lang of ["en", "fr"] as const) {
+  test.describe(`my recipes (${lang})`, () => {
+    test.use({ locale: lang === "fr" ? "fr-FR" : "en-US" });
+    const t = (en: string, fr: string) => (lang === "fr" ? fr : en);
+    test("import, read, cook, improve, import again", async ({ page }) => {
+      await open(page, "/my-recipes/");
+      const files = (edit?: string) => CARDS.map((c) => ({ name: c.name, mimeType: "text/markdown", buffer: Buffer.from(edit ? c.body.replace("portions: 4", edit) : c.body) }));
+      await page.getByTestId("cards-files").setInputFiles([...files(), { name: "INDEX.md", mimeType: "text/markdown", buffer: Buffer.from("# Index") }]);
+      await expect(page.getByTestId("cards-report")).toContainText(t("2 added", "2 ajoutées"));
+      await expect(page.getByTestId("cards-report")).toContainText("INDEX.md");
+      await expect(page.locator("html")).toHaveAttribute("data-space", "recipes");
+      await page.getByRole("searchbox").fill("eplucher");
+      await page.getByRole("link", { name: /Soupe de la lune/ }).click();
+      const c = page.getByTestId("card");
+      await expect(c.getByRole("heading", { level: 1 })).toHaveText("Soupe de la lune");
+      await expect(page.getByTestId("allergens")).toContainText(t("dairy", "lait"));
+      await expect(page.getByTestId("allergens")).toContainText("cube de bouillon"); // said to be unknown, not left out
+      await c.getByRole("button", { name: "×2", exact: true }).click();
+      await expect(c).toContainText("4 ou 6 carottes");
+      await expect(page.getByTestId("linked")).toContainText("Tarte imaginaire");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      // cook it, and say it's the right one
+      await page.getByRole("button", { name: t("I cooked it", "Je l'ai cuisinée") }).click();
+      await page.getByTestId("cook-log").getByRole("textbox").fill("plus de sel");
+      await page.getByTestId("cook-log").getByRole("checkbox").check();
+      await page.getByTestId("cook-log").getByRole("button", { name: t("Save", "Enregistrer") }).click();
+      await expect(page.getByTestId("cook-log")).toContainText("plus de sel");
+      await expect(c.getByText("validée", { exact: true })).toBeVisible();
+      // improve it
+      await page.getByRole("button", { name: t("Improve this recipe", "Améliorer cette recette") }).click();
+      const editor = page.getByTestId("card-editor");
+      await editor.getByLabel("Ingrédients").fill("- 5 carottes");
+      await editor.getByLabel(lang === "fr" ? /Ce qui change/ : /What changes/).fill("plus de carottes");
+      await editor.getByRole("button", { name: t("Save this version", "Enregistrer cette version") }).click();
+      await expect(c).toContainText("v1.1");
+      await expect(c).toContainText("10 carottes"); // still ×2
+      await expect(page.getByTestId("versions").getByRole("listitem")).toHaveCount(2);
+      // the files changed too: yours stays, nothing is duplicated, the note is still there
+      await c.getByRole("link", { name: new RegExp(t("My recipes", "Mes recettes")) }).click();
+      await page.getByTestId("cards-files").setInputFiles(files("portions: 6"));
+      await expect(page.getByTestId("cards-report")).toContainText(t("0 added, 1 updated", "0 ajoutées, 1 mises à jour"));
+      await page.getByRole("link", { name: /Soupe de la lune/ }).click();
+      await expect(c).toContainText("carottes");
+      await expect(page.getByTestId("cook-log")).toContainText("plus de sel");
+      await expect(page.getByTestId("versions").getByRole("listitem")).toHaveCount(3);
+      expect(await cspViolations(page)).toEqual([]);
+    });
+  });
+}

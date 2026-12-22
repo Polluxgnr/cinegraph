@@ -178,6 +178,8 @@ export interface State {
   custom: CustomItem[];
   /** what each import found, for the Import page (counts, followed channels, playlists...) */
   imports: Record<string, { at: number; summary: string; channels?: { name: string; url?: string; count: number }[] }>;
+  /** Your own recipes, as Markdown cards (lib/cards.ts). Personal: in this browser and your private Gist only. */
+  cards?: import("./cards").Cards;
   /** Your analysed Instagram saves (insta-saved library: categories, summaries, tools), imported as a file. */
   saves?: import("./saves").SavesLibrary;
   learned: Learned;
@@ -186,7 +188,7 @@ export interface State {
   trips: Trip[];
   /** your map of cool finds (Destinations → Map) */
   tips: Tip[];
-  /** deletions, so they sync: "list:<key>" | "custom:<id>" | "trip:<id>" | "tip:<id>" | "vault:<id>" | "hist:<key>|<at>" -> when */
+  /** deletions, so they sync: "list:<key>" | "custom:<id>" | "trip:<id>" | "tip:<id>" | "vault:<id>" | "card:<slug>" | "hist:<key>|<at>" -> when */
   deleted: Record<string, number>;
   spotify?: {
     connectedAt: number;
@@ -615,6 +617,18 @@ export function setList(key: string, domain: string, status: ListEntry["status"]
       s.deleted[`list:${key}`] = Date.now();
     }
     else s.lists[key] = { ...(s.lists[key] ?? { key, domain, added: Date.now() }), status };
+  });
+}
+
+export function setCards(fn: (c: import("./cards").Cards) => import("./cards").Cards) {
+  update((s) => {
+    s.cards = fn(s.cards ?? {});
+  });
+}
+export function deleteCard(slug: string) {
+  update((s) => {
+    if (s.cards) delete s.cards[slug];
+    s.deleted[`card:${slug}`] = Date.now();
   });
 }
 

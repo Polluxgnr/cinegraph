@@ -15,6 +15,7 @@ import RecCard, { detailHref, Progress, Row } from "@/components/RecCard";
 import { FAMILIES, type Family, familyCounts, familyOf } from "@/lib/garage";
 import type { DomainData, FilmData, SubGenre } from "@/lib/data";
 import { favouriteSubGenres } from "@/lib/engine/recommend";
+import MyCards from "@/components/MyCards";
 import { fatigue, noteShown } from "@/lib/interest";
 import { isFilmData } from "@/lib/data";
 import { DOMAIN } from "@/lib/domains";
@@ -57,6 +58,7 @@ export default function Home() {
       {space === "youtube" && <SubscriptionsRow d={d} />}
       {space === "cars" && <GarageFamilies d={d} />}
       {isFilmData(d) && <ContinueRow films={d} />}
+      {d.name === "recipes" && <MyCards />}
       <ForYou d={d} />
       <BecauseYouLiked d={d} />
       {space === "youtube" && <Fresh d={d} />}
