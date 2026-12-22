@@ -24,7 +24,7 @@ it("profile the engine", () => {
   const d: FilmData = {
     name: "films", label: "f", entities, index: new Map(entities.map((e, i) => [e.key, i])), emb,
     norms: new Float32Array(emb.rows).map((_, i) => emb.norm(i)), films, people: JSON.parse(readFileSync(dir + "people.json", "utf-8")),
-    collections: JSON.parse(readFileSync(dir + "collections.json", "utf-8")), collectionOf: new Map(), cf, cfIndex: new Map(cfIds.map((id, i) => [id, i])),
+    collections: JSON.parse(readFileSync(dir + "collections.json", "utf-8")), collectionOf: new Map(), cf, cfIndex: new Map(cfIds.map((id, i) => [id, i])), cfReal: cfIds.length, subgenres: [],
   };
   d.collections.forEach((c) => d.collectionOf.set(c.key, c));
   const s = emptyState();

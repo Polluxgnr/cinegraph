@@ -4,16 +4,16 @@
  *     (profile, CF fold-in and the online ranker exactly as in the app), and score how well likes and rejections
  *     are separated (AUC), plus how well "do you know this title?" is predicted (known-vs-no-idea AUC);
  *   - heldOut: MovieLens-style users with known ratings and hidden favourites -> HR@10 / NDCG@10 of `recommend`.
- * Used by lib/engine/replay.eval.ts locally and by the weekly pipeline.
+ * Used by lib/engine/owner.eval.ts locally and by the weekly pipeline.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expandFilm, type FilmData, filmEntity, QMatrix } from "../data";
 import { emptyState, type Feedback, ACTION_VALUE, type State } from "../store";
 import type { Collection, Film } from "../types";
-import { votesPct } from "./known";
+import { knownScores } from "./known";
 import { recommend, scoreOne } from "./recommend";
-import { sgdStep, weights } from "./score";
+import { ENGINE, sgdStep, weights } from "./score";
 
 export function loadFilmsFromDisk(dir: string): FilmData {
   const read = <T,>(f: string) => JSON.parse(readFileSync(join(dir, f), "utf8")) as T;
@@ -30,22 +30,24 @@ export function loadFilmsFromDisk(dir: string): FilmData {
   const films = read<Film[]>("catalog.json").map(expandFilm);
   const collections = read<Collection[]>("collections.json");
   const emb = mat("emb");
-  const cf = mat("cf");
-  const cfIds = (() => { try { return read<number[]>("cf_ids.json"); } catch { return []; } })();
+  const opt = <T,>(f: string, fallback: T) => { try { return read<T>(f); } catch { return fallback; } };
+  const taste = opt<{ ids: number[]; real: number } | null>("taste.json", null);
+  const cf = taste ? mat("taste") : mat("cf");
+  const cfIds = taste?.ids ?? opt<number[]>("cf_ids.json", []);
   const entities = films.map(filmEntity);
   const norms = new Float32Array(emb ? emb.rows : 0);
   for (let i = 0; i < norms.length; i++) norms[i] = emb!.norm(i) || 1;
   return {
     name: "films", label: "Films & series", entities, index: new Map(entities.map((e, i) => [e.key, i])), emb, norms,
     films, people: read<string[]>("people.json"), collections, collectionOf: new Map(collections.map((c) => [c.key, c])),
-    cf, cfIndex: new Map(cfIds.map((id, i) => [id, i])),
+    cf, cfIndex: new Map(cfIds.map((id, i) => [id, i])), cfReal: taste?.real ?? cfIds.length, subgenres: opt("subgenres.json", []),
   };
 }
 
 const POS = new Set(["fav", "loved", "liked", "watching", "asap", "want"]);
 const NEG = new Set(["disliked", "never", "dropped"]);
 const NO_IDEA = new Set(["unknown"]);
-const SEEN = new Set(["fav", "loved", "liked", "ok", "disliked", "dropped", "watching"]);
+const SEEN = new Set(["fav", "loved", "liked", "ok", "disliked", "dropped", "seen", "watching"]);
 
 /** Area under the ROC curve: probability a random positive scores above a random negative. */
 export function auc(pos: number[], neg: number[]): number {
@@ -59,9 +61,9 @@ export interface ReplayResult { answers: number; tasteAUC: number; posMean: numb
 
 /** Replay a history (oldest first); `init` overrides the ranker's starting weights (to compare variants). */
 export function replayAnswers(d: FilmData, history: Feedback[], init?: number[]): ReplayResult {
-  const s: State = emptyState();
+  let s: State = emptyState();
   s.settings.hideBlocked = false;
-  if (init) s.learned.ranker.films = { w: [...init], n: 0 };
+  if (init) s.learned.ranker.films = { w: [...init], n: 0, v: ENGINE };
   const pos: number[] = [], neg: number[] = [];
   const knownP: number[] = [], unknownP: number[] = [], knownB: number[] = [], unknownB: number[] = [];
   const seen: Feedback[] = [];
@@ -69,11 +71,11 @@ export function replayAnswers(d: FilmData, history: Feedback[], init?: number[])
     if (fb.domain !== "films") continue;
     const row = d.index.get(fb.key);
     if (row == null) continue;
-    // 1) "do you know it?": votes percentile (deck now) vs log(votes)+log(trendiness) (deck before)
+    // 1) "do you know it?": the deck's guess now vs log(votes)+log(trendiness), its first version
     if (SEEN.has(fb.action) || NO_IDEA.has(fb.action)) {
       const f = d.entities[row].film;
       const before = Math.log1p(f?.vc ?? 0) + Math.log1p(f?.pop ?? 0);
-      (SEEN.has(fb.action) ? knownP : unknownP).push(votesPct(d, row));
+      (SEEN.has(fb.action) ? knownP : unknownP).push(knownScores(d, s)[row]);
       (SEEN.has(fb.action) ? knownB : unknownB).push(before);
     }
     // 2) taste predicted from the answers before this one
@@ -83,10 +85,10 @@ export function replayAnswers(d: FilmData, history: Feedback[], init?: number[])
       if (POS.has(fb.action)) pos.push(rec.p);
       if (NEG.has(fb.action)) neg.push(rec.p);
       const cur = s.learned.ranker.films;
-      s.learned.ranker.films = { w: sgdStep(weights(cur), rec.scored.x, (v + 1) / 2, cur?.n ?? 0), n: (cur?.n ?? 0) + 1 };
+      s.learned.ranker.films = { w: sgdStep(weights(cur, "films"), rec.scored.x, (v + 1) / 2, cur?.n ?? 0, "films"), n: (cur?.n ?? 0) + 1, v: ENGINE };
     }
-    s.feedback[fb.key] = fb;
-    s.history.push(fb);
+    // a new object each time, as in the app: the engine caches a profile per state object
+    s = { ...s, feedback: { ...s.feedback, [fb.key]: fb }, history: [...s.history, fb] };
     seen.push(fb);
   }
   const mean = (x: number[]) => (x.length ? x.reduce((a, b) => a + b, 0) / x.length : NaN);
@@ -104,7 +106,7 @@ export function heldOut(d: FilmData, users: HeldOutUser[], init?: number[], aute
   for (const u of users) {
     const s = emptyState();
     s.settings.hideBlocked = false;
-    if (init) s.learned.ranker.films = { w: [...init], n: 0 };
+    if (init) s.learned.ranker.films = { w: [...init], n: 0, v: ENGINE };
     for (const [id, r] of u.known) {
       const action = r >= 4.5 ? "loved" : r >= 3.5 ? "liked" : r >= 2.5 ? "ok" : "disliked";
       const key = `films:${id}`;

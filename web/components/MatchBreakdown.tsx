@@ -26,6 +26,11 @@ const LABEL: Record<string, string> = {
   listed: "On your list",
   genre_aff: "Genres you rate well",
   kind_aff: "Films vs series, as you like them",
+  cf_pred: "People with your taste would love it (predicted)",
+  cf_neg: "Close to what people like you reject",
+  sub_aff: "Sub-genres you rate well",
+  audience: "How many people know it",
+  session: "What you've been into lately",
 };
 
 /**
@@ -35,7 +40,7 @@ const LABEL: Record<string, string> = {
 export default function MatchBreakdown({ d, rec, s }: { d: DomainData; rec: Rec; s: State }) {
   const T = useT();
   const learned = s.learned.ranker[d.name];
-  const w = weights(learned);
+  const w = weights(learned, d.name);
   const parts = FEATURES.map((f, i) => ({ f, v: f === "bias" ? 0 : w[i] * rec.scored.x[i] }))
     .filter((p) => Math.abs(p.v) > 0.02)
     .sort((a, b) => Math.abs(b.v) - Math.abs(a.v))

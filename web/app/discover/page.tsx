@@ -8,7 +8,9 @@ import RecCard from "@/components/RecCard";
 import WebLookup from "@/components/WebLookup";
 import PeopleRow from "@/components/PeopleRow";
 import PieceFromLink from "@/components/PieceFromLink";
-import { GROUPS, groupTest, isAnimation, isAnime, subgenres } from "@/lib/groups";
+import SubGenrePicker from "@/components/SubGenrePicker";
+import { GROUPS, groupTest, isAnimation, isAnime } from "@/lib/groups";
+import { subGenreTest } from "@/lib/subgenres";
 import { cuisineOf, dietOf, type Diet, driveOf, engineOf, ENGINES, hpOf, ingredientText, MAINS, mainsOf, POWER, seatsOf, VIDEO_THEMES, videoScore, videoThemes } from "@/lib/facets";
 import type { FilmData } from "@/lib/data";
 import { DOMAIN } from "@/lib/domains";
@@ -51,7 +53,9 @@ export default function Discover() {
   const terms = useMemo(() => (fridge ? fridgeTerms(q) : []), [fridge, q]);
   const [group, setGroup] = useState<string | null>(null); // films: studio / auteur / new releases
   const [anim, setAnim] = useState<"no-anime" | "none" | "only" | null>(null);
-  const [sub, setSub] = useState<string | null>(null); // subgenre (keyword) within the chosen genre
+  const [subParam, setSubParam] = useQueryParam("sub"); // sub-genres, in the URL so a title page or the Home can link to one
+  const sub = useMemo(() => (subParam ? subParam.split(",").filter(Boolean) : []), [subParam]);
+  const setSub = (ids: string[]) => setSubParam(ids.length ? ids.join(",") : null);
   const [country, setCountry] = useState<string | null>(null); // destinations
   const [engine, setEngine] = useState<string | null>(null); // dream garage
   const [power, setPower] = useState<string | null>(null);
@@ -96,7 +100,7 @@ export default function Discover() {
     return [`${e.title} ${f?.t ?? ""} ${f?.tf ?? ""} ${f?.ot ?? ""} ${typeof e.item?.meta?.fr === "string" ? e.item.meta.fr : ""}`, `${names(f?.dir)} ${names(f?.cre)}`, `${names(f?.cast?.slice(0, 8))} ${e.subtitle}`, `${e.tags.join(" ")} ${e.domain === "recipes" ? ingredientText(e) : ""}`].map(normTitle);
   };
   const inGroup = group && d && "films" in d ? groupTest(d as FilmData, group) : null;
-  const subs = useMemo(() => (tag && d && "films" in d ? subgenres(d as FilmData, tag) : []), [tag, d]);
+  const inSub = useMemo(() => (d && "films" in d ? subGenreTest(d as FilmData, sub) : undefined), [d, sub]);
   const filter = (e: Entity) => {
     if (words.length) {
       const fs = fields(e);
@@ -110,7 +114,7 @@ export default function Discover() {
       if (decade && (!f.y || Math.floor(f.y / 10) * 10 !== decade)) return false;
       if (maxRt && f.rt && f.rt > maxRt) return false;
       if (tag && !(f.g ?? []).includes(tag)) return false;
-      if (sub && !(f.kw ?? []).includes(sub)) return false;
+      if (inSub && !inSub(f)) return false;
       if (anim === "none" && isAnimation(f)) return false;
       if (anim === "no-anime" && isAnime(f)) return false;
       if (anim === "only" && !isAnimation(f)) return false;
@@ -152,7 +156,7 @@ export default function Discover() {
     }
     return true;
   };
-  const key = [domain, kind, tag, lang, decade, maxRt, showAnswered, country, theme, vLen, vLang, vSubs, vSubs ? mySubs.size : 0, cuisine, main, diet, free.join(","), effort, terms.join(","), group, anim, sub, engine, power, seats, drive, family, gKind, maker, JSON.stringify(specs), words.join(" ")].join("|");
+  const key = [domain, kind, tag, lang, decade, maxRt, showAnswered, country, theme, vLen, vLang, vSubs, vSubs ? mySubs.size : 0, cuisine, main, diet, free.join(","), effort, terms.join(","), group, anim, sub.join(","), engine, power, seats, drive, family, gKind, maker, JSON.stringify(specs), words.join(" ")].join("|");
   const recs = useRecs(d, { n: 60, filter, explore: sort === "match" && !words.length ? 0.1 : 0, includeAnswered: showAnswered || words.length > 0, includeListed: true, diversity: words.length ? 1 : 0.9, noCaps: words.length > 0 }, key);
   const sorted = useMemo(() => {
     // fridge: most of your ingredients used first, then fewest still to buy
@@ -199,11 +203,11 @@ export default function Discover() {
       {isFilm && words.length > 0 && d ? <PeopleRow d={d as FilmData} q={q} /> : null}
       {isFilm && (
         <FilmFilters
-          T={T} kind={kind} setKind={setKind} tags={facets.tags} tag={tag} setTag={(t) => { setTag(t); setSub(null); }} subs={subs} sub={sub} setSub={setSub}
+          T={T} kind={kind} setKind={setKind} tags={facets.tags} tag={tag} setTag={setTag} d={d as FilmData | null} sub={sub} setSub={setSub}
           more={more} setMore={setMore} langs={facets.langs}
           v={{ maxRt, decade, lang, group, anim }}
           set={{ maxRt: setMaxRt, decade: setDecade, lang: setLang, group: setGroup, anim: setAnim }}
-          reset={() => { setKind("any"); setTag(null); setSub(null); setMaxRt(null); setDecade(null); setLang(null); setGroup(null); setAnim(null); }}
+          reset={() => { setKind("any"); setTag(null); setSub([]); setMaxRt(null); setDecade(null); setLang(null); setGroup(null); setAnim(null); }}
         />
       )}
       <div className="space-y-2">
@@ -334,9 +338,9 @@ function Line({ label, children }: { label: string; children: React.ReactNode })
  * Films & series: the type and the genre are always visible (with the genre's subgenres underneath); everything else
  * waits in "More filters". Whatever is on shows as a chip you can remove, so nothing filters silently.
  */
-function FilmFilters({ T, kind, setKind, tags, tag, setTag, subs, sub, setSub, more, setMore, langs, v, set, reset }: {
+function FilmFilters({ T, kind, setKind, tags, tag, setTag, d, sub, setSub, more, setMore, langs, v, set, reset }: {
   T: Tr; kind: "any" | "movie" | "tv"; setKind: (k: "any" | "movie" | "tv") => void; tags: string[]; tag: string | null; setTag: (t: string | null) => void;
-  subs: string[]; sub: string | null; setSub: (s: string | null) => void; more: boolean; setMore: (b: boolean) => void; langs: string[];
+  d: FilmData | null; sub: string[]; setSub: (ids: string[]) => void; more: boolean; setMore: (b: boolean) => void; langs: string[];
   v: { maxRt: number | null; decade: number | null; lang: string | null; group: string | null; anim: Anim };
   set: { maxRt: (x: number | null) => void; decade: (x: number | null) => void; lang: (x: string | null) => void; group: (x: string | null) => void; anim: (x: Anim) => void };
   reset: () => void;
@@ -344,7 +348,7 @@ function FilmFilters({ T, kind, setKind, tags, tag, setTag, subs, sub, setSub, m
   const active: [string, () => void][] = [
     ...(kind !== "any" ? [[kind === "movie" ? T("Films") : T("Series"), () => setKind("any")] as [string, () => void]] : []),
     ...(tag ? [[T(tag), () => setTag(null)] as [string, () => void]] : []),
-    ...(sub ? [[T(sub), () => setSub(null)] as [string, () => void]] : []),
+    ...sub.map((id) => [T(d?.subgenres.find((s) => s.id === id)?.label ?? id), () => setSub(sub.filter((x) => x !== id))] as [string, () => void]),
     ...(v.maxRt ? [[LENGTHS.find(([m]) => m === v.maxRt)?.[1] ?? "", () => set.maxRt(null)] as [string, () => void]] : []),
     ...(v.decade ? [[T("{n}s", { n: v.decade }), () => set.decade(null)] as [string, () => void]] : []),
     ...(v.lang ? [[`VO ${LANG_NAMES[v.lang] ?? v.lang}`, () => set.lang(null)] as [string, () => void]] : []),
@@ -375,12 +379,7 @@ function FilmFilters({ T, kind, setKind, tags, tag, setTag, subs, sub, setSub, m
           <button className="chip shrink-0" data-on={!tag} onClick={() => setTag(null)}>{T("All")}</button>
           {tags.map((t) => <button key={t} className="chip shrink-0" data-on={tag === t} onClick={() => setTag(tag === t ? null : t)}>{T(t)}</button>)}
         </div>
-        {subs.length > 0 && (
-          <div className="no-scrollbar -mx-4 mt-2 flex gap-1.5 overflow-x-auto border-l-2 border-accent/50 px-4 pl-3" aria-label={T("Subgenres")}>
-            <span className="shrink-0 self-center pr-1 text-[11px] text-muted">{T(tag ?? "")} ›</span>
-            {subs.map((k) => <button key={k} className="chip shrink-0 text-xs" data-on={sub === k} onClick={() => setSub(sub === k ? null : k)}>{T(k)}</button>)}
-          </div>
-        )}
+        {d && <div className="mt-2"><SubGenrePicker key={tag ?? "all"} d={d} value={sub} onChange={setSub} within={tag} /></div>}
       </div>
 
       {more && (

@@ -7,25 +7,22 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "vitest";
 import { heldOut, type HeldOutUser, loadFilmsFromDisk } from "./replay";
-import { DEFAULT_W, FEATURES, KNOBS, tunePrior } from "./score";
+import { FILM_W, FEATURES, tunePrior } from "./score";
+import { KNOBS } from "./knobs";
 
 test("tune", () => {
   const path = process.env.CINEGRAPH_EVAL_USERS;
   if (!path) return;
-  const d = loadFilmsFromDisk("public/data/films");
+  const d = loadFilmsFromDisk(process.env.CINEGRAPH_DATA ?? "public/data/films");
   let users = JSON.parse(readFileSync(path, "utf8")) as HeldOutUser[];
   const cold = Number(process.env.CINEGRAPH_EVAL_COLD ?? 0);
   if (cold) users = users.map((u) => ({ ...u, known: u.known.slice(0, cold) }));
   users = users.slice(0, Number(process.env.CINEGRAPH_EVAL_N ?? 150));
   const F = Object.fromEntries(FEATURES.map((f, i) => [f, i])) as Record<string, number>;
-  const w = (ch: Record<string, number>) => DEFAULT_W.map((x, i) => (FEATURES[i] in ch ? ch[FEATURES[i]] : x));
+  const w = (ch: Record<string, number>) => FILM_W.map((x, i) => (FEATURES[i] in ch ? ch[FEATURES[i]] : x));
   const base = { ...KNOBS };
   const variants: Record<string, { knobs?: Partial<typeof KNOBS>; w?: number[] }> = JSON.parse(process.env.CINEGRAPH_VARIANTS ?? "null") ?? {
     now: {},
-    cfq1: { knobs: { cfQuick: 1 } },
-    cfq2: { knobs: { cfQuick: 2 } },
-    cfq2_cf2: { knobs: { cfQuick: 2 }, w: w({ cf: 2 }) },
-    cfq2_cf3: { knobs: { cfQuick: 2 }, w: w({ cf: 3 }) },
   };
   const out: Record<string, unknown> = {};
   for (const [name, v] of Object.entries(variants)) {

@@ -10,21 +10,20 @@
  *
  * Early on, u and v dominate (explore); as answers accumulate, x grows, so proposals drift
  * towards things you'll actually enjoy while still probing the uncertain bits.
- * p_seen favours well-known titles, and adapts to your recent "not seen" rate.
+ * p_seen is how likely you are to know the title at all (lib/engine/known.ts).
  */
-import { votesPct } from "./known";
+import { pKnown } from "./known";
 import { isFilmData, type DomainData } from "../data";
 import { ACTION_VALUE, type State } from "../store";
 import type { Entity } from "../types";
 import { inverseSPD, projection } from "./linalg";
-import { buildProfile } from "./profile";
 import { blocked, context, type Rec, scoreOne } from "./recommend";
 
 const K = 32;
 const LAMBDA = 1;
 const SIGMA2 = 0.5;
 
-const projCache = new Map<DomainData, { Z: Float32Array; popPct: Float32Array }>();
+const projCache = new Map<DomainData, { Z: Float32Array }>();
 
 function reduced(d: DomainData) {
   let c = projCache.get(d);
@@ -43,18 +42,7 @@ function reduced(d: DomainData) {
     n = Math.sqrt(n) || 1;
     for (let k = 0; k < K; k++) Z[i * K + k] /= n;
   }
-  // popularity percentile within kind (films vs series ranked separately)
-  const popPct = new Float32Array(d.entities.length);
-  const groups = new Map<string, number[]>();
-  d.entities.forEach((e, i) => {
-    const g = e.film?.k ?? "all";
-    groups.set(g, [...(groups.get(g) ?? []), i]);
-  });
-  groups.forEach((rows) => {
-    rows.sort((a, b) => d.entities[a].pop - d.entities[b].pop);
-    rows.forEach((r, rank) => (popPct[r] = rows.length > 1 ? rank / (rows.length - 1) : 1));
-  });
-  c = { Z, popPct };
+  c = { Z };
   projCache.set(d, c);
   return c;
 }
@@ -68,8 +56,8 @@ export function nextCard(d: DomainData, s: State, skip: Set<string> = new Set(),
   const red = reduced(d);
   if (!red) return null;
   const { Z } = red;
-  const profile = buildProfile(d, s);
-  const ctx = context(d, s, profile);
+  const ctx = context(d, s); // shared with the answer that follows and the other pages
+  const profile = ctx.p;
 
   // posterior from informative answers
   const A = new Float64Array(K * K);
@@ -84,8 +72,7 @@ export function nextCard(d: DomainData, s: State, skip: Set<string> = new Set(),
   const S = inverseSPD(A, K);
 
   const unknownRate = recent.length ? recent.filter((a) => a === "unknown" || a === "maybe" || a === "want").length / recent.length : 0.3;
-  const shift = 0.35 + 0.45 * unknownRate;
-  const steep = 5 + 8 * unknownRate;
+  const known = pKnown(d, s, unknownRate);
   const n = profile.anchors.length;
   const u = 1.0;
   const v = n < 10 ? 0.8 : 0.4;
@@ -101,7 +88,7 @@ export function nextCard(d: DomainData, s: State, skip: Set<string> = new Set(),
     if (nm + nt >= 10 && Math.max(nm, nt) / (nm + nt) > 0.7) kindWanted = nt < nm ? "tv" : "movie";
   }
 
-  // candidate pool: the 1500 most popular unanswered (fast, and these are the ones you can judge)
+  // candidate pool: the 1500 you most likely know, unanswered (fast, and these are the ones you can judge)
   let rows: number[] = [];
   for (let i = 0; i < d.entities.length; i++) {
     const e = d.entities[i];
@@ -114,7 +101,7 @@ export function nextCard(d: DomainData, s: State, skip: Set<string> = new Set(),
     const balanced = rows.filter((i) => d.entities[i].film?.k === kindWanted);
     if (balanced.length >= 30) rows = balanced;
   }
-  rows.sort((a, b) => votesPct(d, b) - votesPct(d, a)); // the titles people have actually seen
+  rows.sort((a, b) => known(b) - known(a)); // the titles you have most likely seen
   const pool = rows.slice(0, 1500);
   if (!pool.length) return null;
 
@@ -131,7 +118,7 @@ export function nextCard(d: DomainData, s: State, skip: Set<string> = new Set(),
       for (let k = 0; k < K; k++) sim += Z[r * K + k] * Z[l * K + k];
       cover = Math.min(cover, 1 - sim);
     }
-    const ps = 1 / (1 + Math.exp(-steep * (votesPct(d, r) - shift)));
+    const ps = known(r);
     return { r, unc: Math.sqrt(Math.max(unc, 0)), cover: Math.max(cover, 0), ps };
   });
   // quick pre-score without the ranker, then rank the top 60 with the full model

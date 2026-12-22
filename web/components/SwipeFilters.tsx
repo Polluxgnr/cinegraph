@@ -5,6 +5,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import type { FilmData } from "@/lib/data";
 import { activeFilters, DECADES, type SwipeFilters } from "@/lib/engine/swipeFilter";
 import { GROUPS } from "@/lib/groups";
+import SubGenrePicker from "@/components/SubGenrePicker";
 import { useT } from "@/lib/i18n";
 import { setSettings, useStore } from "@/lib/store";
 
@@ -66,6 +67,10 @@ export default function SwipeFiltersBar({ d }: { d: FilmData }) {
                 <Chip on={f.kind === "movie"} onClick={() => set({ kind: "movie" })}>{T("Films")}</Chip>
                 <Chip on={f.kind === "tv"} onClick={() => set({ kind: "tv" })}>{T("Series")}</Chip>
               </Row>
+              <Row label={T("Genres (any of)")}>
+                {genres.map((g) => <Chip key={g} on={!!f.genres?.includes(g)} onClick={() => toggleGenre(g)}>{T(g)}</Chip>)}
+              </Row>
+              {d.subgenres.length > 0 && <Row label={T("Sub-genres (any of)")}><SubGenrePicker d={d} wrap value={f.sub ?? []} onChange={(sub) => set({ sub })} /></Row>}
               <Row label={T("Animation")}>
                 {([[undefined, "Show all"], ["no-anime", "No anime / manga"], ["none", "No animation"], ["only", "Animation only"]] as [SwipeFilters["animation"], string][]).map(([v, l]) => (
                   <Chip key={String(v)} on={f.animation === v} onClick={() => set({ animation: v })}>{T(l)}</Chip>
@@ -88,9 +93,6 @@ export default function SwipeFiltersBar({ d }: { d: FilmData }) {
               </Row>
               <Row label={T("Original language")}>
                 {langs.map(([v, l]) => <Chip key={String(v)} on={f.lang === v} onClick={() => set({ lang: v })}>{l}</Chip>)}
-              </Row>
-              <Row label={T("Genres (any of)")}>
-                {genres.map((g) => <Chip key={g} on={!!f.genres?.includes(g)} onClick={() => toggleGenre(g)}>{T(g)}</Chip>)}
               </Row>
               <Row label={T("Where")}>
                 <Chip on={!f.mine} onClick={() => set({ mine: undefined })}>{T("Anywhere")}</Chip>

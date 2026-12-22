@@ -51,6 +51,7 @@ export interface Film {
   /** details (synopsis, full keywords & cast, rent, nominations) have been merged in */
   full?: boolean;
   chips?: string[];
+  sg?: number[]; // sub-genres (indexes into subgenres.json)
   blk?: string;
 }
 

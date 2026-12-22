@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { withCustom } from "./custom";
 import { DOMAIN } from "./domains";
+import { relearnIfOutdated } from "./engine/learn";
 import { setSpace, useLoaded, useStore } from "./store";
 import { type DomainData, type FilmData, filmExtras, loadDomain, loadFilms, manifest } from "./data";
 import type { Manifest } from "./types";
@@ -35,6 +36,12 @@ export function useDomain(name: string): Loadable<DomainData> {
   const base = useLoad<DomainData>(() => loadDomain(name), loaded && !switching ? name : "");
   const custom = useStore((s) => s.custom);
   const data = useMemo(() => (base.data ? withCustom(base.data, custom) : null), [base.data, custom]);
+  // an engine update relearns your weights from your answers, once, shortly after the first screen
+  useEffect(() => {
+    if (!data || !loaded) return;
+    const t = setTimeout(() => void relearnIfOutdated(name), 1500);
+    return () => clearTimeout(t);
+  }, [data, loaded, name]);
   return { data, error: base.error };
 }
 /** Re-renders once backdrops, trailers and external ids (loaded after the first screen) have arrived. */
@@ -51,7 +58,8 @@ if (typeof window !== "undefined" && !(window.history as History & { __cg?: bool
     const orig = window.history[m].bind(window.history);
     window.history[m] = (...args: Parameters<History["pushState"]>) => {
       orig(...args);
-      window.dispatchEvent(new Event(URL_EVENT));
+      // after the router is done: it changes the URL from an effect in which React forbids state updates
+      queueMicrotask(() => window.dispatchEvent(new Event(URL_EVENT)));
     };
   }
 }

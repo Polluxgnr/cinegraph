@@ -2,7 +2,7 @@
 import { isFilmData, type DomainData } from "../data";
 import { ACTION_VALUE, type State } from "../store";
 import { buildProfile } from "./profile";
-import { DEFAULT_W, FEATURES, weights } from "./score";
+import { FEATURES, priorWeights, weights } from "./score";
 
 export interface TasteSummary {
   domain: string;
@@ -40,8 +40,9 @@ export function summarise(d: DomainData, s: State): TasteSummary {
   const judged = fbs.filter((f) => f.predicted != null && ACTION_VALUE[f.action] != null && f.action !== "ok");
   const right = judged.filter((f) => (f.predicted! > 0.5) === ((ACTION_VALUE[f.action] ?? 0) > 0)).length;
 
-  const w = weights(s.learned.ranker[d.name]);
-  const learnedSignals = FEATURES.map((f, i) => [f, w[i] - DEFAULT_W[i]] as [string, number])
+  const w = weights(s.learned.ranker[d.name], d.name);
+  const start = priorWeights(d.name);
+  const learnedSignals = FEATURES.map((f, i) => [f, w[i] - start[i]] as [string, number])
     .filter(([f, v]) => f !== "bias" && Math.abs(v) > 0.05)
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
     .slice(0, 5);
