@@ -5,7 +5,7 @@ import { useT } from "@/lib/i18n";
 
 import { motion } from "motion/react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import EntityImage from "@/components/EntityImage";
 import ExtraRow from "@/components/ExtraRow";
 import FilmHero from "@/components/FilmHero";
@@ -13,7 +13,9 @@ import Welcome from "@/components/Welcome";
 import TonightPanel from "@/components/TonightPanel";
 import RecCard, { detailHref, Progress, Row } from "@/components/RecCard";
 import { FAMILIES, type Family, familyCounts, familyOf } from "@/lib/garage";
-import type { DomainData, FilmData } from "@/lib/data";
+import type { DomainData, FilmData, SubGenre } from "@/lib/data";
+import { favouriteSubGenres } from "@/lib/engine/recommend";
+import { fatigue, noteShown } from "@/lib/interest";
 import { isFilmData } from "@/lib/data";
 import { DOMAIN } from "@/lib/domains";
 import { calibration } from "@/lib/engine/active";
@@ -132,7 +134,9 @@ function ConnectStrip({ space }: { space: string }) {
 /** Films & series: one big pick, then rows of posters (streaming-app layout). */
 function FilmHome({ d }: { d: FilmData }) {
   const T = useT();
-  const recs = useRecs(d, { n: 16, explore: 0.12 }, "films-home");
+  const [tired] = useState(fatigue); // titles you keep scrolling past leave room for others
+  const recs = useRecs(d, { n: 16, explore: 0.12, tired }, "films-home");
+  useEffect(() => { if (recs?.length) noteShown(recs.map((r) => r.entity.key)); }, [recs]);
   const version = useStore((s) => s.updatedAt);
   const cal = useMemo(() => calibration(d, getState()), [d, version]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -156,6 +160,7 @@ function FilmHome({ d }: { d: FilmData }) {
       )}
       <NewForYou d={d} />
       <FollowedRows d={d} />
+      <SubGenreRows d={d} />
       <BecauseYouLiked d={d} />
     </div>
   );
@@ -361,7 +366,22 @@ function ForYou({ d }: { d: DomainData }) {
 }
 
 /** One row per thing you loved most recently: "Because you loved X". */
+/** The sub-genres you rate best, one row each: more telling than "Drama" or "Thriller". */
+function SubGenreRows({ d }: { d: FilmData }) {
+  const version = useStore((s) => s.updatedAt);
+  const top = useMemo(() => favouriteSubGenres(d, getState(), 3), [d, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  return top.map((s) => <SubGenreRow key={s.id} d={d} s={s} />);
+}
+function SubGenreRow({ d, s }: { d: FilmData; s: SubGenre }) {
+  const T = useT();
+  const at = d.subgenres.indexOf(s);
+  const recs = useRecs(d, { n: 14, explore: 0, filter: (e) => !!e.film?.sg?.includes(at) }, `sub|${s.id}`);
+  if (!recs || recs.length < 5) return null;
+  return <Row title={T("{genre}: a genre you like", { genre: T(s.label) })} href={`/discover/?sub=${s.id}`}>{recs.map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}</Row>;
+}
+
 function BecauseYouLiked({ d }: { d: DomainData }) {
+  const T = useT();
   const version = useStore((s) => s.updatedAt);
   const rows = useMemo(() => {
     if (!d.emb) return [];
@@ -380,7 +400,7 @@ function BecauseYouLiked({ d }: { d: DomainData }) {
   return (
     <>
       {rows.filter((r) => r.recs.length).map(({ anchor, recs }) => (
-        <Row key={anchor.key} title={`Because you ${verb(anchor.label)} ${anchor.title}`}>
+        <Row key={anchor.key} title={T(because(anchor.label), { title: anchor.title, n: anchor.label.split(" ").pop()! })}>
           {recs.map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}
         </Row>
       ))}
@@ -388,12 +408,12 @@ function BecauseYouLiked({ d }: { d: DomainData }) {
   );
 }
 
-/** "which you loved" -> "loved", "on your list" -> "saved", "which you rated 4.5" -> "rated 4.5 →" */
-function verb(label: string): string {
-  if (label.startsWith("which you rated")) return `rated ${label.split(" ").pop()} ·`;
-  if (label === "on your list") return "saved";
-  if (label.startsWith("which you might")) return "might like";
-  return label.replace(/^which you /, "").replace(/ on Letterboxd$/, "");
+/** The row's title for how you came to like its anchor. */
+function because(label: string): string {
+  if (label.startsWith("which you rated")) return "Because you rated {title} {n}";
+  if (label === "on your list") return "Because {title} is on your list";
+  if (label === "which you loved" || label.startsWith("one of your all-time")) return "Because you loved {title}";
+  return "Because you liked {title}";
 }
 
 function Fresh({ d }: { d: DomainData }) {

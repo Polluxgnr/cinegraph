@@ -94,7 +94,12 @@ export interface FilmData extends DomainData {
   collectionOf: Map<string, Collection>;
   cf: QMatrix | null;
   cfIndex: Map<number, number>; // film id -> cf row
+  /** rows from here on are factors *predicted* from content (series, recent films): no MovieLens ratings behind them */
+  cfReal: number;
+  subgenres: SubGenre[];
 }
+
+export interface SubGenre { id: string; family: string; label: string }
 
 function norms(m: QMatrix | null): Float32Array {
   if (!m) return new Float32Array(0);
@@ -264,18 +269,38 @@ async function loadExtras(films: Film[]) {
   extrasListeners.forEach((fn) => fn());
 }
 
+/** Collaborative factors: every title (`taste`, real then predicted ones), or films only in data built before it. */
+async function loadTaste(): Promise<{ cf: QMatrix | null; ids: number[]; real: number }> {
+  try {
+    const { ids, real } = await json<{ ids: number[]; real: number }>("/data/films/taste.json");
+    const cf = await qmatrix("/data/films/taste");
+    if (cf) return { cf, ids, real };
+  } catch {
+    /* older data */
+  }
+  const [cf, ids] = await Promise.all([qmatrix("/data/films/cf"), json<number[]>("/data/films/cf_ids.json").catch(() => [] as number[])]);
+  return { cf, ids, real: ids.length };
+}
+
+/** A load that failed (network blip) is forgotten, so the next page tries again instead of replaying the error. */
+function retriable(name: string): Promise<DomainData> {
+  const p = cache.get(name)!;
+  p.catch(() => cache.get(name) === p && cache.delete(name));
+  return p;
+}
+
 export function loadFilms(): Promise<FilmData> {
   if (!cache.has("films")) {
     cache.set(
       "films",
       (async () => {
-        const [{ films, full }, people, collections, emb, cf, cfIds] = await Promise.all([
+        const [{ films, full }, people, collections, emb, taste, subgenres] = await Promise.all([
           loadCatalog(),
           json<string[]>("/data/films/people.json"),
           json<Collection[]>("/data/films/collections.json"),
           qmatrix("/data/films/emb"),
-          qmatrix("/data/films/cf"),
-          json<number[]>("/data/films/cf_ids.json").catch(() => [] as number[]),
+          loadTaste(),
+          json<SubGenre[]>("/data/films/subgenres.json").catch(() => [] as SubGenre[]),
         ]);
         films.forEach(expandFilm);
         if (!full) setTimeout(() => void loadExtras(films), 0); // after the first screen's own work
@@ -292,13 +317,15 @@ export function loadFilms(): Promise<FilmData> {
           people,
           collections,
           collectionOf,
-          cf,
-          cfIndex: new Map(cfIds.map((id, i) => [id, i])),
+          cf: taste.cf,
+          cfIndex: new Map(taste.ids.map((id, i) => [id, i])),
+          cfReal: taste.real,
+          subgenres,
         } satisfies FilmData;
       })(),
     );
   }
-  return cache.get("films") as Promise<FilmData>;
+  return retriable("films") as Promise<FilmData>;
 }
 
 export function loadDomain(name: string): Promise<DomainData> {
@@ -328,7 +355,7 @@ export function loadDomain(name: string): Promise<DomainData> {
       })(),
     );
   }
-  return cache.get(name)!;
+  return retriable(name);
 }
 
 /** A side list published next to a space's catalogue (music/releases.json, brands/pieces.json...). */

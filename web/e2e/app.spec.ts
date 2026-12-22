@@ -95,7 +95,7 @@ test("navigation: four destinations, the rest under More", async ({ page, isMobi
   await page.getByRole("link", { name: "Settings" }).last().click();
   await expect(page).toHaveURL(/settings/);
   await page.goto("/lists/?tab=sagas");
-  await expect(page.getByText("Franchises in viewing order").first()).toBeVisible();
+  await expect(page.getByTestId("sagas")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Tonight" })).toHaveCount(0); // Tonight lives on Home
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Tonight" })).toBeVisible();
@@ -683,4 +683,54 @@ test("sports: when ESPN doesn't answer, say so and let me retry", async ({ page 
   down = false;
   await page.getByTestId("sports-unavailable").getByRole("button").click();
   await expect(page.getByText("Paris Saint-Germain").first()).toBeVisible();
+});
+
+test("library: tick a title you've seen, rate it, find it back, take it off", async ({ page }) => {
+  await open(page, "/lists/?tab=library");
+  const tiles = page.getByTestId("seen-tile");
+  await expect(tiles.first()).toBeVisible();
+  const poster = tiles.first().getByRole("button").first();
+  const title = (await poster.getAttribute("aria-label"))!.split(":")[0];
+  await poster.click();
+  await expect(page.getByTestId("added")).toContainText("1 title added");
+  await expect(tiles.first()).toHaveAttribute("data-seen", "true"); // it stays where it was
+  await tiles.first().getByRole("button", { name: "Loved it" }).click();
+  await page.getByRole("tab", { name: "What I've seen" }).click();
+  await expect(page.getByTestId("library-stats")).toContainText(/1 (film|series)/);
+  await expect(tiles).toHaveCount(1);
+  await expect(tiles.first().getByRole("button").first()).toHaveAttribute("aria-label", new RegExp(title.slice(0, 6).replace(/[^\w ]/g, ".")));
+  await expect(tiles.first().getByRole("button", { name: "Loved it" })).toHaveAttribute("aria-pressed", "true");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  expect((await download).suggestedFilename()).toBe("cinegraph-library.csv");
+});
+
+test("sagas: find one, tick it whole, then take one title back", async ({ page }) => {
+  await open(page, "/lists/?tab=sagas");
+  await page.getByRole("searchbox").fill("the dark knight");
+  const saga = page.getByTestId("saga").filter({ has: page.getByRole("heading", { name: "The Dark Knight", exact: true }) });
+  await expect(saga).toContainText("0 of 3 seen");
+  await saga.getByRole("button", { name: "I've seen them all" }).click();
+  await expect(saga).toContainText("All 3 seen");
+  await saga.getByTestId("seen-tile").first().getByRole("button").first().click();
+  await expect(saga).toContainText("2 of 3 seen");
+});
+
+test("sub-genres filter the search and the swipe deck", async ({ page }) => {
+  const has = await page.request.get("/data/films/subgenres.json");
+  test.skip(!has.ok(), "this catalogue was built before sub-genres existed");
+  await open(page, "/discover/?d=films&sub=heist");
+  await expect(page.getByTestId("active-filters")).toContainText("Heist");
+  await expect(page.locator("main article").first()).toBeVisible();
+  await page.getByTestId("subgenres").getByRole("button", { name: /^Mafia/ }).click();
+  await expect(page).toHaveURL(/sub=heist%2Cmafia/);
+  await page.getByTestId("film-filters").getByRole("button", { name: "Reset" }).click();
+  await expect(page.getByTestId("active-filters")).toHaveCount(0);
+  await open(page, "/swipe/?d=films");
+  await page.getByTestId("swipe-filters").click();
+  await page.getByTestId("subgenres").getByRole("button", { name: "Science fiction" }).click();
+  await page.getByTestId("subgenres").getByRole("button", { name: /^Time travel/ }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByTestId("swipe-filters")).toHaveText(/Filters · 1/);
+  await expect(page.getByTestId("swipe-card")).toBeVisible();
 });

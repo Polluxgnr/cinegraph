@@ -1,6 +1,6 @@
 # Audit and what to build next
 
-State as of November 2026, after the "people, search, ratings" round. Each item says what is true now, why it
+State as of December 2026. Each item says what is true now, why it
 matters, and what to do. Ordered by value for the effort, per space.
 
 ## Measured quality (from the weekly pipeline)
@@ -16,6 +16,41 @@ matters, and what to do. Ordered by value for the effort, per space.
 engine is far below the blend on this test because the test users are cold (a few answers each) and the engine
 starts from the crowd. The last tuning changed nothing measurable here; it was aimed at your real answers (the
 "known title" model went from AUC 0.731 to 0.745, the taste model from 0.623 to 0.641).
+
+## Films: a new engine, sub-genres and a library (December 2026)
+
+**What was wrong.** The weekly evaluation showed collaborative filtering finding hidden favourites 88.6% of the time
+and the app's own engine 55%: hand-set weights drowned the best signal. Weights learned in a browser replaced the
+defaults for good, so no ranker improvement had reached an existing user since November. Series (and recent films) had
+no collaborative factors at all. 57% of the owner's film swipes ended in "No idea".
+
+**What changed.**
+- Starting weights are fitted on 1,500 MovieLens users, on the features the app itself computes (`scripts/fit_ranker.py`).
+  Weights learned with an older engine are relearned from your history, in the background, once (`ENGINE`).
+- Every title has collaborative factors: MovieLens' own, or predicted from its text, genres, people and keywords
+  (`recsys/coldcf.py`; liked vs disliked AUC 0.725, against 0.78 for real factors and 0.63 for text similarity).
+- New signals: what you reject, sub-genres, and your last days (answers, pages you stay on, trailers you play).
+- "Will you know it?" uses closeness to what you've seen, not only fame: AUC 0.757 to 0.772 on the owner's answers.
+- The match % is calibrated: titles shown at 95% used to be liked 78% of the time.
+
+| Users the engine never saw | HR@10 before | after | NDCG@10 before | after |
+|---|---|---|---|---|
+| Their usual number of ratings | 0.67 | **0.80** | 0.189 | **0.273** |
+| 12 answers only | 0.36 | **0.50** | 0.060 | **0.091** |
+| Owner: hidden favourites in the top 50 | 8/68 | **12/68** | | |
+
+**Tried and dropped.** An item graph (EASE) scores 0.904 against 0.892 for the current factors, but cut to a size a phone
+can download it falls to 0.894: not worth a second model. Boosted trees rank no better than the linear model.
+
+**Interface.** 105 sub-genres in 12 families (`config/subgenres.yaml`) in Search, Swipe, the library and on title pages;
+a Library (tick what you've seen, rate in one tap, export to CSV); sagas ticked one by one or all at once, with the
+shared universes TMDB splits by character (Marvel, Star Wars, Middle-earth) put back together.
+
+**Also fixed.** When a browser's storage was full, the service worker failed the whole catalogue instead of just not
+caching it, and a page whose load had failed once kept failing until a reload.
+
+**Limits.** The owner has only 17 rejections, so taste figures on their answers move a lot. No public data says how
+quickly the "last days" signal should fade: its weight is a judgment, not a measurement.
 
 ## Your own score (added November 23)
 

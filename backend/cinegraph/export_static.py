@@ -5,7 +5,10 @@
   films/people.json                     person index -> name
   films/collections.json                franchises / sagas (Harry Potter, Star Wars...) in viewing order
   films/emb.i8 + films/emb.scale.f32    content embeddings, int8 + one float32 scale per row
-  films/cf.i8  + films/cf.scale.f32     ALS item factors (same encoding), rows aligned with cf_ids
+  films/subgenres.json                  sub-genre names; each title's `sg` holds indexes into it
+  films/taste.i8 + films/taste.scale.f32  collaborative factors, rows aligned with taste.json `ids`: the first `real`
+                                        come from MovieLens ratings (ALS), the others are predicted from content
+  films/cf.i8  + films/cf.scale.f32     the rated ones only, for app versions from before `taste`
   <domain>/items.json + emb.i8 + emb.scale.f32   every other taste domain
 
 int8 quantisation keeps 384-d vectors at 384 bytes each (cosine error < 1%), so ~5k titles cost
@@ -24,7 +27,8 @@ import numpy as np
 
 from . import db
 from .config import REPO_ROOT
-from .recsys import cf, filters
+from .recsys import cf, filters, subgenres, universes
+from .recsys.coldcf import predict_factors
 
 log = logging.getLogger(__name__)
 DEFAULT_OUT = REPO_ROOT / "web" / "public" / "data"
@@ -112,6 +116,8 @@ def _ids(t: dict) -> dict:
     return out
 
 
+TASTE_MIN_VOTES = 30  # a title needs this many ratings for its predicted factors to be shipped
+TASTE_MIN_FIT = 500
 LATER_COLS = ("bd", "tr", "x", "ne")  # backdrops, trailers, external ids, episode counts: title page and hero only
 
 
@@ -240,6 +246,23 @@ def imdb_ratings() -> dict[str, tuple[float, int]]:
         return {}
 
 
+def write_taste(fd: Path, catalog: list[dict], emb: np.ndarray, factors: np.ndarray, ids: list[int]) -> int:
+    """Collaborative factors of the whole catalogue: MovieLens' own first (`real` of them), then the ones predicted
+    from content for the series and films it never rated. Titles hardly anyone rated are left out: nothing to gain,
+    64 bytes each to download. `cf.*` stays for app versions still cached on phones."""
+    row = {c["id"]: i for i, c in enumerate(catalog)}
+    row_of = np.full(len(catalog), -1)
+    row_of[[row[i] for i in ids]] = np.arange(len(ids))
+    rest = [i for i, c in enumerate(catalog) if row_of[i] < 0 and max(c.get("vc") or 0, (c.get("ic") or 0) // 8) >= TASTE_MIN_VOTES]
+    if len(ids) < TASTE_MIN_FIT:
+        rest = []  # too few examples to learn from (a partial database)
+    predicted = predict_factors(catalog, emb, factors, row_of)[rest] if rest else np.zeros((0, factors.shape[1]), np.float32)
+    write_matrix(fd / "taste", np.vstack([factors, predicted]))
+    write_json(fd / "taste.json", {"ids": ids + [catalog[i]["id"] for i in rest], "real": len(ids)})
+    log.info("taste factors: %d from ratings, %d predicted", len(ids), len(rest))
+    return len(rest)
+
+
 def export_films(out: Path) -> dict:
     ml = movielens_stats()
     imdb = imdb_ratings()
@@ -299,7 +322,14 @@ def export_films(out: Path) -> dict:
             g["items"].append((r["year"] or 9999, r["release_date"].isoformat() if r["release_date"] else "", r["id"]))
     collections = []
     coll_of: dict[int, str] = {}
+    shared = universes.find(universes.Title(r["id"], r["title"] or "", r["keywords"] or [], r["release_date"].isoformat() if r["release_date"] else "",
+                                            r["year"]) for r in rows)
+    in_universe = {i: u["key"] for u in shared for i in u["items"]}
     for g in groups.values():
+        if g["key"].startswith("wd:") and all(i in in_universe for *_, i in g["items"]):
+            for *_, i in g["items"]:
+                coll_of[i] = in_universe[i]
+            continue  # Wikidata's leftovers of a universe ("MCU Phase Four", the titles TMDB has no collection for)
         # Wikidata "part of the series" also covers lists and studio filmographies: not sagas
         if len(g["items"]) < 2 or len(g["items"]) > 40 or NOT_A_SAGA.search(g["name"] or ""):
             continue
@@ -308,6 +338,7 @@ def export_films(out: Path) -> dict:
         collections.append({"key": g["key"], "name": g["name"].replace(" Collection", ""), "items": ids})
         for i in ids:
             coll_of[i] = g["key"]
+    collections += shared
 
     catalog, vecs = [], []
     details: list[dict[int, dict]] = [{} for _ in range(DETAIL_SHARDS)]
@@ -348,6 +379,11 @@ def export_films(out: Path) -> dict:
         reason = filters.blocked_reason(r)
         if reason:
             t["blk"] = reason
+        imdb_n = t["ic"] or 0
+        t["sg"] = subgenres.tag({
+            "kind": r["kind"], "genres": r["genres"], "keywords": r["keywords"], "year": r["year"], "lang": r["original_language"],
+            "runtime": r["runtime"], "rating": t["ir"] or r["vote_average"], "vote_count": r["vote_count"], "imdb_votes": imdb_n,
+            "rated_by": max(imdb_n, r["vote_count"] or 0), "seasons": r["number_of_seasons"], "episodes": ex.get("episodes")})
         catalog.append({k: v for k, v in t.items() if v not in (None, [], {}, "")})
         v = r["embedding"]
         vecs.append(np.asarray(v.to_numpy() if hasattr(v, "to_numpy") else v, dtype=np.float32))
@@ -374,6 +410,7 @@ def export_films(out: Path) -> dict:
     for i, shard in enumerate(pshards):
         write_json(fd / "people" / f"{i}.json", shard)
     write_json(fd / "collections.json", collections)
+    write_json(fd / "subgenres.json", subgenres.vocabulary())
     (fd / "details").mkdir(exist_ok=True)
     for i, shard in enumerate(details):
         write_json(fd / "details" / f"{i}.json", shard)
@@ -387,6 +424,7 @@ def export_films(out: Path) -> dict:
         cf_ids = [int(model.item_ids[i]) for i in keep]
         write_matrix(fd / "cf", model.Y[keep])
         write_json(fd / "cf_ids.json", cf_ids)
+        write_taste(fd, catalog, emb, model.Y[keep], cf_ids)
     with_img = sum(1 for c in catalog if c.get("img"))
     log.info("films: %d titles (%d with images), %d collections, %d people, %.1f MB",
              len(catalog), with_img, len(collections), len(names), size / 1e6)

@@ -11,6 +11,7 @@ import { isFilmData, type DomainData, type FilmData } from "../data";
 import type { Film } from "../types";
 import { sigmoid } from "./linalg";
 import { compact, crowdRating } from "../text";
+import { KNOBS } from "./knobs";
 import type { Anchor, Profile } from "./profile";
 
 export const FEATURES = [
@@ -32,14 +33,36 @@ export const FEATURES = [
   "listed", // on your list
   "genre_aff", // your affinity for the title's genres only (tags mix in keywords)
   "kind_aff", // films vs series: which you like more
+  "cf_pred", // same as cf for titles MovieLens never rated (series): factors predicted from their content
+  "cf_neg", // "people who rejected what you rejected"
+  "sub_aff", // your affinity for its sub-genres (heist, mind-bending, folk horror...)
+  "audience", // how many people know it
+  "session", // close to what you've answered or opened in the last days
 ] as const;
 export type FeatureName = (typeof FEATURES)[number];
 const F = Object.fromEntries(FEATURES.map((f, i) => [f, i])) as Record<FeatureName, number>;
 
 export const DEFAULT_W: number[] = [
   // emb_max_neg and tag_aff raised after replaying real answers (rejections were under-weighted)
-  -0.6, 2.2, 2.6, -3.5, 2.4, 1.4, 1.0, 1.0, 0.6, 0.4, 0.5, 0.9, 0.35, 0.15, 1.2, 0.4, 1.4, 0.8,
+  -0.6, 2.2, 2.6, -3.5, 2.4, 1.4, 1.0, 1.0, 0.6, 0.4, 0.5, 0.9, 0.35, 0.15, 1.2, 0.4, 1.4, 0.8, 0, 0, 0, 0, 0,
 ];
+
+/**
+ * Films & series: starting weights learned from 1,500 real MovieLens users on the app's own features
+ * (scripts/fit_ranker.py). On other users they rank a liked film over a disliked one 78% of the time (72% with the
+ * hand-set weights above, 75% with the crowd's rating alone). Set by hand, because that data can't teach them:
+ * kind, recency, saga_next, listed and session (it has no series, lists or dates of use), and
+ * lang and decade, where it mostly reflects who rates on MovieLens.
+ */
+export const FILM_W: number[] = [
+  // bias, profile, nearest liked, nearest disliked, tags, graph, cf, people / lang, decade, runtime, quality,
+  // popularity, recency, saga, listed / genre, kind, cf_pred, cf_neg, sub-genre, audience, session
+  -0.98, 1.52, 0.47, -0.49, 0.19, 0.5, 1.1, 0.41,
+  0.3, 0.8, 0.28, 0.73, 0.0, 0.15, 0.9, 0.3,
+  0.5, 0.5, 1.44, -0.05, 0.6, 0, 0.5,
+];
+/** Raise it when films' features or weights change: what was learned on the old ones is then relearned from your history. */
+export const ENGINE = 2;
 
 // ------------------------------------------------------------------ knowledge graph (films)
 export interface GraphPath {
@@ -131,7 +154,8 @@ export function graphScore(
 }
 
 export function explainPath(p: GraphPath): string {
-  const a = `${p.anchor.title}, ${t(p.anchor.label)}`;
+  const rated = p.anchor.label.match(/^which you rated (.+)$/);
+  const a = `${p.anchor.title}, ${rated ? t("which you rated {n}", { n: rated[1] }) : t(p.anchor.label)}`;
   switch (p.rel) {
     case "saga": return t("Same saga as {a} ({via})", { a, via: p.via });
     case "director": return t("Directed by {via}, like {a}", { a, via: p.via });
@@ -155,10 +179,31 @@ export interface Ctx {
   listed: Set<string>;
   sagaNext: Set<string>;
   now: number;
+  /** collaborative scores of every title for you, in standard deviations over the catalogue (films only) */
+  cf?: { like?: Float32Array; dislike?: Float32Array; session?: Float32Array };
+}
+
+/** Scores of every row for a user vector, centred and scaled over the titles people really rated. */
+export function catalogueScores(d: FilmData, user: Float32Array | null | undefined): Float32Array | undefined {
+  if (!user || !d.cf) return undefined;
+  const out = new Float32Array(d.cf.rows);
+  let m = 0;
+  let v = 0;
+  for (let i = 0; i < out.length; i++) out[i] = d.cf.dot(i, user);
+  const n = Math.max(1, d.cfReal);
+  for (let i = 0; i < n; i++) m += out[i] / n;
+  for (let i = 0; i < n; i++) v += (out[i] - m) ** 2 / n;
+  const sd = Math.sqrt(v) || 1;
+  for (let i = 0; i < out.length; i++) out[i] = (out[i] - m) / sd;
+  return out;
 }
 
 export function makeCtx(d: DomainData, p: Profile, listed: Set<string>, sagaNext: Set<string>): Ctx {
-  return { d, p, listed, sagaNext, now: Date.now(), idx: isFilmData(d) ? anchorIndex(d, p) : undefined };
+  if (!isFilmData(d)) return { d, p, listed, sagaNext, now: Date.now() };
+  return {
+    d, p, listed, sagaNext, now: Date.now(), idx: anchorIndex(d, p),
+    cf: { like: catalogueScores(d, p.cfUser), dislike: catalogueScores(d, p.cfDislike), session: catalogueScores(d, p.session?.user) },
+  };
 }
 
 export interface Scored {
@@ -215,10 +260,14 @@ export function features(c: Ctx, row: number): Scored {
     const g = graphScore(d, f, c.idx!);
     x[F.graph] = Math.tanh(g.score);
     path = g.best;
-    if (p.cfUser && d.cf) {
-      const r = d.cfIndex.get(f.id);
-      if (r != null) x[F.cf] = Math.tanh(d.cf.dot(r, p.cfUser) / 2);
+    const r = d.cfIndex.get(f.id);
+    if (r != null) {
+      x[r < d.cfReal ? F.cf : F.cf_pred] = squash(c.cf?.like?.[r]);
+      x[F.cf_neg] = squash(c.cf?.dislike?.[r]);
+      if (p.session) x[F.session] = squash(c.cf?.session?.[r]) * p.session.strength;
     }
+    x[F.audience] = audience(f);
+    x[F.sub_aff] = subAffinity(f, p);
     let pa = 0;
     let pn = 0;
     for (const pid of [...(f.dir ?? []), ...(f.cre ?? []), ...(f.wri ?? []), ...(f.cast ?? []).slice(0, 6)]) {
@@ -238,18 +287,7 @@ export function features(c: Ctx, row: number): Scored {
     }
     const cr = crowdRating(f);
     if (cr) x[F.quality] = (cr.v - 6.5) / 1.5;
-    if (p.genre && f.g?.length) {
-      let ga = 0;
-      let gn = 0;
-      for (const g of f.g) {
-        const v = p.genre.get(g);
-        if (v != null) {
-          ga += v;
-          gn++;
-        }
-      }
-      x[F.genre_aff] = gn ? ga / gn : 0;
-    }
+    x[F.genre_aff] = meanAffinity(f.g, p.genre);
     x[F.kind_aff] = p.kind?.get(f.k) ?? 0;
     x[F.saga_next] = c.sagaNext.has(e.key) ? 1 : 0;
   } else if (e.item?.related?.length) {
@@ -275,25 +313,62 @@ function jitter(key: string): number {
   return ((h >>> 0) % 1000) / 1000;
 }
 
-/** Tuning knobs, set by the offline evaluations (lib/engine/*.eval.ts) and kept at their measured best. */
-export const KNOBS = { cfQuick: 0, popQuick: 1 / 30, cfCap: 5 };
+
+/** Stage 1 for films: the ranker's strongest signals, without the costly ones (nearest titles, graph paths). */
+function quickFilm(c: Ctx, d: FilmData, row: number): number {
+  const { p } = c;
+  const e = d.entities[row];
+  const f = e.film!;
+  const w = FILM_W;
+  let s = 0.02 * jitter(e.key);
+  const r = d.cfIndex.get(f.id);
+  if (r != null) {
+    s += w[r < d.cfReal ? F.cf : F.cf_pred] * squash(c.cf!.like?.[r]) + w[F.cf_neg] * squash(c.cf!.dislike?.[r]);
+    if (p.session) s += w[F.session] * squash(c.cf!.session?.[r]) * p.session.strength;
+  }
+  if (d.emb && p.vector) s += w[F.emb_profile] * centre(d.emb.dot(row, p.vector) / d.norms[row], baseline(d));
+  s += w[F.genre_aff] * meanAffinity(f.g, p.genre) + w[F.sub_aff] * subAffinity(f, p) + w[F.kind_aff] * (p.kind?.get(f.k) ?? 0);
+  const cr = crowdRating(f);
+  if (cr) s += w[F.quality] * ((cr.v - 6.5) / 1.5);
+  s += w[F.audience] * audience(f);
+  if (c.listed.has(e.key) || c.sagaNext.has(e.key)) s += 1.5;
+  const k = confidence(p.n);
+  return k * s + (1 - k) * prior(d, row);
+}
+
+/** Signed log: a score three times the usual spread counts, but doesn't drown the rest. */
+export const squash = (z: number | undefined) => (z == null ? 0 : Math.sign(z) * Math.log1p(Math.abs(z)));
+const audience = (f: Film) => Math.log10(1 + Math.max(f.vc ?? 0, (f.ic ?? 0) / 8)) - 2.5;
+function meanAffinity(keys: string[] | undefined, aff: Map<string, number> | undefined): number {
+  let s = 0;
+  let n = 0;
+  for (const k of keys ?? []) {
+    const v = aff?.get(k);
+    if (v != null) {
+      s += v;
+      n++;
+    }
+  }
+  return n ? s / n : 0;
+}
+function subAffinity(f: Film, p: Profile): number {
+  if (!p.sub || !f.sg?.length) return 0;
+  let s = 0;
+  for (const g of f.sg) s += p.sub.get(g) ?? 0;
+  return s / Math.sqrt(f.sg.length);
+}
 
 /** Stage-1 score: cheap enough for the whole catalogue (one dot product + lookups). */
 export function quickScore(c: Ctx, row: number): number {
   const { d, p } = c;
   const e = d.entities[row];
   // small stable jitter so cold-start lists aren't alphabetical when a domain has no popularity data
+  if (e.film && c.cf && isFilmData(d)) return quickFilm(c, d, row);
   let s = e.pop * KNOBS.popQuick + 0.08 * jitter(e.key);
-  // "people who liked what you liked": without it here, collaborative picks never reach the shortlist
-  if (KNOBS.cfQuick && e.film && p.cfUser && isFilmData(d) && d.cf) {
-    const r = d.cfIndex.get(e.film.id);
-    if (r != null) s += KNOBS.cfQuick * Math.tanh(d.cf.dot(r, p.cfUser) / 2);
-  }
   if (d.emb && p.vector) s += 2 * centre(d.emb.dot(row, p.vector) / d.norms[row], baseline(d));
   let ta = 0;
   for (const t of e.tags.slice(0, 6)) ta += p.tagAff.get(t.toLowerCase()) ?? 0;
   s += ta / 3;
-  if (e.film && c.idx && isFilmData(d)) s += graphScore(d, e.film, c.idx).score;
   if (c.listed.has(e.key) || c.sagaNext.has(e.key)) s += 1;
   return s;
 }
@@ -346,7 +421,15 @@ export function tunePrior(ev?: { als?: { ndcg10: number }; content?: { ndcg10: n
   PRIOR_W = w;
 }
 
-export function weights(learned: { w: number[]; n: number } | undefined): number[] {
+/** Where a space's ranker starts, and what learning keeps pulling it back towards. */
+export const priorWeights = (domain?: string): number[] => (domain === "films" ? FILM_W : PRIOR_W);
+
+export interface LearnedRanker { w: number[]; n: number; v?: number }
+/** Films learned with an earlier engine: their weights don't mean the same thing any more. */
+export const outdated = (learned: LearnedRanker | undefined, domain?: string): boolean => domain === "films" && !!learned && learned.v !== ENGINE;
+
+export function weights(learned: LearnedRanker | undefined, domain?: string): number[] {
+  if (domain === "films") return learned?.w?.length === FILM_W.length && !outdated(learned, domain) ? learned.w : FILM_W;
   if (learned?.w?.length === FEATURES.length) return learned.w;
   // weights learned before features were added: keep them, start the new ones from the prior
   if (learned?.w?.length && learned.w.length < FEATURES.length) return [...learned.w, ...PRIOR_W.slice(learned.w.length)];
@@ -399,18 +482,33 @@ export function blend(zModel: number, zPrior: number, n: number): number {
   return sigmoid(c * zModel + (1 - c) * zPrior);
 }
 
+/**
+ * The match % you see, for films: the ranker is right about the order but overconfident. On 1,600 ratings by people it
+ * never saw, titles it put at 95% were liked (4 stars or more) 78% of the time, those at 99% 90%. This straight line
+ * on the logit makes the number mean what it says; it fades in with your answers, like your own model.
+ */
+const HONEST = { slope: 0.62, shift: -0.66 };
+export function honest(p: number, n: number, domain: string): number {
+  if (domain !== "films") return p;
+  const q = Math.min(1 - 1e-6, Math.max(1e-6, p));
+  const z = Math.log(q / (1 - q));
+  return sigmoid(z + confidence(n) * ((HONEST.slope - 1) * z + HONEST.shift));
+}
+
 /** One SGD step of L2-regularised logistic regression towards label y in [0, 1]. */
-export function sgdStep(w: number[], x: Float32Array, y: number, n: number): number[] {
-  const lr = 0.6 / Math.sqrt(1 + n / 10);
-  const lambda = 0.02;
+export function sgdStep(w: number[], x: Float32Array, y: number, n: number, domain?: string): number[] {
+  const lr = KNOBS.lr / Math.sqrt(1 + n / 10);
+  const lambda = KNOBS.pull;
+  const start = priorWeights(domain);
   const p = predict(w, x);
-  return w.map((wi, i) => wi + lr * ((y - p) * x[i] - lambda * (wi - PRIOR_W[i])));
+  return w.map((wi, i) => wi + lr * ((y - p) * x[i] - lambda * (wi - start[i])));
 }
 
 export const stars = (p: number) => Math.round((0.5 + 4.5 * p) * 2) / 2;
 
 export function explain(s: Scored, c: Ctx, p: number): string {
-  if (s.path && s.path.weight > 0.06) {
+  // a shared subject only says something when few titles have it ("chess", not "technology")
+  if (s.path && s.path.weight > (s.path.rel === "subject" ? 0.16 : 0.06)) {
     return s.path.rel === "related" ? t("Close to {via}, which you like", { via: s.path.via }) : explainPath(s.path);
   }
   const x = s.x;

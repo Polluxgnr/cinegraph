@@ -3,7 +3,7 @@
 // - catalogue: manifest network first; other files are requested as <file>?v=<built_at>, cached first under that
 //   exact URL (older versions of the same file are dropped), so a new export always arrives whole
 // - images (TMDB, Wikimedia, YouTube, TheMealDB, Deezer): cache first
-const VERSION = "v3";
+const VERSION = "v4";
 const SHELL = `cg-shell-${VERSION}`;
 const DATA = `cg-data-${VERSION}`;
 const IMAGES = `cg-img-${VERSION}`;
@@ -22,11 +22,20 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/** Keeps a copy for offline use. A full or unavailable storage must never cost the page its data. */
+async function keep(cache, request, response) {
+  try {
+    await cache.put(request, response);
+  } catch {
+    /* quota exceeded, private mode: next time comes from the network */
+  }
+}
+
 async function networkFirst(cacheName, request) {
   const cache = await caches.open(cacheName);
   try {
     const res = await fetch(request);
-    if (res.ok) await cache.put(request, res.clone());
+    if (res.ok) await keep(cache, request, res.clone());
     return res;
   } catch {
     return (await cache.match(request)) || Response.error();
@@ -41,7 +50,7 @@ async function versionedData(request) {
   if (res.ok) {
     // one cached copy per file: forget the previous export's version, keep this one
     for (const old of await cache.keys(request, { ignoreSearch: true })) await cache.delete(old);
-    await cache.put(request, res.clone());
+    await keep(cache, request, res.clone());
   }
   return res;
 }
@@ -57,7 +66,7 @@ self.addEventListener("fetch", (event) => {
         const hit = await c.match(req);
         if (hit) return hit;
         const res = await fetch(req);
-        if (res.ok || res.type === "opaque") c.put(req, res.clone());
+        if (res.ok || res.type === "opaque") void keep(c, req, res.clone());
         return res;
       }),
     );
@@ -73,7 +82,7 @@ self.addEventListener("fetch", (event) => {
       .then((res) => {
         if (res.ok && (req.mode === "navigate" || url.pathname.includes("/_next/static/"))) {
           const copy = res.clone();
-          caches.open(SHELL).then((c) => c.put(req, copy));
+          caches.open(SHELL).then((c) => keep(c, req, copy));
         }
         return res;
       })

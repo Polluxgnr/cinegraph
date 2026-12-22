@@ -4,6 +4,7 @@
  * Every profile is a file in that Gist; each sync round merges both sides (nothing answered anywhere is lost).
  */
 import { asset } from "./data";
+import { pruneSignals } from "./interest";
 import { getProfiles, getState, mergeProfiles, migrate, readProfileState, replaceState, saveProfileState, setSettings, type Settings, type State, SYNCED_SETTINGS } from "./store";
 
 const PROFILES_FILE = "cinegraph-profiles.json";
@@ -66,6 +67,8 @@ export function merge(a: State, b: State): State {
   const vault = [...a.vault, ...b.vault].filter((v) => !gone(`vault:${v.id}`, v.created) && !vaultIds.has(v.id) && vaultIds.add(v.id));
   const notes = { ...(b.notes ?? {}), ...(a.notes ?? {}) };
   for (const [k, n] of Object.entries(b.notes ?? {})) if ((a.notes?.[k]?.at ?? 0) < n.at) notes[k] = n;
+  const signals = { ...(b.signals ?? {}) };
+  for (const [k, x] of Object.entries(a.signals ?? {})) if ((signals[k]?.at ?? 0) < x.at) signals[k] = x;
   const lists = Object.fromEntries(Object.entries({ ...b.lists, ...a.lists }).filter(([k, l]) => !gone(`list:${k}`, l.added)));
   const customIds = new Set<string>();
   const custom = [...a.custom, ...b.custom].filter((c) => !gone(`custom:${c.id}`, c.created) && !customIds.has(c.id) && customIds.add(c.id));
@@ -73,7 +76,7 @@ export function merge(a: State, b: State): State {
   for (const t of [...(a.trips ?? []), ...(b.trips ?? [])]) if (!gone(`trip:${t.id}`, t.updated) && (!trips.has(t.id) || trips.get(t.id)!.updated < t.updated)) trips.set(t.id, t);
   const tips = new Map<string, State["tips"][number]>();
   for (const t of [...(a.tips ?? []), ...(b.tips ?? [])]) if (!gone(`tip:${t.id}`, t.updated) && (!tips.has(t.id) || tips.get(t.id)!.updated < t.updated)) tips.set(t.id, t);
-  return migrate({ ...newer, history, feedback, vault, custom, deleted, trips: [...trips.values()], tips: [...tips.values()], lists, notes, settings: mergeSettings(a.settings, b.settings) });
+  return migrate({ ...newer, history, feedback, vault, custom, deleted, trips: [...trips.values()], tips: [...tips.values()], lists, notes, signals: pruneSignals(signals), settings: mergeSettings(a.settings, b.settings) });
 }
 
 const fileFor = (id: string) => (id === "default" ? "cinegraph-memory.json" : `cinegraph-memory-${id}.json`);

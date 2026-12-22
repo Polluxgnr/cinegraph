@@ -10,23 +10,23 @@ import { detailHref } from "@/components/RecCard";
 import { loadSpace as loadDomain } from "@/lib/custom";
 import type { DomainData } from "@/lib/data";
 import { actionLabel, DOMAIN } from "@/lib/domains";
-import { useSpace } from "@/lib/hooks";
+import { useQueryParam, useSpace } from "@/lib/hooks";
 import { scoreOne } from "@/lib/engine/recommend";
 import { type Feedback, getState, type ListEntry, recordFeedback, setList, useLoaded, useStore } from "@/lib/store";
+import LibraryPanel from "@/components/LibraryPanel";
 import SagasPanel from "@/components/SagasPanel";
 import { fmtRuntime } from "@/lib/text";
 
-type Tab = "want" | "watching" | "loved" | "history" | "sagas";
+type Tab = "want" | "watching" | "library" | "loved" | "history" | "sagas";
+const TABS: Tab[] = ["want", "watching", "library", "loved", "history", "sagas"];
+/** Tabs with a panel of their own, over the film catalogue only. */
+const PANELS = new Set<Tab>(["library", "sagas"]);
 type Sort = "added" | "release" | "match" | "title" | "length";
 
 export default function Lists() {
   const T = useT();
-  const [tab, setTab] = useState<Tab>("want");
-  // /lists/?tab=sagas (old /sagas/ links land here too)
-  useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tab") as Tab | null;
-    if (t) Promise.resolve().then(() => setTab(t));
-  }, []);
+  const [tabParam, setTab] = useQueryParam("tab"); // /lists/?tab=sagas can be linked to
+  const tab = TABS.find((t) => t === tabParam) ?? "want";
   const space = useSpace();
   const [picked, setPicked] = useState<string | null>(null); // a space, "all", or null = this space (all when it's empty)
   const [q, setQ] = useState("");
@@ -38,7 +38,7 @@ export default function Lists() {
   const [data, setData] = useState<Record<string, DomainData>>({});
 
   const rows: (ListEntry | Feedback)[] = useMemo(() => {
-    if (tab === "sagas") return [];
+    if (PANELS.has(tab)) return [];
     if (tab === "want" || tab === "watching") return Object.values(lists).filter((l) => l.status === tab);
     if (tab === "loved") return Object.values(feedback).filter((f) => f.action === "fav" || f.action === "loved" || (f.rating ?? 0) >= 4.5);
     return Object.values(feedback);
@@ -89,24 +89,25 @@ export default function Lists() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-4xl md:text-5xl">{T("My list")}</h1>
-          <p className="text-sm text-muted">{dom === "all" ? T("Every space") : `${DOMAIN[dom]?.emoji ?? ""} ${T(DOMAIN[dom]?.label ?? "")}`} · {items.length}</p>
+          {!PANELS.has(tab) && <p className="text-sm text-muted">{dom === "all" ? T("Every space") : `${DOMAIN[dom]?.emoji ?? ""} ${T(DOMAIN[dom]?.label ?? "")}`} · {items.length}</p>}
         </div>
-        <label className="flex items-center gap-2 text-sm text-muted">{T("Sort")}<select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="rounded-lg border border-line bg-panel px-2 py-1 text-ink">
+        {!PANELS.has(tab) && <label className="flex items-center gap-2 text-sm text-muted">{T("Sort")}<select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="rounded-lg border border-line bg-panel px-2 py-1 text-ink">
             <option value="added">{T("Date added")}</option>
             <option value="release">{T("Release date")}</option>
             <option value="match">{T("Best match")}</option>
             <option value="title">{T("A–Z")}</option>
             <option value="length">{T("Shortest first")}</option>
           </select>
-        </label>
+        </label>}
       </header>
       <div className="flex flex-wrap gap-1.5">
-        {([["want", dom === "films" ? "Watchlist" : "Saved"], ["watching", "In progress"], ["loved", "Loved"], ["history", "Diary"], ...(space === "films" ? [["sagas", "Sagas"]] : [])] as [Tab, string][]).map(([t, l]) => (
-          <button key={t} className="chip" data-on={tab === t} onClick={() => setTab(t)}>{T(l)}{t !== "sagas" && tabCount(t) ? <span className="ml-1 text-muted">{tabCount(t)}</span> : null}</button>
+        {([["want", dom === "films" ? "Watchlist" : "Saved"], ["watching", "In progress"], ...(space === "films" ? [["library", "Library"], ["sagas", "Sagas"]] : []), ["loved", "Loved"], ["history", "Diary"]] as [Tab, string][]).map(([t, l]) => (
+          <button key={t} className="chip" data-on={tab === t} onClick={() => setTab(t)}>{T(l)}{tabCount(t) ? <span className="ml-1 text-muted">{tabCount(t)}</span> : null}</button>
         ))}
       </div>
       {tab === "sagas" && <SagasPanel embedded />}
-      {tab !== "sagas" && rows.length > 0 && (
+      {tab === "library" && <LibraryPanel />}
+      {!PANELS.has(tab) && rows.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" data-testid="list-spaces">
           <button className="chip text-xs" data-on={dom === "all"} onClick={() => setPicked("all")}>{T("All")} <span className="text-muted">{rows.length}</span></button>
           {Object.entries(perSpace).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
@@ -116,7 +117,7 @@ export default function Lists() {
                  className="ml-auto min-w-40 rounded-lg border border-line bg-panel px-3 py-1 text-sm outline-none focus:border-accent" />
         </div>
       )}
-      {loaded && !rows.length && tab !== "sagas" && <p className="card p-4 text-sm text-muted">{T("Nothing here yet. Swipe, or tap “+ My list” on any card.")}</p>}
+      {loaded && !rows.length && !PANELS.has(tab) && <p className="card p-4 text-sm text-muted">{T("Nothing here yet. Swipe, or tap “+ My list” on any card.")}</p>}
       <ul className="grid gap-2 md:grid-cols-2">
         {items.map(({ r, e, rec, at }) => (
           <li key={e.key} className="card flex gap-3 overflow-hidden p-2">

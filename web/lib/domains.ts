@@ -179,5 +179,6 @@ export const DOMAIN = Object.fromEntries(DOMAINS.map((d) => [d.name, d])) as Rec
 
 export function actionLabel(domain: string, a: Action): string {
   const d = DOMAIN[domain];
+  if (a === "seen") return t("Seen");
   return t([...(d?.seenActions ?? []), ...(d?.unseenActions ?? [])].find(([x]) => x === a)?.[1] ?? a);
 }

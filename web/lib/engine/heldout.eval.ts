@@ -6,10 +6,10 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { heldOut, loadFilmsFromDisk, type HeldOutUser } from "./replay";
-import { DEFAULT_W, FEATURES } from "./score";
+import { DEFAULT_W, FEATURES, FILM_W } from "./score";
 
-/** Ranker defaults before the November 2026 round (new genre / kind features off). */
-export const PREVIOUS_W = [-0.6, 2.2, 2.6, -2.0, 1.6, 1.4, 1.0, 1.0, 0.6, 0.4, 0.5, 0.9, 0.35, 0.15, 1.2, 0.4, 0, 0];
+/** The hand-set weights films used until December 2026, on today's features. */
+export const PREVIOUS_W = DEFAULT_W;
 
 test("held-out favourites, app engine", () => {
   const usersPath = process.env.CINEGRAPH_EVAL_USERS;
@@ -17,6 +17,6 @@ test("held-out favourites, app engine", () => {
   expect(PREVIOUS_W).toHaveLength(FEATURES.length);
   const d = loadFilmsFromDisk(process.env.CINEGRAPH_DATA ?? "public/data/films");
   const users = JSON.parse(readFileSync(usersPath, "utf8")) as HeldOutUser[];
-  const out = { before: heldOut(d, users, PREVIOUS_W, false), after: heldOut(d, users, DEFAULT_W, true) };
+  const out = { before: heldOut(d, users, PREVIOUS_W, false), after: heldOut(d, users, FILM_W, true) };
   writeFileSync(process.env.CINEGRAPH_EVAL_OUT ?? "heldout-result.json", JSON.stringify(out, null, 1));
 }, 1_800_000);

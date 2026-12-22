@@ -38,7 +38,7 @@ function world(n = 120, dim = 16): DomainData & { films: Film[] } {
   const entities = films.map(filmEntity);
   const norms = new Float32Array(n).map((_, i) => emb.norm(i));
   return { name: "films", label: "Films", entities, index: new Map(entities.map((e, i) => [e.key, i])), emb, norms,
-    films, people: ["?", "Crime Director", "Romance Director"], collections: [], collectionOf: new Map(), cf: null, cfIndex: new Map() } as DomainData & { films: Film[] };
+    films, people: ["?", "Crime Director", "Romance Director"], collections: [], collectionOf: new Map(), cf: null, cfIndex: new Map(), cfReal: 0, subgenres: [] } as DomainData & { films: Film[] };
 }
 
 function withAnswers(answers: [number, "loved" | "liked" | "disliked" | "unknown"][]): State {

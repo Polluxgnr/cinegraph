@@ -10,6 +10,7 @@ import Match from "@/components/Match";
 import { trailerSearch, VideoModal } from "@/components/MediaPreview";
 import { detailHref } from "@/components/RecCard";
 import type { Rec } from "@/lib/engine/recommend";
+import { noteInterest } from "@/lib/interest";
 import { setList, useStore } from "@/lib/store";
 import { fmtRuntime } from "@/lib/text";
 
@@ -57,7 +58,7 @@ export default function FilmHero({ r, label }: { r: Rec; label: string }) {
           </motion.div>
         </div>
       </div>
-      {play && f.tr && <VideoModal id={f.tr} title={e.title} onClose={() => setPlay(false)} />}
+      {play && f.tr && <VideoModal id={f.tr} title={e.title} onClose={() => { setPlay(false); noteInterest(e.key, "trailer"); }} />}
     </section>
   );
 }

@@ -13,6 +13,7 @@ export type Action =
   | "ok"
   | "disliked"
   | "dropped"
+  | "seen"
   | "watching"
   | "asap"
   | "want"
@@ -22,7 +23,7 @@ export type Action =
   | "never";
 
 /** Answers that mean "I've seen / tried it all" (sagas, progress, lists marked done). */
-export const DONE_ACTIONS: Action[] = ["fav", "loved", "liked", "ok", "disliked", "dropped"];
+export const DONE_ACTIONS: Action[] = ["fav", "loved", "liked", "ok", "disliked", "dropped", "seen"];
 export const isDone = (a?: string) => !!a && (DONE_ACTIONS as string[]).includes(a);
 /** "Not now" hides an item for this long, without saying anything about your taste. */
 export const SNOOZE_MS = 30 * 24 * 3600 * 1000;
@@ -35,6 +36,7 @@ export const ACTION_VALUE: Record<Action, number | null> = {
   ok: 0,
   disliked: -1,
   dropped: -0.45,
+  seen: null, // ticked in the library: watched, no opinion given
   watching: 0.5,
   asap: 0.6,
   want: 0.45,
@@ -120,7 +122,7 @@ export interface Settings {
 
 export interface Learned {
   /** Online logistic-regression weights per domain (feature order in engine/features.ts). */
-  ranker: Record<string, { w: number[]; n: number }>;
+  ranker: Record<string, { w: number[]; n: number; v?: number }>;
   /** Thompson-sampling arms per domain: tag -> [alpha, beta]. */
   arms: Record<string, Record<string, [number, number]>>;
 }
@@ -169,6 +171,8 @@ export interface State {
   history: Feedback[];
   lists: Record<string, ListEntry>;
   progress: Record<string, { season: number; episode: number; updated: number }>;
+  /** what you opened or watched the trailer of, without answering: a light, short-lived hint of what you're into */
+  signals?: Record<string, { v: number; at: number }>;
   notes?: Record<string, Note>; // your own comment on a title, place, recipe...
   vault: VaultItem[];
   custom: CustomItem[];
@@ -549,6 +553,36 @@ export function recordFeedback(f: Omit<Feedback, "at"> & { at?: number }) {
       if (s.lists[fb.key]) s.deleted[`list:${fb.key}`] = fb.at;
       delete s.lists[fb.key];
     }
+  });
+}
+
+/**
+ * "Seen it" for a batch of titles at once (library builder, whole sagas): one change, no opinion attached.
+ * Titles you already said you've seen keep their answer.
+ */
+export function markSeen(keys: string[], domain: string) {
+  const at = Date.now();
+  update((s) => {
+    for (const key of keys) {
+      if (isDone(s.feedback[key]?.action)) continue;
+      const fb: Feedback = { key, domain, action: "seen", at, source: "library" };
+      s.feedback[key] = fb;
+      s.history.push(fb);
+      if (s.lists[key]) s.lists[key].status = "done";
+    }
+    if (s.history.length > MAX_HISTORY) s.history.splice(0, s.history.length - MAX_HISTORY);
+  });
+}
+
+/** Take an answer back entirely ("I ticked the wrong one"); the removal syncs. */
+export function forgetAnswer(key: string) {
+  update((s) => {
+    const now = Date.now();
+    for (const h of s.history) if (h.key === key) s.deleted[`hist:${key}|${h.at}`] = now;
+    const cur = s.feedback[key];
+    if (cur) s.deleted[`hist:${key}|${cur.at}`] = now;
+    s.history = s.history.filter((h) => h.key !== key);
+    delete s.feedback[key];
   });
 }
 

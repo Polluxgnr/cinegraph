@@ -3,18 +3,18 @@
 import { filmOverview, useT, itemDescription } from "@/lib/i18n";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import AnswerPanel from "@/components/AnswerPanel";
 import EntityImage from "@/components/EntityImage";
 import Match from "@/components/Match";
-import RecCard, { detailHref, Progress, Row } from "@/components/RecCard";
+import RecCard, { Progress, Row } from "@/components/RecCard";
 import Stars from "@/components/Stars";
 import { type DomainData, type FilmData, isFilmData } from "@/lib/data";
 import { actionLabel, DOMAIN } from "@/lib/domains";
 import { answer } from "@/lib/engine/learn";
 import { recommend, scoreOne } from "@/lib/engine/recommend";
 import { useDomain, useQueryParam, useFilmExtras } from "@/lib/hooks";
-import { addVault, getState, isDone, setList, setProgress, useLoaded, useStore } from "@/lib/store";
+import { addVault, getState, setList, setProgress, useLoaded, useStore } from "@/lib/store";
 import { crowdRating, exploreLinks, fmtRuntime, itemFacts, LANG_NAMES } from "@/lib/text";
 import type { Entity } from "@/lib/types";
 import ArtistPanel from "@/components/ArtistPanel";
@@ -30,6 +30,8 @@ import { VideoWithTranscript, youtubeId } from "@/components/Transcript";
 import { carSpecs, cuisineOf, dietOf, mainsOf, variations } from "@/lib/facets";
 import MatchBreakdown from "@/components/MatchBreakdown";
 import BrandPieces from "@/components/BrandPieces";
+import { SagaStrip } from "@/components/SagasPanel";
+import { noteInterest } from "@/lib/interest";
 import { trailerSearch } from "@/components/MediaPreview";
 import PlaceSpots from "@/components/PlaceSpots";
 import PlaceClimate from "@/components/PlaceClimate";
@@ -66,6 +68,13 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
   const version = useStore((s) => s.updatedAt);
   const fb = useStore((s) => s.feedback[e.key]);
   const listed = useStore((s) => s.lists[e.key]);
+  // staying a while on a page says something about what you're into; noted on the way out, so nothing moves meanwhile
+  useEffect(() => {
+    const since = Date.now();
+    return () => {
+      if (Date.now() - since > 6000) noteInterest(e.key, "page");
+    };
+  }, [e.key]);
   const rec = useMemo(() => (loaded ? scoreOne(d, getState(), row) : null), [d, row, loaded, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const similar = useMemo(() => {
     if (!loaded || !d.emb) return [];
@@ -153,7 +162,7 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
       {e.domain === "places" && <PlaceTips e={e} />}
       {e.domain === "places" && <PlaceSpots e={e} />}
       {e.domain === "brands" && <BrandPieces d={d} e={e} />}
-      {f && <Saga d={d as FilmData} row={row} />}
+      {f && isFilmData(d) && <Sagas d={d} row={row} />}
       {carSpecs(e).length > 0 && (
         <section className="card grid gap-x-8 gap-y-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
           {carSpecs(e).map(([k, v]) => (
@@ -231,7 +240,12 @@ function FilmFacts({ d, row }: { d: FilmData; row: number }) {
   const watch = watchOptions(f, platforms);
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-1.5">{(f.g ?? []).map((g) => <span key={g} className="chip">{T(g)}</span>)}</div>
+      <div className="flex flex-wrap gap-1.5">
+        {(f.g ?? []).map((g) => <span key={g} className="chip">{T(g)}</span>)}
+        {(f.sg ?? []).map((i) => d.subgenres[i]).filter(Boolean).map((s) => (
+          <Link key={s.id} href={`/discover/?sub=${s.id}`} className="chip border-dashed hover:border-accent hover:text-ink">{T(s.label)}</Link>
+        ))}
+      </div>
       {filmOverview(f) && <p className="max-w-3xl leading-relaxed text-ink/90">{filmOverview(f)}</p>}
       <div>
         <p className="mb-1.5 text-xs uppercase tracking-wider text-muted">{T("Where to watch (legal, France)")}</p>
@@ -298,40 +312,13 @@ function Explore({ e }: { e: Entity }) {
   );
 }
 
-function Saga({ d, row }: { d: FilmData; row: number }) {
-  const T = useT();
+/** Every saga or universe this title belongs to (its own collection first), to tick from here. */
+function Sagas({ d, row }: { d: FilmData; row: number }) {
   const f = d.films[row];
-  const feedback = useStore((s) => s.feedback);
-  if (!f.coll) return null;
-  const c = d.collectionOf.get(f.coll);
-  if (!c) return null;
-  const seenN = c.items.filter((id) => isDone(feedback[`films:${id}`]?.action)).length;
-  return (
-    <section className="card p-4">
-      <div className="mb-3 flex items-baseline justify-between">
-        <h2 className="font-display text-2xl">{c.name}</h2>
-        <span className="text-xs text-muted">{seenN} / {c.items.length} {T("seen")}</span>
-      </div>
-      <Progress value={seenN / c.items.length} />
-      <ol className="no-scrollbar mt-4 flex gap-3 overflow-x-auto">
-        {c.items.map((id, i) => {
-          const r = d.index.get(`films:${id}`)!;
-          const x = d.entities[r];
-          const a = feedback[x.key]?.action;
-          const seen = isDone(a);
-          return (
-            <li key={id} className="w-28 shrink-0">
-              <Link href={detailHref(x.key)} className={`block overflow-hidden rounded-xl border ${r === row ? "border-accent" : "border-line"} ${seen ? "" : "opacity-70"}`}>
-                <EntityImage e={x} aspect="2/3" />
-              </Link>
-              <p className="mt-1 line-clamp-2 text-xs"><span className="text-muted">{i + 1}.</span> {x.title}</p>
-              <p className="text-[11px] text-muted">{seen ? T("✓ seen") : x.film?.y}</p>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
-  );
+  const mine = d.collections.filter((c) => c.items.includes(f.id)).sort((a, b) => Number(b.key === f.coll) - Number(a.key === f.coll));
+  return mine.map((c) => (
+    <SagaStrip key={c.key} c={c} current={d.entities[row].key} items={c.items.flatMap((id) => { const r = d.index.get(`films:${id}`); return r == null ? [] : [d.entities[r]]; })} />
+  ));
 }
 
 function SeriesTracker({ k, seasons }: { k: string; seasons: number }) {

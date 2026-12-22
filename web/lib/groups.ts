@@ -49,11 +49,3 @@ export const isAnimation = (f: Film) => (f.g ?? []).includes("Animation");
 /** Japanese animation (anime), and series adapted from manga. */
 export const isAnime = (f: Film) =>
   (isAnimation(f) && (f.lang === "ja" || (f.c ?? []).includes("JP"))) || (f.kw ?? []).some((k) => /\b(anime|manga|based on manga)\b/i.test(k));
-
-/** Subgenres of a genre: the keywords that most often come with it (minus the generic ones). */
-const GENERIC = /^(based on (novel or book|true story|comic)|sequel|remake|duringcreditsstinger|aftercreditsstinger|woman director|biography|murder|friendship|love|family|death|revenge|new york city|london, england|los angeles, california|paris, france)$/i;
-export function subgenres(d: FilmData, genre: string, n = 14): string[] {
-  const c = new Map<string, number>();
-  for (const f of d.films) if ((f.g ?? []).includes(genre)) for (const k of f.kw ?? []) if (!GENERIC.test(k)) c.set(k, (c.get(k) ?? 0) + 1);
-  return [...c].filter(([, v]) => v >= 8).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
-}

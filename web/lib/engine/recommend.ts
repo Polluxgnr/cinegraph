@@ -10,7 +10,7 @@ import { isDone, type State } from "../store";
 import type { Entity, Film } from "../types";
 import { sampleBeta } from "./linalg";
 import { buildProfile, type Profile } from "./profile";
-import { blend, type Ctx, explain, features, makeCtx, predict, prior, quickScore, stars, weights, type Scored } from "./score";
+import { blend, type Ctx, explain, features, honest, makeCtx, predict, prior, quickScore, stars, weights, type Scored } from "./score";
 
 export interface Rec {
   entity: Entity;
@@ -31,6 +31,7 @@ export interface RecOptions {
   boost?: Map<string, number>; // extra score (NL queries)
   auteurCap?: boolean; // at most two titles per director / creator (default on)
   noCaps?: boolean; // searches: show every match, no saga or director cap
+  tired?: Map<string, number>; // titles shown often without a click step back by this much
   genreSlot?: boolean; // keep your favourite genre in the first rows (default on)
 }
 
@@ -52,6 +53,15 @@ export function favouriteGenre(d: DomainData, s: State): string | undefined {
     if (lift > bl) [best, bl] = [g, lift];
   }
   return best;
+}
+
+/** The sub-genres you like far more than the rest of what you've rated, best first; needs a few likes in each. */
+export function favouriteSubGenres(d: FilmData, s: State, n: number): FilmData["subgenres"] {
+  const aff = context(d, s).p.sub ?? new Map<number, number>();
+  const likes = new Map<number, number>();
+  for (const a of context(d, s).p.pos) for (const g of d.films[a.row].sg ?? []) likes.set(g, (likes.get(g) ?? 0) + 1);
+  return [...aff].filter(([g, v]) => v > 0.25 && (likes.get(g) ?? 0) >= 4 && d.subgenres[g] && d.subgenres[g].family !== "Style")
+    .sort((a, b) => b[1] - a[1]).slice(0, n).map(([g]) => d.subgenres[g]);
 }
 
 /** Next unwatched entry of every saga you've started. */
@@ -119,15 +129,15 @@ export function blocked(e: Entity, s: State): boolean {
 export function scoreOne(d: DomainData, s: State, row: number, ctx?: Ctx): Rec {
   const c = ctx ?? context(d, s);
   const sc = features(c, row);
-  const raw = predict(weights(s.learned.ranker[d.name]), sc.x);
-  const p = blend(Math.log(raw / (1 - raw)), prior(d, row), c.p.n);
+  const raw = predict(weights(s.learned.ranker[d.name], d.name), sc.x);
+  const p = honest(blend(Math.log(raw / (1 - raw)), prior(d, row), c.p.n), c.p.n, d.name);
   return { entity: d.entities[row], p, stars: stars(p), why: explain(sc, c, p), explore: false, scored: sc };
 }
 
 export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
   const n = o.n ?? 20;
   const c = context(d, s);
-  const w = weights(s.learned.ranker[d.name]);
+  const w = weights(s.learned.ranker[d.name], d.name);
   const memo = scoresOf(c, d.entities.length);
   // stage 1: cheap score over the whole catalogue
   const pre: { row: number; q: number }[] = [];
@@ -152,9 +162,10 @@ export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
     let z = 0;
     for (let i = 0; i < sc.x.length; i++) z += w[i] * sc.x[i];
     z += o.boost?.get(e.key) ?? 0;
-    scored.push({ row, p: blend(z, prior(d, row), c.p.n), sc });
+    scored.push({ row, p: honest(blend(z, prior(d, row), c.p.n), c.p.n, d.name), sc });
   }
-  scored.sort((a, b) => b.p - a.p);
+  const rank = (x: { row: number; p: number }) => x.p - (o.tired?.get(d.entities[x.row].key) ?? 0);
+  scored.sort((a, b) => rank(b) - rank(a));
 
   const nExplore = Math.round(n * (o.explore ?? 0.12));
   // at most two titles of one saga and two by one director/creator in a list, so nobody floods a row
@@ -171,7 +182,7 @@ export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
     const auteur = o.auteurCap === false ? undefined : f.dir?.[0] ?? f.cre?.[0];
     return auteur == null || !capped(`p:${auteur}`);
   });
-  const picked = mmr(d, pool, n - nExplore, o.diversity ?? 0.8);
+  const picked = mmr(d, pool, n - nExplore, o.diversity ?? 0.8, rank);
   // your favourite genre keeps two of the first ten places (a ranker trained on few answers drifts to crowd hits)
   const fav = o.genreSlot === false || o.noCaps || o.filter ? undefined : favouriteGenre(d, s);
   if (fav) {
@@ -197,7 +208,7 @@ export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
   return out;
 }
 
-function mmr<T extends { row: number; p: number }>(d: DomainData, pool: T[], k: number, lambda: number): T[] {
+function mmr<T extends { row: number; p: number }>(d: DomainData, pool: T[], k: number, lambda: number, score: (x: T) => number): T[] {
   if (!d.emb || lambda >= 1) return pool.slice(0, k);
   const chosen: T[] = [];
   const vecs: Float32Array[] = [];
@@ -213,7 +224,7 @@ function mmr<T extends { row: number; p: number }>(d: DomainData, pool: T[], k: 
         for (let j = 0; j < v.length; j++) s += v[j] * cv[j];
         sim = Math.max(sim, s);
       }
-      const val = lambda * rest[i].p - (1 - lambda) * sim;
+      const val = lambda * score(rest[i]) - (1 - lambda) * sim;
       if (val > bv) {
         bv = val;
         bi = i;

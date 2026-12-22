@@ -6,7 +6,7 @@
 import type { FilmData } from "../data";
 import { ACTION_VALUE, emptyState, type Feedback, type State } from "../store";
 import { recommend, type RecOptions, scoreOne } from "./recommend";
-import { sgdStep, weights } from "./score";
+import { ENGINE, sgdStep, weights } from "./score";
 
 const POS = new Set(["loved", "fav", "liked"]);
 
@@ -19,7 +19,7 @@ export function personalScore(d: FilmData, s: State, opts: RecOptions = {}, fold
   const hidden = new Set(liked.filter((_, i) => i % 5 === fold).map((f) => f.key));
 
   // a fresh copy of you, without the hidden answers, trained in the order you answered
-  const t: State = emptyState();
+  let t: State = emptyState();
   t.settings = { ...s.settings };
   for (const fb of answers) {
     if (hidden.has(fb.key)) continue;
@@ -28,10 +28,10 @@ export function personalScore(d: FilmData, s: State, opts: RecOptions = {}, fold
     if (v != null && fb.action !== "ok") {
       const rec = scoreOne(d, t, row);
       const cur = t.learned.ranker.films;
-      t.learned.ranker.films = { w: sgdStep(weights(cur), rec.scored.x, (v + 1) / 2, cur?.n ?? 0), n: (cur?.n ?? 0) + 1 };
+      t.learned.ranker.films = { w: sgdStep(weights(cur, "films"), rec.scored.x, (v + 1) / 2, cur?.n ?? 0, "films"), n: (cur?.n ?? 0) + 1, v: ENGINE };
     }
-    t.feedback[fb.key] = fb;
-    t.history.push(fb);
+    // a new object each time, as in the app: the engine caches a profile per state object
+    t = { ...t, feedback: { ...t.feedback, [fb.key]: fb }, history: [...t.history, fb] };
   }
   const recs = recommend(d, t, { n: 50, explore: 0, ...opts });
   const found = recs.map((r, i) => ({ key: r.entity.key, rank: i + 1 })).filter((x) => hidden.has(x.key));

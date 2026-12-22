@@ -1,6 +1,7 @@
 "use client";
 
 import { useFilmExtras } from "@/lib/hooks";
+import { noteInterest } from "@/lib/interest";
 import { useT } from "@/lib/i18n";
 
 import { useEffect, useRef, useState } from "react";
@@ -63,7 +64,7 @@ export default function MediaPreview({ e, className = "" }: { e: Entity; classNa
            className={`rounded-full bg-black/70 px-3 py-1.5 text-xs font-medium text-white backdrop-blur hover:bg-black/90 ${className}`}>
           {T("▶ Trailer ↗")}</a>
       )}
-      {open && yt && <VideoModal id={yt} title={e.title} onClose={() => setOpen(false)} />}
+      {open && yt && <VideoModal id={yt} title={e.title} onClose={() => { setOpen(false); noteInterest(e.key, "trailer"); }} />}
     </>
   );
 }

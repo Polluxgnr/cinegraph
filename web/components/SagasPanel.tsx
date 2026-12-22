@@ -1,73 +1,74 @@
 "use client";
 
-import { useT } from "@/lib/i18n";
-
-import Link from "next/link";
 import { useMemo, useState } from "react";
-import EntityImage from "@/components/EntityImage";
-import { detailHref, Progress } from "@/components/RecCard";
+import SeenTile from "@/components/SeenTile";
+import { Progress } from "@/components/RecCard";
 import { useFilms } from "@/lib/hooks";
-import { useStore } from "@/lib/store";
+import { useT } from "@/lib/i18n";
+import { isOut, type SagaState, sagaRows } from "@/lib/library";
+import { getState, isDone, markSeen, useLoaded, useStore } from "@/lib/store";
+import type { Collection, Entity } from "@/lib/types";
 
-const SEEN = ["fav", "loved", "liked", "ok", "disliked", "dropped"];
+const FILTERS: [SagaState, string][] = [["all", "Every saga"], ["started", "To finish"], ["done", "Finished"], ["todo", "Not started"]];
+const PAGE = 20;
 
-/** Franchises grouped (Harry Potter, Star Wars, Marvel...) with a progress bar each. */
+/** Franchises in release order: tick what you've seen, one by one or the whole saga at once. */
 export default function SagasPanel({ embedded = false }: { embedded?: boolean }) {
   const T = useT();
   const films = useFilms().data;
-  const feedback = useStore((s) => s.feedback);
+  const loaded = useLoaded();
   const [q, setQ] = useState("");
-  const [onlyStarted, setOnlyStarted] = useState(false);
-  const sagas = useMemo(() => {
-    if (!films) return [];
-    return films.collections
-      .map((c) => {
-        const seen = c.items.filter((id) => SEEN.includes(feedback[`films:${id}`]?.action ?? "")).length;
-        const pop = c.items.reduce((s, id) => s + (films.entities[films.index.get(`films:${id}`)!]?.pop ?? 0), 0);
-        return { c, seen, pop };
-      })
-      .filter((x) => (!onlyStarted || x.seen > 0) && x.c.name.toLowerCase().includes(q.toLowerCase()))
-      .sort((a, b) => (b.seen > 0 ? 1 : 0) - (a.seen > 0 ? 1 : 0) || b.pop - a.pop);
-  }, [films, feedback, q, onlyStarted]);
-
+  const [state, setState] = useState<SagaState>("all");
+  const [n, setN] = useState(PAGE);
+  // ranked when you open the page or change a filter, not at each tick: a saga must not jump away under your finger
+  const rows = useMemo(() => (films && loaded ? sagaRows(films, getState(), state, q) : []), [films, loaded, state, q]);
   return (
-    <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        {embedded ? <p className="text-sm text-muted">{T("Franchises in viewing order, with your progress.")}</p> : (
-          <div>
-            <h1 className="font-display text-4xl md:text-5xl">{T("Sagas")}</h1>
-            <p className="text-sm text-muted">{T("Franchises in viewing order, with your progress.")}</p>
-          </div>
-        )}
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-muted"><input type="checkbox" checked={onlyStarted} onChange={(e) => setOnlyStarted(e.target.checked)} /> {T("started")}</label>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Search a saga…")} className="rounded-xl border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
-        </div>
-      </header>
-      <div className="grid gap-3 md:grid-cols-2">
-        {sagas.slice(0, 80).map(({ c, seen }) => (
-          <section key={c.key} className="card p-4">
-            <div className="mb-2 flex items-baseline justify-between gap-2">
-              <h2 className="truncate font-display text-2xl">{c.name}</h2>
-              <span className="shrink-0 text-xs text-muted">{seen} / {c.items.length}</span>
-            </div>
-            <Progress value={seen / c.items.length} />
-            <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">
-              {c.items.map((id) => {
-                const k = `films:${id}`;
-                const e = films!.entities[films!.index.get(k)!];
-                const done = SEEN.includes(feedback[k]?.action ?? "");
-                return (
-                  <Link key={id} href={detailHref(k)} className={`w-20 shrink-0 ${done ? "" : "opacity-60"}`} title={e.title}>
-                    <div className={`overflow-hidden rounded-lg border ${done ? "border-like" : "border-line"}`}><EntityImage e={e} aspect="2/3" /></div>
-                    <p className="mt-1 line-clamp-1 text-[11px]">{e.film?.y}</p>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        ))}
+    <div className="space-y-5" data-testid="sagas">
+      {!embedded && <h1 className="font-display text-4xl md:text-5xl">{T("Sagas")}</h1>}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {FILTERS.map(([k, l]) => <button key={k} className="chip" data-on={state === k} onClick={() => { setState(k); setN(PAGE); }}>{T(l)}</button>)}
+        <input value={q} onChange={(e) => { setQ(e.target.value); setN(PAGE); }} type="search" placeholder={T("Search a saga or a title…")} aria-label={T("Search a saga or a title…")}
+               className="ml-auto w-full rounded-lg border border-line bg-panel px-3 py-1.5 text-sm outline-none focus:border-accent sm:w-64" />
       </div>
+      <p className="text-sm text-muted">{T("Tap a poster to say you've seen it, then how it was.")}</p>
+      {films && loaded && !rows.length && <p className="card p-4 text-sm text-muted">{q ? T("No saga by that name.") : T("No saga here yet.")}</p>}
+      {!films && <div className="h-64 animate-pulse rounded-2xl bg-panel" />}
+      <div className="space-y-8">
+        {rows.slice(0, n).map(({ c, items }) => <SagaStrip key={c.key} c={c} items={items} />)}
+      </div>
+      {rows.length > n && <button className="btn-ghost w-full" onClick={() => setN(n + PAGE)}>{T("Show more sagas ({n} left)", { n: rows.length - n })}</button>}
     </div>
+  );
+}
+
+export function SagaStrip({ c, items, current }: { c: Collection; items: Entity[]; current?: string }) {
+  const T = useT();
+  const feedback = useStore((s) => s.feedback);
+  const [justMarked, setJustMarked] = useState(false);
+  const out = items.filter((e) => isOut(e));
+  const seen = items.filter((e) => isDone(feedback[e.key]?.action)).length;
+  const left = out.filter((e) => !isDone(feedback[e.key]?.action));
+  return (
+    <section data-testid="saga">
+      <div className="mb-2 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="truncate font-display text-2xl">{c.name}</h2>
+          <p className="text-xs text-muted" role="status">
+            {!left.length ? T("All {n} seen", { n: seen }) : T("{a} of {n} seen", { a: seen, n: out.length })}
+            {items.length > out.length ? `, ${T("{n} to come", { n: items.length - out.length })}` : ""}
+            {justMarked && !left.length ? `. ${T("Rate the ones you remember.")}` : ""}
+          </p>
+        </div>
+        {left.length > 0 && (
+          <button className="btn-ghost shrink-0 px-3 py-1.5 text-xs" onClick={() => { markSeen(left.map((e) => e.key), "films"); setJustMarked(true); }}>
+            {seen ? T("I've seen the rest") : T("I've seen them all")}
+          </button>
+        )}
+      </div>
+      <Progress value={out.length ? seen / out.length : 0} />
+      <div className="no-scrollbar -mx-4 mt-3 flex gap-2.5 overflow-x-auto px-4 py-1 [&>*]:w-24 [&>*]:shrink-0 sm:[&>*]:w-28">
+        {items.map((e) => <SeenTile key={e.key} e={e} current={e.key === current} />)}
+      </div>
+    </section>
   );
 }

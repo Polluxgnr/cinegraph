@@ -5,6 +5,7 @@
 import { isFilmData, type DomainData, type FilmData } from "../data";
 import { ACTION_VALUE, SNOOZE_MS, type State } from "../store";
 import { personIndex } from "../people";
+import { KNOBS } from "./knobs";
 import { solveSPD } from "./linalg";
 
 export interface Anchor {
@@ -34,6 +35,9 @@ export interface Profile {
   runtimePref?: { mean: number; tolerance: number }; // minutes
   chipPenalty?: Map<string, number>; // "Too long" -> strength
   cfUser?: Float32Array | null;
+  cfDislike?: Float32Array | null; // the same, folded in from what you rejected
+  session?: { user: Float32Array; strength: number } | null; // what you've been into lately (last answers and clicks)
+  sub?: Map<number, number>; // affinity per sub-genre index
 }
 
 const LABEL: Record<string, string> = {
@@ -127,6 +131,7 @@ function filmPreferences(d: FilmData, s: State, anchors: Anchor[]) {
   }
   const lang = new Map<string, number[]>();
   const decade = new Map<number, number[]>();
+  const sub = new Map<number, number[]>();
   const genre = new Map<string, number[]>();
   const kind = new Map<string, number[]>();
   const liked: number[] = [];
@@ -140,6 +145,7 @@ function filmPreferences(d: FilmData, s: State, anchors: Anchor[]) {
     const notGenre = s.feedback[a.key]?.chips?.includes("Not my genre") ? 2 : 1;
     for (const g of f.g ?? []) genre.set(g, [...(genre.get(g) ?? []), ...Array(notGenre).fill(a.w)]);
     kind.set(f.k, [...(kind.get(f.k) ?? []), a.w]);
+    for (const g of f.sg ?? []) sub.set(g, [...(sub.get(g) ?? []), a.w]);
     if (f.y) {
       const dec = Math.floor(f.y / 10) * 10;
       decade.set(dec, [...(decade.get(dec) ?? []), a.w]);
@@ -161,19 +167,45 @@ function filmPreferences(d: FilmData, s: State, anchors: Anchor[]) {
     kind: shrunkMean(kind, 4) as Map<string, number>,
     runtimePref: { mean, tolerance: Math.max(20, sd) },
     chipPenalty,
+    sub: shrunkMean(sub, 3) as Map<number, number>,
     cfUser: foldInCF(d, anchors),
+    cfDislike: foldInCF(d, anchors.filter((a) => a.w < -0.25).map((a) => ({ ...a, w: -a.w }))),
+    session: sessionTaste(d, s),
   };
 }
 
+/** What a recent action says about your mood right now, stronger the fresher it is. */
+const SESSION = { halfLife: 2 * 864e5, decay: 0.88, size: 14 };
+function sessionTaste(d: FilmData, s: State): Profile["session"] {
+  const now = Date.now();
+  const events: { row: number; v: number; at: number }[] = [];
+  for (const h of s.history.slice(-60)) {
+    const v = h.domain === "films" ? (h.rating != null ? (h.rating - 3) / 2 : ACTION_VALUE[h.action]) : null;
+    const row = d.index.get(h.key);
+    if (v != null && row != null && h.at > now - 14 * 864e5) events.push({ row, v, at: h.at });
+  }
+  for (const [key, x] of Object.entries(s.signals ?? {})) {
+    const row = d.index.get(key);
+    if (row != null && x.at > now - 14 * 864e5) events.push({ row, v: x.v, at: x.at });
+  }
+  const recent = events.sort((a, b) => b.at - a.at).slice(0, SESSION.size);
+  const weighted = recent.map((e, i) => ({ row: e.row, w: e.v * SESSION.decay ** i * 0.5 ** ((now - e.at) / SESSION.halfLife) }));
+  const user = foldInCF(d, weighted);
+  if (!user) return null;
+  const strength = Math.min(1, weighted.reduce((a, e) => a + Math.max(0, e.w), 0) / 2.5);
+  return strength > 0.05 ? { user, strength } : null;
+}
+
 /** ALS user vector from your answers: x = (YᵀY + Yᵤᵀ(Cᵤ−I)Yᵤ + λI)⁻¹ Yᵤᵀ Cᵤ p  (Hu, Koren & Volinsky). */
-let YtY: Float64Array | null = null;
-function foldInCF(d: FilmData, anchors: Anchor[]): Float32Array | null {
+const gram = new WeakMap<FilmData, Float64Array>();
+export function foldInCF(d: FilmData, anchors: Pick<Anchor, "row" | "w">[]): Float32Array | null {
   const cf = d.cf;
   if (!cf) return null;
   const k = cf.dim;
+  let YtY = gram.get(d);
   if (!YtY) {
-    YtY = new Float64Array(k * k);
-    for (let i = 0; i < cf.rows; i++) {
+    gram.set(d, (YtY = new Float64Array(k * k)));
+    for (let i = 0; i < d.cfReal; i++) {
       const y = cf.row(i, false);
       for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) YtY[a * k + b] += y[a] * y[b];
     }
@@ -185,11 +217,11 @@ function foldInCF(d: FilmData, anchors: Anchor[]): Float32Array | null {
     if (an.w <= 0) continue;
     const row = d.cfIndex.get(d.films[an.row].id);
     if (row == null) continue;
-    const c = 1 + 8 * an.w;
+    const c = (1 + 8 * an.w) * (row < d.cfReal ? 1 : KNOBS.predictedTrust);
     const y = cf.row(row, false);
     for (let a = 0; a < k; a++) {
       rhs[a] += c * y[a];
-      for (let b = 0; b < k; b++) A[a * k + b] += (c - 1) * y[a] * y[b];
+      for (let b = 0; b < k; b++) A[a * k + b] += (row < d.cfReal ? c - 1 : c) * y[a] * y[b];
     }
     used++;
   }
