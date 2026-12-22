@@ -11,7 +11,8 @@ createServer((req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
   let file = join(root, path);
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
-  if (!existsSync(file)) file = join(root, "404.html");
-  res.writeHead(existsSync(file) ? 200 : 404, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" });
+  const found = existsSync(file); // like GitHub Pages: the 404 page comes with a 404 status
+  if (!found) file = join(root, "404.html");
+  res.writeHead(found ? 200 : 404, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" });
   createReadStream(file).pipe(res);
 }).listen(Number(port), "127.0.0.1");

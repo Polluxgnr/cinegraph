@@ -95,7 +95,7 @@ test("navigation: four destinations, the rest under More", async ({ page, isMobi
   await page.getByRole("link", { name: "Settings" }).last().click();
   await expect(page).toHaveURL(/settings/);
   await page.goto("/lists/?tab=sagas");
-  await expect(page.getByText("Franchises in viewing order").first()).toBeVisible();
+  await expect(page.getByTestId("sagas")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Tonight" })).toHaveCount(0); // Tonight lives on Home
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Tonight" })).toBeVisible();
