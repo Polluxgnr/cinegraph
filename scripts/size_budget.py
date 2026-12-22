@@ -12,7 +12,7 @@ from pathlib import Path
 BUDGET_KB = {
     "films/catalog.core.json": 2500,  # first screen of Films (the extras load after)
     "films/emb.i8": 3300,
-    "films/cf.i8": 700,
+    "films/taste.i8": 1400,
     "films/people.json": 800,
     "places/items.json": 1100,
     "places/emb.i8": 1300,
