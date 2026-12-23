@@ -1,11 +1,13 @@
 # Copy this file to config.toml and edit. config.toml is yours; this file is the template.
 
-# Which model answers when the interface doesn't say otherwise.
-default_model = "local"
+# Which model answers when the interface doesn't say otherwise. "auto" takes the first one below that is ready:
+# its key is set, its local server is running, or its command is installed.
+default_model = "auto"
 
 # ---------------------------------------------------------------- models
 # provider = "openai"    -> any OpenAI-compatible endpoint (local or hosted)
 # provider = "anthropic" -> Claude through the official SDK
+# provider = "claude-code" -> the `claude` command signed in on your PC
 # context_chars          -> how much scraped text one answer may read (characters).
 #                           Small local models: 20_000-40_000. Big hosted models: 150_000+.
 
@@ -69,6 +71,11 @@ api_key_env = "ANTHROPIC_API_KEY"
 effort = "medium"                    # low | medium | high
 fallbacks = true                     # retry on a fallback model if a request is declined
 context_chars = 300000
+
+[models.claude-code]                 # no key: your Claude plan, through the `claude` command (`claude auth login` once)
+provider = "claude-code"
+model = "sonnet"                     # haiku | sonnet | opus. Every answer counts towards your plan's limits
+context_chars = 150000
 
 # ---------------------------------------------------------------- search
 [search]

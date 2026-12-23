@@ -1,6 +1,8 @@
 "use client";
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
+import AgoraSetup from "@/components/AgoraSetup";
+import { useAgora } from "@/lib/agora";
 import { useT } from "@/lib/i18n";
 import { addTip, useStore } from "@/lib/store";
 import { guessCategory, hasTip, TIP_CAT } from "@/lib/tips";
@@ -10,8 +12,6 @@ import { guessCategory, hasTip, TIP_CAT } from "@/lib/tips";
  * Google Maps reviews, TikTok, Instagram, X, forums…), running on your PC. CineGraph is a static site, so the
  * reading happens there; this panel sends the question and shows the cited answer as it streams in.
  */
-const DEFAULT_URL = "http://127.0.0.1:8765";
-
 interface Source { id: number; platform: string; url: string; title?: string; author?: string; score?: number | null }
 /** A place in an Agora "places" answer, geocoded by Agora (OpenStreetMap Nominatim or a cited Google Maps page). */
 interface AgoraPlace { name: string; area?: string; summary?: string; warnings?: string; status?: string; sources?: number[]; lat?: number; lon?: number; approx?: boolean }
@@ -27,8 +27,7 @@ interface Answer {
 
 export default function AskPeople({ suggestions = [], title }: { suggestions?: string[]; title?: string }) {
   const T = useT();
-  const base = useStore((s) => s.settings.agoraUrl) || DEFAULT_URL;
-  const [up, setUp] = useState<boolean | null>(null);
+  const { base, up, hint } = useAgora();
   const [q, setQ] = useState("");
   const [mode, setMode] = useState<"quick" | "standard" | "deep">("quick");
   const [busy, setBusy] = useState(false);
@@ -38,14 +37,6 @@ export default function AskPeople({ suggestions = [], title }: { suggestions?: s
   const [err, setErr] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const tips = useStore((s) => s.tips);
-
-  useEffect(() => {
-    let live = true;
-    fetch(`${base}/api/meta`, { signal: AbortSignal.timeout(2500) }).then((r) => live && setUp(r.ok)).catch(() => live && setUp(false));
-    return () => {
-      live = false;
-    };
-  }, [base]);
 
   async function ask(question: string) {
     if (!question.trim()) return;
@@ -104,13 +95,14 @@ export default function AskPeople({ suggestions = [], title }: { suggestions?: s
         <span className={`text-xs ${up ? "text-like" : "text-muted"}`}>{up == null ? "…" : up ? T("● Agora is running") : T("○ Agora is not running")}</span>
       </div>
       {up === false ? (
-        <div className="space-y-1 text-sm text-muted">
+        <div className="space-y-3 text-sm text-muted">
           <p>{T("Agora reads Reddit, YouTube comments, Google Maps reviews, TikTok, Instagram and forums, and writes a cited answer. It runs on your PC: start it, then come back.")}</p>
-          <code className="block whitespace-pre rounded-lg bg-panel-2 px-3 py-2 text-xs text-ink">{"cd cinegraph/agora\npip install -e .   # once\npython -m agora"}</code>
+          <AgoraSetup />
           <p className="text-xs">{T("Settings → Connections lets you change its address.")}</p>
         </div>
       ) : (
         <>
+          {hint && <p className="rounded-xl border border-line bg-panel-2 p-3 text-sm">{T("Agora can read, but it has no model to write its answers. Easiest: open a terminal, run claude auth login, sign in, and ask again. Its README lists the free models too.")}</p>}
           <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Ask: is it worth it, best spots, sizing, what fans think…")}
                    className="min-w-0 flex-1 rounded-xl border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />

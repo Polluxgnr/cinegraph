@@ -225,7 +225,7 @@ async function loadMeta() {
   const sel = $("#model");
   const saved = store.get("model", META.default_model);
   sel.innerHTML = META.models.map((m) => `<option value="${esc(m.name)}">${esc(m.name)} · ${esc(m.model)}</option>`).join("");
-  sel.value = META.models.some((m) => m.name === saved) ? saved : META.default_model;
+  sel.value = META.models.some((m) => m.name === saved) ? saved : META.ready ?? META.models[0]?.name;
   sel.onchange = () => store.set("model", sel.value);
   $("#modes").innerHTML = META.modes.map((m) => `<button data-mode="${esc(m)}" aria-pressed="${m === MODE}">${esc(m[0].toUpperCase() + m.slice(1))}</button>`).join("");
   $("#modes").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; MODE = b.dataset.mode; store.set("mode", MODE);

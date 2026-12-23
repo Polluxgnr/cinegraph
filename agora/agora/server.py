@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from . import prompts
 from .config import load_config, read_profile, reload_config, write_profile
-from .llm import LLMError, get_llm
+from .llm import NO_MODEL, get_llm, LLMError, pick_model
 from .models import SearchRequest
 from .pipeline import clarify, run_search
 from .sources import all_sources
@@ -92,7 +92,10 @@ def index():
 @app.get("/api/meta")
 def meta() -> dict[str, Any]:
     cfg = reload_config()
+    ready = pick_model()
     return {
+        "ready": ready,  # the model that would answer now, or null with what to do about it
+        **({} if ready else {"hint": NO_MODEL}),
         "models": [{"name": n, "provider": m.get("provider", "openai"), "model": m.get("model", "")}
                    for n, m in cfg["models"].items()],
         "default_model": cfg.get("default_model"),

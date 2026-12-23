@@ -10,19 +10,25 @@ OpenRouter free tiers, Claude).
 
 ## Setup
 
+On Windows, double-click `start.cmd`: the first time it installs everything in this folder, then it starts Agora.
+Elsewhere, or by hand (with [uv](https://docs.astral.sh/uv/)):
+
 ```bash
-pip install -e .            # or: pip install -e ".[dev]" for tests
-cp config.example.toml config.toml
+uv venv --python 3.12 && uv pip install -e ".[dev]"
+uv run python -m agora
 ```
 
-**1. A model.** The free local route: install [Ollama](https://ollama.com), then
+To change a setting, copy `config.example.toml` to `config.toml` and edit it.
+
+**1. A model.** Agora takes the first one that is ready (`default_model = "auto"`). With a Claude plan and the
+`claude` command, there is nothing to configure: run `claude auth login` once. Answers count towards your plan's limits.
+The free local route: install [Ollama](https://ollama.com), then
 
 ```bash
 ollama pull qwen3:8b
 ```
 
-Or set a free API key (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`) and set
-`default_model` in `config.toml`. Bigger models give noticeably better answers; small local models
+Or set a free API key (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`). Bigger models give noticeably better answers; small local models
 work but read less per question (`context_chars`).
 
 **2. Reddit (optional, free).** Go to https://www.reddit.com/prefs/apps, create an app of type
