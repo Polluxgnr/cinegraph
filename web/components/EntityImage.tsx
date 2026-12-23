@@ -21,7 +21,7 @@ export default function EntityImage({
   big = false,
   bare = false,
 }: {
-  e: Pick<Entity, "title" | "subtitle" | "image">;
+  e: Pick<Entity, "title" | "subtitle" | "image"> & { item?: Entity["item"] };
   aspect?: string;
   className?: string;
   big?: boolean;
@@ -29,6 +29,16 @@ export default function EntityImage({
 }) {
   const [failed, setFailed] = useState(false);
   if (e.image && !failed) {
+    // a brand's logo: whole, with air around it, on the background it can be read on
+    const plate = e.item?.meta?.logo;
+    if (typeof plate === "string") {
+      return (
+        <div className={`grid w-full select-none place-items-center overflow-hidden ${plate === "light" ? "bg-[#f4f4f2]" : plate === "dark" ? "bg-[#151517]" : "bg-panel-2"} ${className}`} style={{ aspectRatio: aspect }}>
+          <img src={e.image} alt={e.title} loading="lazy" draggable={false} referrerPolicy="no-referrer" onError={() => setFailed(true)}
+               className={`object-contain ${plate === "own" ? "h-3/5 w-3/5 rounded-[18%]" : "h-1/2 w-2/3"}`} />
+        </div>
+      );
+    }
     const fill = FILL_HOSTS.some((h) => e.image!.includes(h));
     if (fill) {
       return (

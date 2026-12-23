@@ -1,5 +1,5 @@
 # Style space: design-led, independent and underground labels (no fast fashion).
-# Add your own: name, official site, a few tags. Images and descriptions are read from each site's
+# Add your own: name, official site, a few tags, its Instagram name if it has one. Images and descriptions are read from each site's
 # own link-preview metadata (og:image / og:description) at build time.
 - {name: Our Legacy, url: https://www.ourlegacy.com, tags: [minimal, scandinavian, avant-garde], country: Sweden}
 - {name: Lemaire, url: https://www.lemaire.fr, tags: [minimal, tailoring, french], country: France}
@@ -14,7 +14,7 @@
 - {name: Salomon, url: https://www.salomon.com, tags: [gorpcore, sneakers, trail], country: France}
 - {name: and wander, url: https://andwander.com, tags: [gorpcore, japanese, outdoor], country: Japan}
 - {name: Snow Peak, url: https://www.snowpeak.com, tags: [gorpcore, outdoor, japanese], country: Japan}
-- {name: Gramicci, url: https://gramicci.com, tags: [climbing, workwear, pants], country: USA}
+- {name: Gramicci, url: https://gramicci.com, instagram: gramicci, tags: [climbing, workwear, pants], country: USA}
 - {name: Story mfg., url: https://storymfg.com, tags: [slow fashion, hand-dyed, craft], country: UK}
 - {name: Bode, url: https://bode.com, tags: [vintage textiles, craft, americana], country: USA}
 - {name: Wales Bonner, url: https://walesbonner.com, tags: [tailoring, culture, avant-garde], country: UK}
@@ -32,8 +32,8 @@
 - {name: Undercover, url: https://undercoverism.com, tags: [japanese, punk, graphics], country: Japan}
 - {name: Neighborhood, url: https://www.neighborhood.jp, tags: [japanese, biker, streetwear], country: Japan}
 - {name: Human Made, url: https://humanmade.jp, tags: [japanese, streetwear, vintage], country: Japan}
-- {name: Carhartt WIP, url: https://www.carhartt-wip.com, tags: [workwear, streetwear], country: Germany}
-- {name: Stüssy, url: https://www.stussy.com, tags: [streetwear, surf, graphics], country: USA}
+- {name: Carhartt WIP, url: https://www.carhartt-wip.com, instagram: carharttwip, tags: [workwear, streetwear], country: Germany}
+- {name: Stüssy, url: https://www.stussy.com, instagram: stussy, tags: [streetwear, surf, graphics], country: USA}
 - {name: Aimé Leon Dore, url: https://www.aimeleondore.com, tags: [preppy, new york, streetwear], country: USA}
 - {name: Noah, url: https://noahny.com, tags: [preppy, surf, new york], country: USA}
 - {name: Palace, url: https://www.palaceskateboards.com, tags: [skate, streetwear, london], country: UK}
@@ -112,7 +112,7 @@
 - {name: Kith, url: https://kith.com, tags: [streetwear, collabs, new york], country: USA}
 - {name: BAPE, url: https://bape.com, tags: [streetwear, camo, japanese], country: Japan}
 - {name: Trapstar, url: https://www.trapstarlondon.com, tags: [streetwear, london, grime], country: UK}
-- {name: Broken Planet, url: https://brokenplanetmarket.com, tags: [streetwear, london, hoodies], country: UK}
+- {name: Broken Planet, url: https://brokenplanetmarket.com, instagram: brokenplanet, tags: [streetwear, london, hoodies], country: UK}
 - {name: Cole Buxton, url: https://colebuxton.com, tags: [streetwear, minimal, heavyweight], country: UK}
 - {name: Denim Tears, url: https://denimtears.com, tags: [streetwear, denim, culture], country: USA}
 - {name: Union Los Angeles, url: https://store.unionlosangeles.com, tags: [streetwear, boutique, los angeles], country: USA}
@@ -126,7 +126,7 @@
 - {name: Nahmias, url: https://nahmias.com, tags: [streetwear, los angeles, knitwear], country: USA}
 - {name: Who Decides War, url: https://www.whodecideswar.com, tags: [streetwear, denim, embroidery], country: USA}
 - {name: Fucking Awesome, url: https://fuckingawesome.com, tags: [skate, streetwear, graphic], country: USA}
-- {name: Polar Skate Co., url: https://polarskateco.com, tags: [skate, baggy denim, swedish], country: Sweden}
+- {name: Polar Skate Co., url: https://polarskateco.com, instagram: polarskateco, tags: [skate, baggy denim, swedish], country: Sweden}
 - {name: Dime, url: https://dimemtl.com, tags: [skate, streetwear, montreal], country: Canada}
 - {name: Vetements, url: https://vetementswebsite.com, tags: [luxury streetwear, oversized, deconstruction], country: Switzerland}
 - {name: Enfants Riches Déprimés, url: https://enfantsrichesdeprimes.com, tags: [luxury streetwear, punk, distressed], country: USA}
@@ -137,7 +137,7 @@
 - {name: Pas Normal Studios, url: https://pasnormalstudios.com, tags: [cycling, technical, copenhagen], country: Denmark}
 - {name: "Arc'teryx", url: https://arcteryx.com, tags: [gorpcore, technical, outdoor], country: Canada}
 # underground French labels
-- {name: Mertra, url: https://mertra.com, tags: [underground, streetwear, drops, french], country: France}
+- {name: Mertra, url: https://mertra.com, instagram: mertra, tags: [underground, streetwear, drops, french], country: France}
 - {name: Jacker, url: https://www.jacker.fr, tags: [underground, streetwear, graphic, french], country: France}
 - {name: Scuffers, url: https://scuffers.com, tags: [streetwear, spanish, essentials, hoodies], country: Spain}
 - {name: Sp5der, url: https://sp5derworldwide.com, tags: [streetwear, graphic, hype], country: USA}
@@ -145,7 +145,7 @@
 - {name: Essentials Fear of God, url: https://fearofgod.com/collections/essentials, tags: [streetwear, essentials, minimal], country: USA}
 - {name: Unknown London, url: https://unknownlondon.com, tags: [streetwear, graphic, uk], country: UK}
 - {name: Minus Two, url: https://minustwo.fr, tags: [streetwear, french, underground], country: France}
-- {name: Avnier, url: https://avnier.com, tags: [streetwear, french, essentials], country: France}
+- {name: Avnier, url: https://avnier.com, instagram: avnier, tags: [streetwear, french, essentials], country: France}
 - {name: Olaf Hussein, url: https://olafhussein.com, tags: [streetwear, dutch, essentials], country: Netherlands}
 - {name: Pompom, url: https://pompom.fr, tags: [streetwear, french, graphic], country: France}
 - {name: Bisous Skateboards, url: https://bisousskateboards.com, tags: [skate, french, graphic], country: France}
@@ -154,3 +154,34 @@
 - {name: Represent Owners Club, url: https://representclo.com/collections/owners-club, tags: [streetwear, gym, essentials], country: UK}
 - {name: Stan Ray, url: https://stanray.com, tags: [workwear, americana, pants], country: USA}
 - {name: Nike ACG, url: https://www.nike.com/acg, tags: [gorpcore, technical, outdoor], country: USA}
+# small and independent labels found on Instagram; those without a shop of their own link to their page there
+- {name: Non Fashion, url: https://www.instagram.com/nonfashion84/, instagram: nonfashion84, tags: [streetwear, underground]}
+- {name: Aloa-prive, url: https://www.instagram.com/aloaprive/, instagram: aloaprive, tags: [streetwear, underground]}
+- {name: Butter Goods, url: https://buttergoods.com, instagram: buttergoods, tags: [skate, streetwear, graphics], country: Australia}
+- {name: The Quiet Life, url: https://thequietlife.com, instagram: thequietlife, tags: [streetwear, small batch, california], country: USA}
+- {name: San San Gear, url: https://sansangear.com, instagram: sansan_gear, tags: [techwear, sneakers, avant-garde], country: South Korea}
+- {name: Pretty Standard, url: https://www.prettystandard.com.au, instagram: prettystandard.au, tags: [streetwear, graphics], country: Australia}
+- {name: Kawa Club, url: https://kawa.club, instagram: kawa, tags: [climbing, outdoor, gorpcore]}
+- {name: Manta Surfwear, url: https://mantasurfwear.com, instagram: mantasurfwear, tags: [surf, streetwear]}
+- {name: Derschutze, url: https://derschutze.com, instagram: derschutze_clo, tags: [streetwear, graphics]}
+- {name: Kactus, url: https://kactus-klothing.com, instagram: kactus_klothing, tags: [streetwear, denim], country: France}
+- {name: Lucid Club, url: https://lucid-club.com, instagram: lucidclub, tags: [streetwear, denim, tracksuits]}
+- {name: Middle Beast, url: https://www.middle-beast.com, instagram: middlebeast_wear, tags: [streetwear, graphics]}
+- {name: no business., url: https://www.nobusiness.fr, instagram: nobusinessfr, tags: [streetwear, underground], country: France}
+- {name: Noclout, url: https://noclout.fr, instagram: noclout.fr, tags: [streetwear, underground], country: France}
+- {name: We Got No Taste, url: https://wegotnotaste.com, instagram: wegotnotaste, tags: [streetwear, graphics]}
+- {name: Weyz Clothing, url: https://weyzclothing.com, instagram: weyzclothing, tags: [streetwear, graphics], country: France}
+- {name: Skycall, url: https://skycallclothes.com, instagram: skycall.clothes, tags: [streetwear, underground]}
+- {name: Shegydesign, url: https://shegy-design.com, instagram: shegydesign, tags: [streetwear, handmade]}
+- {name: Exept Studios, url: https://exeptstudios.com, instagram: exeptstudios, tags: [streetwear, studio]}
+- {name: Cosmic Clothing, url: https://cosmicclothing.us, instagram: cosmicclothingusa, tags: [streetwear, graphics], country: USA}
+- {name: Shine and Glory, url: https://shineandglory.com, instagram: shineandglory.co, tags: [streetwear, unisex]}
+- {name: Dirtbag, url: https://dirtbag.xyz, instagram: dirtbag.xyz, tags: [streetwear, underground]}
+- {name: Dreamer Club, url: https://dreamerclub.now, instagram: dreamerclub.now, tags: [streetwear, underground]}
+- {name: Coconut Clothing, url: https://www.instagram.com/coconutclothing____/, instagram: coconutclothing____, tags: [streetwear, underground]}
+- {name: Island Boys Original, url: https://www.instagram.com/islandboys.fr/, instagram: islandboys.fr, tags: [streetwear, surf], country: France}
+- {name: Frgmt Studio, url: https://www.instagram.com/frgmt.studio/, instagram: frgmt.studio, tags: [streetwear, studio]}
+- {name: Wasted Paris, url: https://www.instagram.com/wastedparis/, instagram: wastedparis, tags: [streetwear, skate, paris], country: France}
+- {name: Maison Galerie, url: https://www.instagram.com/maisongalerieoff/, instagram: maisongalerieoff, tags: [streetwear, underground]}
+- {name: Kitouni Swimwear, url: https://kitouni.com, instagram: kitouni.swimwear, tags: [swimwear]}
+- {name: goodesign, url: https://goodesign.store, instagram: goodesign.store, tags: [design, furniture, objects]}

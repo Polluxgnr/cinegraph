@@ -11,6 +11,7 @@ Pinterest pins and Instagram saves are added in the app."""
 from __future__ import annotations
 
 import html
+import json
 import logging
 import re
 import urllib.parse
@@ -18,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from importlib import resources
 
 import httpx
+import numpy as np
 import yaml
 
 from .base import Item
@@ -52,6 +54,8 @@ def _meta(page: str, prop: str) -> str | None:
 
 
 def preview(url: str) -> dict:
+    if "instagram.com" in url:  # a label that only lives there: it asks to log in, and its picture is Instagram's
+        return {}
     try:
         r = httpx.get(url, headers={"User-Agent": UA, "Accept-Language": "en,fr"}, timeout=15, follow_redirects=True)
         page = r.text[:300_000]
@@ -62,7 +66,88 @@ def preview(url: str) -> dict:
         img = "https:" + img
     elif img and img.startswith("/"):
         img = urllib.parse.urljoin(str(r.url), img)
-    return {"image": img, "description": _meta(page, "og:description") or _meta(page, "description")}
+    return {"image": img, "description": _meta(page, "og:description") or _meta(page, "description"),
+            "logos": site_logos(page, str(r.url)) if r.status_code == 200 else []}
+
+
+def site_logos(page: str, base: str) -> list[str]:
+    """The logos a site shows, best first: its structured data, the picture its header calls a logo, the icon it
+    gives phones for the home screen."""
+    found = []
+    m = re.search(r'"logo"\s*:\s*(?:\{[^{}]*?"url"\s*:\s*)?("(?:[^"\\]|\\.)+")', page)
+    if m:
+        try:
+            found.append(json.loads(m.group(1)))
+        except ValueError:
+            pass
+    for tag in re.findall(r"<img[^>]+>", page, re.I)[:40]:
+        if re.search(r"logo", tag, re.I) and not re.search(r"/plugins/|cookie|gdpr|payment|partner", tag, re.I):
+            src = re.search(r'\ssrc=["\']([^"\']+)', tag)
+            if src:
+                found.append(src.group(1))
+                break
+    for tag in re.findall(r"<link[^>]+>", page, re.I):
+        href = re.search(r'href=["\']([^"\']+)', tag)
+        if href and re.search(r'rel=["\']apple-touch-icon', tag, re.I):
+            found.append(href.group(1))
+            break
+    urls = [urllib.parse.urljoin(base, html.unescape(u).strip()) for u in found]
+    return [u for u in dict.fromkeys(urls) if u.startswith("https://")]
+
+
+MIN_LOGO = 48  # pixels: below that, a tab icon blown up to a card is only a blur
+
+
+def logo_plate(data: bytes) -> str | None:
+    """Which background a logo needs to be readable: "dark" for a pale one on transparency, "light" for a dark one,
+    "own" when it brings its background (an app icon). None when it can't be used: too small, or not an image."""
+    import io
+
+    from PIL import Image
+
+    try:
+        im = Image.open(io.BytesIO(data)).convert("RGBA")
+    except Exception:  # noqa: BLE001 - Pillow doesn't read SVG; the browser does
+        return "light" if b"<svg" in data[:2000] else None
+    if max(im.size) < MIN_LOGO:
+        return None
+    im.thumbnail((96, 96))
+    px = np.asarray(im, dtype=np.float32)
+    ink = px[..., 3] > 128
+    if not ink.any():
+        return None
+    if ink.mean() > 0.97:
+        return "own"
+    luma = (px[..., :3] @ np.array([0.299, 0.587, 0.114], dtype=np.float32))[ink].mean()
+    return "dark" if luma > 170 else "light"
+
+
+def set_logos(items: list[Item]) -> int:
+    """Checks each brand's logo (does it load, on which background can it be read) and makes it the card's picture.
+    A brand without a usable logo keeps its name as a text card: a picture of its head office says nothing."""
+    import time
+
+    def one(it: Item) -> bool:
+        for url in it.meta.pop("logo_candidates", []):
+            for attempt in range(3):
+                try:
+                    r = httpx.get(url, headers={"User-Agent": WD_UA}, timeout=20, follow_redirects=True)
+                except httpx.HTTPError:
+                    break
+                if r.status_code == 429:  # Commons asks to slow down
+                    time.sleep(min(float(r.headers.get("retry-after") or 5), 30))
+                    continue
+                plate = logo_plate(r.content) if r.status_code == 200 else None
+                if plate:
+                    it.image, it.meta["logo"] = url, plate
+                    return True
+                break
+        it.image = None
+        return False
+
+    brands = [it for it in items if it.meta.get("kind") == "brand"]
+    with ThreadPoolExecutor(3) as pool:
+        return sum(pool.map(one, brands))
 
 
 def collect() -> list[Item]:
@@ -84,13 +169,16 @@ def collect() -> list[Item]:
         items.append(Item(
             id=f"brands:{slug(name)}", title=name,
             subtitle=" · ".join([b.get("country", ""), ", ".join(b["tags"][:2])]).strip(" ·"),
-            image=p.get("image") or f"https://www.google.com/s2/favicons?domain={host}&sz=256",
+            image=p.get("image") or (None if "instagram.com" in host else f"https://www.google.com/s2/favicons?domain={host}&sz=256"),
             url=b["url"], tags=b["tags"] + [b.get("country", "")],
             text=f"{name}. {', '.join(b['tags'])}. {b.get('country', '')}. {(p.get('description') or '')[:300]}",
             pop=0, links={"pinterest": f"https://www.pinterest.com/search/pins/?q={q}",
-                          "instagram": f"https://www.instagram.com/explore/search/keyword/?q={q}",
+                          "instagram": f"https://www.instagram.com/{b['instagram']}/" if b.get("instagram")
+                          else f"https://www.instagram.com/explore/search/keyword/?q={q}",
                           "vinted": f"https://www.vinted.fr/catalog?search_text={q}"},
             meta={"description": p.get("description"), "kind": "brand",
+                  "logo_candidates": [x for x in (*p.get("logos", []), None if "instagram.com" in host else
+                                                  f"https://www.google.com/s2/favicons?domain={host}&sz=256") if x],
                   **({"price": prices[len(prices) // 2], "price_approx": True} if prices else {})},
             related=[f"brands:piece:{slug(name)}-{slug(x['name'])}" for x in own],
         ))
@@ -121,6 +209,9 @@ def collect() -> list[Item]:
     # the brands' own shops: their current pieces (photo, price, category), browsable and saveable in the app
     shop_items = shop_pieces(cfg, brand_item)
     items.extend(shop_items)
+    # last: a piece without a photo of its own borrowed the brand's picture above
+    n_logos = set_logos(items)
+    log.info("style: %d brands shown by their logo", n_logos)
     log.info("style: %d brands (%d with images), %d curated pieces (%d with a photo), %d more brands and %d pieces from Wikidata, "
              "%d pieces from the brands' shops", len(cfg), sum(1 for p in previews if p.get("image")), len(pieces), n_photos,
              n_more, n_wd_pieces, len(shop_items))
@@ -201,7 +292,9 @@ def enrich_from_wikidata(items: list[Item], brand_item: dict[str, Item]) -> tupl
             if not it:
                 continue
             qid_of[d["qid"]] = it
-            if "favicons" in (it.image or "") and (d.get("img") or d.get("logo")):
+            if d.get("logo"):
+                it.meta.setdefault("logo_candidates", []).insert(0, _commons(d["logo"], 400))
+            if (not it.image or "favicons" in it.image) and (d.get("img") or d.get("logo")):
                 it.image = _commons(d.get("img") or d.get("logo"))
             if not it.meta.get("description") and d.get("itemDescription"):
                 it.meta["description"] = d["itemDescription"]
@@ -211,7 +304,7 @@ def enrich_from_wikidata(items: list[Item], brand_item: dict[str, Item]) -> tupl
     more = 0
     for q, d in _group(_rows(WD_BRANDS_Q), ()).items():
         label = COMPANY_SUFFIX.sub("", d.get("itemLabel", q)).strip()
-        img = d.get("img") or d.get("logo")
+        img = d.get("logo") or d.get("img")
         generic = label == label.lower() and label in {"fashion", "clothing", "footwear", "apparel"}
         if label == q or not img or generic or _fold(label) in known or NOT_A_LABEL.search(d.get("itemDescription", "")):
             continue
@@ -224,7 +317,10 @@ def enrich_from_wikidata(items: list[Item], brand_item: dict[str, Item]) -> tupl
             text=f"{label}. {d.get('itemDescription', '')}. fashion label. {country}.", pop=float(d.get("links", 0)),
             links={"wikidata": f"https://www.wikidata.org/wiki/{q}", "pinterest": f"https://www.pinterest.com/search/pins/?q={urllib.parse.quote(label)}",
                    "vinted": f"https://www.vinted.fr/catalog?search_text={urllib.parse.quote(label)}"},
-            meta={"description": d.get("itemDescription"), "kind": "brand", "from_wikidata": True},
+            meta={"description": d.get("itemDescription"), "kind": "brand", "from_wikidata": True,
+                  "logo_candidates": [x for x in (_commons(d["logo"], 400) if d.get("logo") else None,
+                                                  f"https://www.google.com/s2/favicons?domain={urllib.parse.urlparse(d['site']).netloc}&sz=256"
+                                                  if d.get("site") else None) if x]},
         )
         items.append(it)
         brand_item[label] = it
@@ -309,6 +405,11 @@ def merge_kept_brands(items: list[Item], old: list[dict]) -> list[Item]:
     catalogue doesn't swing between 3,000 pieces and none, and the rest of Style still updates."""
     from dataclasses import fields
 
+    # a site that refused us today still has last week's logo
+    logos = {o["id"]: o for o in old if (o.get("meta") or {}).get("logo") and o.get("image")}
+    for it in items:
+        if it.meta.get("kind") == "brand" and not it.image and it.id in logos:
+            it.image, it.meta["logo"] = logos[it.id]["image"], logos[it.id]["meta"]["logo"]
     shop = lambda m: bool((m or {}).get("from_shop"))  # noqa: E731
     answered = {it.meta.get("brand") for it in items if shop(it.meta)}
     have = {it.id for it in items}
@@ -392,7 +493,7 @@ def shop_pieces(cfg: list[dict], brand_item: dict[str, Item]) -> list[Item]:
 
     items: list[Item] = []
     for b in cfg:
-        if b.get("shop") is False or "vinted" in b["url"]:
+        if b.get("shop") is False or "vinted" in b["url"] or "instagram.com" in b["url"]:
             continue
         prods = shop_products(b["url"])
         time.sleep(1.5)

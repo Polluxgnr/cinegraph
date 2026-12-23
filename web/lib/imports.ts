@@ -285,12 +285,18 @@ export async function importPinterest(url: string, space: string): Promise<Repor
 }
 
 // ------------------------------------------------------------------ CineGraph pack (any list of things, e.g. Instagram saves)
-export interface PackItem { space: string; title: string; subtitle?: string; url?: string; image?: string; tags?: string[]; note?: string; action?: Action }
+/** `key`: something already in the catalogue ("brands:avnier"): only your answer is recorded. */
+export interface PackItem { space: string; key?: string; title: string; subtitle?: string; url?: string; image?: string; tags?: string[]; note?: string; action?: Action }
 export interface Pack { name?: string; items?: PackItem[]; vault?: { title: string; url?: string; note?: string; tags?: string[] }[] }
 
 export async function importPack(file: File): Promise<Report> {
   const pack = JSON.parse(await file.text()) as Pack;
-  const items = (pack.items ?? []).filter((i) => i.space && i.title);
+  const all = (pack.items ?? []).filter((i) => i.space && i.title);
+  const known = all.filter((i) => i.key?.startsWith(`${i.space}:`));
+  for (const i of known) {
+    if (!getState().feedback[i.key!]) recordFeedback({ key: i.key!, domain: i.space, action: i.action ?? "want", source: pack.name ?? "pack" });
+  }
+  const items = all.filter((i) => !known.includes(i));
   const ids = addCustom(items.map((i) => ({ domain: i.space, title: i.title, subtitle: i.subtitle, url: i.url, image: i.image,
     tags: i.tags ?? [], note: i.note, source: pack.name ?? "pack" })));
   ids.forEach((id, k) => {
@@ -304,8 +310,8 @@ export async function importPack(file: File): Promise<Report> {
       s.vault.push({ id: crypto.randomUUID(), title: v.title, url: v.url, note: v.note, tags: v.tags ?? [], created: Date.now() });
     }
   });
-  const per = items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.space]: (a[i.space] ?? 0) + 1 }), {});
+  const per = all.reduce<Record<string, number>>((a, i) => ({ ...a, [i.space]: (a[i.space] ?? 0) + 1 }), {});
   const summary = `${pack.name ?? "Pack"}: ${Object.entries(per).map(([k, v]) => `${v} ${k}`).join(", ")}${vault.length ? `, ${vault.length} notes in your second brain` : ""}.`;
   saveImport(`pack:${pack.name ?? "pack"}`, summary);
-  return { summary, matched: 0, added: ids.length };
+  return { summary, matched: known.length, added: ids.length };
 }
