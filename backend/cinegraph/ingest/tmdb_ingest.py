@@ -360,6 +360,119 @@ async def search_and_add(kind: str, name: str, year: int | None) -> int | None:
     return row["id"]
 
 
+# ----------------------------------------------------------------- full cast and crew
+# TMDB job -> the label shown, in the order the page lists them. A blockbuster credits thousands of people:
+# these are the jobs with a hand in what you see and hear.
+CREW_JOBS = {
+    "Director": "Director", "Co-Director": "Director", "Creator": "Creator", "Screenplay": "Writer", "Writer": "Writer",
+    "Teleplay": "Writer", "Story": "Story", "Novel": "Original work", "Author": "Original work", "Book": "Original work",
+    "Comic Book": "Original work", "Characters": "Original work", "Producer": "Producer", "Executive Producer": "Executive producer",
+    "Director of Photography": "Cinematography", "Original Music Composer": "Music", "Songs": "Songs", "Editor": "Editing",
+    "Production Design": "Production design", "Art Direction": "Art direction", "Set Decoration": "Set decoration",
+    "Costume Design": "Costumes", "Makeup Department Head": "Make-up", "Hair Department Head": "Hair", "Casting": "Casting",
+    "Sound Designer": "Sound", "Visual Effects Supervisor": "Visual effects", "Special Effects Supervisor": "Special effects",
+    "Stunt Coordinator": "Stunts", "Animation Director": "Animation", "Supervising Animator": "Animation", "Choreographer": "Choreography",
+}
+MAX_CAST = 400  # long-running series credit thousands of one-off guests
+MAX_PER_JOB = 25
+
+
+def parse_credits(kind: str, payload: dict, creators: list[dict] | None = None) -> tuple[list[list], list[list]]:
+    """TMDB credits -> (cast, crew), one row per person: [tmdb id, name, character or jobs, photo]."""
+    cast = []
+    for c in sorted(payload.get("cast") or [], key=lambda c: c.get("order", 9999))[:MAX_CAST]:
+        roles = [r.get("character") for r in c.get("roles") or []] if kind == "tv" else [c.get("character")]
+        cast.append([c["id"], c["name"], " / ".join(dict.fromkeys(r for r in roles[:3] if r)), c.get("profile_path")])
+    order = {label: i for i, label in enumerate(dict.fromkeys(CREW_JOBS.values()))}
+    people: dict[int, dict] = {}
+    rows = [{**c, "job": "Creator"} for c in creators or []]
+    for c in payload.get("crew") or []:
+        for j in c.get("jobs") or [{"job": c.get("job")}]:
+            # a series credits the director and the writer of every episode: keep those of several
+            if kind == "tv" and j.get("job") in {"Director", "Writer", "Teleplay", "Story", "Editor"} and (j.get("episode_count") or 0) < 2:
+                continue
+            rows.append({**c, "job": j.get("job"), "episodes": j.get("episode_count") or 0})
+    rows.sort(key=lambda c: -c.get("episodes", 0))  # a series' regulars first; films keep TMDB's order
+    for c in rows:
+        label = CREW_JOBS.get(c["job"])
+        if label:
+            p = people.setdefault(c["id"], {"name": c["name"], "photo": c.get("profile_path"), "jobs": []})
+            if label not in p["jobs"]:
+                p["jobs"].append(label)
+    crew = []
+    for pid, p in people.items():
+        p["jobs"].sort(key=order.__getitem__)
+        crew.append([pid, p["name"], ", ".join(p["jobs"]), p["photo"]])
+    crew.sort(key=lambda r: order[r[2].split(", ")[0]])
+    per_job: dict[str, int] = {}
+    kept = []
+    for row in crew:
+        main = row[2].split(", ")[0]
+        per_job[main] = per_job.get(main, 0) + 1
+        if per_job[main] <= MAX_PER_JOB:
+            kept.append(row)
+    # merged duplicates in the cast (TMDB lists an actor once per character)
+    seen: dict[int, list] = {}
+    for row in cast:
+        if row[0] in seen:
+            if row[2] and row[2] not in seen[row[0]][2]:
+                seen[row[0]][2] = " / ".join(x for x in (seen[row[0]][2], row[2]) if x)
+        else:
+            seen[row[0]] = row
+    return list(seen.values()), kept
+
+
+async def _full_credits_async(limit: int | None, batch: int = 100) -> dict:
+    """Everyone in and behind each catalogue title. Weekly runs fetch new titles, and look again at those still
+    being made or just released, whose credits were not complete the last time."""
+    s = get_settings()
+    done = failed = 0
+    skip: list[int] = []  # failed in this run: left for the next one
+    async with TMDBClient(s.tmdb_api_key, rate=s.tmdb_rate_limit) as client:
+        while limit is None or done + failed < limit:
+            rows = db.fetchall(
+                """SELECT t.id, t.kind, t.tmdb_id FROM titles t JOIN title_embeddings e ON e.title_id = t.id
+                   LEFT JOIN full_credits f ON f.title_id = t.id
+                   WHERE t.tmdb_id IS NOT NULL AND NOT (t.id = ANY(%s)) AND (f.title_id IS NULL
+                     OR (f.fetched_at < now() - interval '30 days'
+                         AND (t.release_date > f.fetched_at::date - 60 OR t.extra->>'in_production' = 'true')))
+                   ORDER BY t.popularity DESC NULLS LAST LIMIT %s""", (skip, batch))
+            if not rows:
+                break
+
+            async def one(r):
+                tv = r["kind"] == "tv"
+                try:
+                    if not tv:
+                        return r, parse_credits("movie", await client.get(f"/movie/{r['tmdb_id']}/credits") or {})
+                    d = await client.get(f"/tv/{r['tmdb_id']}", append_to_response="aggregate_credits") or {}
+                    return r, parse_credits("tv", d.get("aggregate_credits") or {}, d.get("created_by"))
+                except Exception as e:  # noqa: BLE001 - one title never stops the others
+                    log.info("credits of %s %s: %s", r["kind"], r["tmdb_id"], e)
+                    return r, None
+
+            results = await asyncio.gather(*(one(r) for r in rows))
+            with db.connect() as conn:
+                for r, found in results:
+                    if found is None:
+                        failed += 1
+                        skip.append(r["id"])
+                        continue
+                    conn.execute(
+                        "INSERT INTO full_credits (title_id, cast_list, crew) VALUES (%s, %s::jsonb, %s::jsonb) ON CONFLICT (title_id) "
+                        "DO UPDATE SET cast_list = EXCLUDED.cast_list, crew = EXCLUDED.crew, fetched_at = now()",
+                        (r["id"], json.dumps(found[0]), json.dumps(found[1])))
+                    done += 1
+                conn.commit()
+            if (done + failed) % 1000 < batch:
+                log.info("full credits: %d titles, %d failed", done, failed)
+    return {"fetched": done, "failed": failed}
+
+
+def full_credits(limit: int | None = None) -> dict:
+    return asyncio.run(_full_credits_async(limit))
+
+
 def pick_trailer(videos: list[dict]) -> str | None:
     """Best YouTube video: official trailer > trailer > teaser, then the most recent."""
     yt = [v for v in videos if v.get("site") == "YouTube" and v.get("key")]

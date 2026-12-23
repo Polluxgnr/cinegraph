@@ -83,6 +83,14 @@ def ingest_trailers(limit: Optional[int] = typer.Option(None, help="stop after N
     _echo(trailers(limit))
 
 
+@ingest_app.command("credits")
+def ingest_credits(limit: Optional[int] = typer.Option(None, help="stop after N titles")) -> None:
+    """Whole cast and crew of every catalogue title (TMDB; new and unfinished titles only on later runs)."""
+    from .ingest.tmdb_ingest import full_credits
+
+    _echo(full_credits(limit))
+
+
 @ingest_app.command("french")
 def ingest_french(limit: Optional[int] = typer.Option(None, help="stop after N titles")) -> None:
     """French title and synopsis of every catalogue title (TMDB fr-FR; new titles only on later runs)."""

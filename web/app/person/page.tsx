@@ -9,7 +9,8 @@ import { type FilmData, isFilmData } from "@/lib/data";
 import { useDomain, useQueryParam } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { type Bio, careerInCatalog, personBio, personIndex, personMeta, type PersonMeta, type Role, rowOfTmdb, wikidataCareer, type Work } from "@/lib/people";
-import { setSettings, getState, useStore } from "@/lib/store";
+import { setFollow } from "@/lib/follow";
+import { useStore } from "@/lib/store";
 import { crowdRating } from "@/lib/text";
 import { useRecs } from "@/lib/useRecs";
 
@@ -19,6 +20,8 @@ export default function PersonPage() {
   const [p] = useQueryParam("p");
   const [n] = useQueryParam("n");
   const [from] = useQueryParam("f");
+  const [tm] = useQueryParam("tm");
+  const [img] = useQueryParam("i");
   const { data } = useDomain("films");
   if (!data) return <div className="card h-96 animate-pulse" />;
   if (!isFilmData(data)) return null;
@@ -26,16 +29,17 @@ export default function PersonPage() {
   let idx = p != null ? Number(p) : undefined;
   // people beyond the first list (deeper cast) have no name there: the link's name stands in
   if (n && (idx == null || (data.people[idx] != null && data.people[idx] !== n))) idx = personIndex(data, n) ?? (data.people[idx ?? -1] == null ? idx : undefined);
-  const name = idx != null ? data.people[idx] ?? n : undefined;
-  if (idx == null || !name) return <p className="card p-4">{T("Not found in the catalogue.")}</p>;
-  return <Person key={idx} d={data} idx={idx} name={name} from={from ?? undefined} />;
+  const name = (idx != null ? data.people[idx] : undefined) ?? n;
+  if (!name || (idx == null && !tm)) return <p className="card p-4">{T("Not found in the catalogue.")}</p>;
+  return <Person key={idx ?? tm} d={data} idx={idx} name={name} from={from ?? undefined} tm={tm ? Number(tm) : undefined} img={img ?? undefined} />;
 }
 
 type Sort = "match" | "newest" | "rating";
 
-function Person({ d, idx, name, from }: { d: FilmData; idx: number; name: string; from?: string }) {
+/** `idx` is missing for someone the catalogue's list doesn't hold: `tm` and `img` (TMDB id and photo) stand in. */
+function Person({ d, idx, name, from, tm, img }: { d: FilmData; idx?: number; name: string; from?: string; tm?: number; img?: string }) {
   const T = useT();
-  const [meta, setMeta] = useState<PersonMeta>({});
+  const [meta, setMeta] = useState<PersonMeta>({ tm, img });
   const [bio, setBio] = useState<Bio | null | undefined>(undefined);
   const [works, setWorks] = useState<Work[] | null>(null);
   const [role, setRole] = useState<Role | "All">("All");
@@ -44,7 +48,7 @@ function Person({ d, idx, name, from }: { d: FilmData; idx: number; name: string
 
   useEffect(() => {
     let live = true;
-    personMeta(idx).then(async (m) => {
+    (idx != null ? personMeta(idx) : Promise.resolve({ tm, img })).then(async (m: PersonMeta) => {
       if (!live) return;
       setMeta(m);
       const b = await personBio(m, name).catch(() => null);
@@ -56,31 +60,31 @@ function Person({ d, idx, name, from }: { d: FilmData; idx: number; name: string
     return () => {
       live = false;
     };
-  }, [idx, name]);
+  }, [idx, name, tm, img]);
 
   const career = useMemo(() => {
-    const c = careerInCatalog(d, idx);
-    // the catalogue keeps each title's main cast only: the title you came from always counts
+    const c = idx != null ? careerInCatalog(d, idx) : [];
+    // the catalogue keeps each title's main cast only: smaller parts come from Wikidata, and the title you came from always counts
+    for (const w of works ?? []) {
+      const row = w.tmdb ? rowOfTmdb(d, w.tmdb, w.tv) : undefined;
+      if (row == null) continue;
+      const known = c.find((x) => x.row === row);
+      if (!known) c.push({ row, roles: [w.role] });
+      else if (!known.roles.includes(w.role)) known.roles.push(w.role);
+    }
     const row = from ? d.index.get(from) : undefined;
-    if (row != null && !c.some((x) => x.row === row)) c.unshift({ row, roles: ["Actor"] });
+    if (row != null && !c.some((x) => x.row === row)) c.unshift({ row, roles: [] });
     return c;
-  }, [d, idx, from]);
+  }, [d, idx, from, works]);
   const roles = [...new Set(career.flatMap((c) => c.roles))];
   const keys = useMemo(() => new Set(career.filter((c) => role === "All" || c.roles.includes(role)).map((c) => d.entities[c.row].key)), [career, role, d]);
-  const recs = useRecs(d, { n: 80, filter: (e) => keys.has(e.key), includeAnswered: true, includeListed: true, noCaps: true, diversity: 1, explore: 0 }, `person|${idx}|${role}`);
+  const recs = useRecs(d, { n: 80, filter: (e) => keys.has(e.key), includeAnswered: true, includeListed: true, noCaps: true, diversity: 1, explore: 0 }, `person|${idx ?? tm}|${role}|${keys.size}`);
   const sorted = useMemo(() => {
     const r = [...(recs ?? [])];
     if (sort === "newest") r.sort((a, b) => (b.entity.film?.y ?? 0) - (a.entity.film?.y ?? 0));
     if (sort === "rating") r.sort((a, b) => (crowdRating(b.entity.film)?.v ?? 0) - (crowdRating(a.entity.film)?.v ?? 0));
     return r;
   }, [recs, sort]);
-
-  const setFollow = (v: 1 | -1 | null) => {
-    const cur = { ...(getState().settings.following ?? {}) };
-    if (v == null) delete cur[name];
-    else cur[name] = v;
-    setSettings({ following: cur, followAt: { ...(getState().settings.followAt ?? {}), [name]: Date.now() } });
-  };
 
   const others = (works ?? [])
     .filter((w) => !(w.tmdb && rowOfTmdb(d, w.tmdb, w.tv) != null && keys.has(d.entities[rowOfTmdb(d, w.tmdb, w.tv)!].key)))
@@ -100,10 +104,10 @@ function Person({ d, idx, name, from }: { d: FilmData; idx: number; name: string
           {bio?.description && <p className="text-sm text-muted">{bio.description}</p>}
           {life && <p className="text-xs text-muted">{life}</p>}
           <div className="flex flex-wrap justify-center gap-2 pt-1 md:justify-start">
-            <button className={follow === 1 ? "btn px-3 py-1.5 text-sm" : "btn-ghost px-3 py-1.5 text-sm"} onClick={() => setFollow(follow === 1 ? null : 1)} data-testid="follow">
+            <button className={follow === 1 ? "btn px-3 py-1.5 text-sm" : "btn-ghost px-3 py-1.5 text-sm"} onClick={() => setFollow(name, follow === 1 ? null : 1)} data-testid="follow">
               {follow === 1 ? T("★ Following") : T("☆ Follow")}
             </button>
-            <button className={`btn-ghost px-3 py-1.5 text-sm ${follow === -1 ? "border-nope text-nope" : ""}`} onClick={() => setFollow(follow === -1 ? null : -1)}>
+            <button className={`btn-ghost px-3 py-1.5 text-sm ${follow === -1 ? "border-nope text-nope" : ""}`} onClick={() => setFollow(name, follow === -1 ? null : -1)}>
               {follow === -1 ? T("✓ Avoided") : T("Not for me")}
             </button>
             {bio?.wikipedia && <a className="chip text-xs" href={bio.wikipedia} target="_blank" rel="noreferrer">Wikipedia ↗</a>}

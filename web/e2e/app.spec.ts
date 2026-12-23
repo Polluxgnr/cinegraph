@@ -493,7 +493,7 @@ test("ask page: the transcript panel says when Agora is off", async ({ page }) =
   await page.route("http://127.0.0.1:8765/**", (r) => r.abort());
   await open(page, "/ask/");
   await expect(page.getByTestId("transcript")).toContainText("Agora is not running");
-  await expect(page.getByTestId("transcript")).toContainText("python -m agora");
+  await expect(page.getByTestId("transcript")).toContainText("start.cmd");
 });
 
 // ------------------------------------------------------------------ destinations: tips map, events, flights, day cost
@@ -809,3 +809,58 @@ for (const lang of ["en", "fr"] as const) {
     });
   });
 }
+
+test.describe("whole cast", () => {
+  // the app's service worker would fetch the credits itself, past the page's mocks
+  test.use({ serviceWorkers: "block" });
+
+  test("film page: cast and crew are apart, the whole cast unfolds, small parts have a page", async ({ page }) => {
+    const cast = Array.from({ length: 30 }, (_, i) => [900000 + i, `Actor Number${i}`, `Role ${i}`, null]);
+    const crew = [[525, "Christopher Nolan", "Director, Writer, Producer", null], [900101, "Ann Light", "Cinematography", null]];
+    await page.route("**/data/manifest.json*", async (r) => {
+      const m = await (await r.fetch()).json();
+      m.domains.films.credit_shards = 4;
+      await r.fulfill({ json: m });
+    });
+    await page.route("**/data/films/credits/*.json*", (r) => r.fulfill({ json: { 3472: { cast, crew } } }));
+    await page.route("https://query.wikidata.org/**", (r) => r.fulfill({ json: { results: { bindings: [] } } }));
+    await open(page, "/item/?k=films%3A3472");
+    const people = page.getByTestId("cast").getByRole("listitem");
+    await expect(people).toHaveCount(14);
+    await page.getByRole("button", { name: "Show the whole cast (30)" }).click();
+    await expect(people).toHaveCount(30);
+    const team = page.getByTestId("crew");
+    await expect(team.locator("dt")).toHaveText(["Director", "Writer", "Producer", "Cinematography"]);
+    await expect(page.getByTestId("cast")).not.toContainText("Ann Light");
+    await team.getByRole("link", { name: "Ann Light" }).click();
+    await expect(page.locator("h1")).toHaveText("Ann Light");
+    await expect(page.locator("main article")).toHaveCount(1); // the film the link came from
+  });
+});
+
+test("people: found by last name, without accents or with a typo, then followed", async ({ page }) => {
+  await open(page, "/people/");
+  const box = page.getByRole("searchbox");
+  for (const q of ["cuaron", "vilneuve"]) {
+    await box.fill(q);
+    await expect(page.getByTestId("people-found").getByRole("listitem").first()).toContainText(q === "cuaron" ? "Alfonso Cuarón" : "Denis Villeneuve");
+  }
+  await page.getByRole("button", { name: "Follow Denis Villeneuve" }).click();
+  await box.fill("");
+  await expect(page.getByTestId("people-followed")).toContainText("Denis Villeneuve");
+  await expect(page.locator("main article").first()).toBeVisible(); // his films, not answered yet
+  await page.reload();
+  await page.getByRole("button", { name: "Unfollow Denis Villeneuve" }).click();
+  await expect(page.getByTestId("people-followed")).toHaveCount(0);
+});
+
+test("Agora: the page says how to start it, then notices it is up", async ({ page }) => {
+  let up = false;
+  await page.route("http://127.0.0.1:8765/**", (r) => (up ? r.fulfill({ json: { ready: null, hint: "no model" } }) : r.abort()));
+  await open(page, "/ask/");
+  const panel = page.getByTestId("ask-people");
+  await expect(panel).toContainText("start.cmd");
+  up = true;
+  await expect(panel).toContainText("Agora is running");
+  await expect(panel).toContainText("claude auth login");
+});

@@ -87,7 +87,7 @@ export interface Manifest {
     & Partial<Record<"popular" | "content" | "als" | "hybrid", EvalScores>>;
   built_at: string;
   embed_model: string;
-  domains: Record<string, { label: string; count: number; images?: number; collections?: number; cf_items?: number; people?: number; detail_shards?: number; extras?: Record<string, number> }>;
+  domains: Record<string, { label: string; count: number; images?: number; collections?: number; cf_items?: number; people?: number; detail_shards?: number; credit_shards?: number; extras?: Record<string, number> }>;
 }
 
 /** A common view of any recommendable thing, so one engine and one card serve every domain. */
