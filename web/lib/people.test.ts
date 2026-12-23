@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FilmData } from "./data";
-import { foldName, mainRole, personHref, searchPeople, suggestedPeople, typos } from "./people";
+import { byJob, foldName, mainRole, personHref, searchPeople, suggestedPeople, typos } from "./people";
 import type { Feedback } from "./store";
 
 const people = ["Alfonso Cuarón", "Denis Villeneuve", "Bong Joon Ho", "Guillermo del Toro", "Christopher Nolan", "Nolan North", "Steven Spielberg", "Sayaka Senbongi", "Jonathan Nolan", "Spike Lee", "Brendan Gleeson"];
@@ -72,6 +72,17 @@ describe("helpers", () => {
   it("links to people the catalogue's list doesn't hold", () => {
     expect(personHref(3, "Bong Joon Ho", { from: "films:1", tm: 9, img: "/x.jpg" })).toBe("/person/?n=Bong+Joon+Ho&p=3&f=films%3A1");
     expect(personHref(undefined, "Ann", { tm: 9, img: "/x.jpg" })).toBe("/person/?n=Ann&tm=9&i=%2Fx.jpg");
+  });
+});
+
+describe("the crew of a film", () => {
+  it("lists jobs in a fixed order, even when the director also writes", () => {
+    const jobs = byJob([[1, "Ann", "Director, Writer, Producer", null], [2, "Bob", "Cinematography", null], [3, "Cid", "Writer", null], [4, "Dee", "Foley", null]]);
+    expect(jobs.map(([j]) => j)).toEqual(["Director", "Writer", "Producer", "Cinematography", "Foley"]);
+    expect(jobs[1][1].map((c) => c[1])).toEqual(["Ann", "Cid"]);
+  });
+  it("has nothing to list without a crew", () => {
+    expect(byJob([])).toEqual([]);
   });
 });
 

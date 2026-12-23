@@ -175,6 +175,19 @@ export function mainRole(career: { roles: Role[] }[]): Role {
 /** Everyone credited on a title: [TMDB id, name, character or jobs, photo]. */
 export type Credit = [number, string, string, string | null];
 export interface Credits { cast: Credit[]; crew: Credit[] }
+
+/** Jobs in the order a poster credits them (the labels CREW_JOBS gives in the pipeline). */
+const JOB_ORDER = ["Director", "Creator", "Writer", "Story", "Original work", "Producer", "Executive producer", "Cinematography", "Music", "Songs", "Editing",
+  "Production design", "Art direction", "Set decoration", "Costumes", "Make-up", "Hair", "Casting", "Sound", "Visual effects", "Special effects", "Stunts", "Animation", "Choreography"];
+const jobRank = (job: string) => (JOB_ORDER.includes(job) ? JOB_ORDER.indexOf(job) : JOB_ORDER.length);
+
+/** The crew job by job: someone with several jobs is under each of them. */
+export function byJob(crew: Credit[]): [job: string, people: Credit[]][] {
+  const by = new Map<string, Credit[]>();
+  for (const c of crew) for (const j of c[2].split(", ")) by.set(j, [...(by.get(j) ?? []), c]);
+  return [...by].sort((a, b) => jobRank(a[0]) - jobRank(b[0]));
+}
+
 const creditShards = new Map<number, Promise<Record<string, Credits>>>();
 
 /** The whole cast and crew of a title, or null when the catalogue in use doesn't have it. */

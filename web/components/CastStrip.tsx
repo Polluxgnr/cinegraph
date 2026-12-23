@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { FilmData } from "@/lib/data";
 import { useT } from "@/lib/i18n";
-import { type Credit, type Credits, fullCredits, personHref, personIndex, personMeta, personName, photoUrl, type PersonMeta } from "@/lib/people";
+import { byJob, type Credit, type Credits, fullCredits, personHref, personIndex, personMeta, personName, photoUrl, type PersonMeta } from "@/lib/people";
 import { useStore } from "@/lib/store";
 import type { Film } from "@/lib/types";
 
@@ -59,13 +59,7 @@ export default function CastStrip({ d, f }: { d: FilmData; f: Film }) {
   }, [f.id, f.cast?.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { cast, crew } = useMemo(() => full ?? mainCredits(d, f, metas), [full, d, f, metas]);
-  // one line per job, in the order the credits give them
-  const jobs = useMemo(() => {
-    const by = new Map<string, Credit[]>();
-    for (const c of crew) for (const j of c[2].split(", ")) by.set(j, [...(by.get(j) ?? []), c]);
-    const order = [...new Set(crew.flatMap((c) => c[2].split(", ").slice(0, 1)))];
-    return [...by].sort((a, b) => rank(order, a[0]) - rank(order, b[0]));
-  }, [crew]);
+  const jobs = useMemo(() => byJob(crew), [crew]);
 
   if (!cast.length && !crew.length) return null;
   const shown = all ? cast : cast.slice(0, FIRST);
@@ -100,8 +94,6 @@ export default function CastStrip({ d, f }: { d: FilmData; f: Film }) {
     </div>
   );
 }
-
-const rank = (order: string[], job: string) => (order.includes(job) ? order.indexOf(job) : order.length);
 
 const hrefOf = (d: FilmData, f: Film, c: Credit) => personHref(personIndex(d, c[1]), c[1], { from: `films:${f.id}`, tm: c[0], img: c[3] });
 
