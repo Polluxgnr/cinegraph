@@ -845,10 +845,16 @@ test("people: found by last name, without accents or with a typo, then followed"
     await box.fill(q);
     await expect(page.getByTestId("people-found").getByRole("listitem").first()).toContainText(q === "cuaron" ? "Alfonso Cuarón" : "Denis Villeneuve");
   }
+  await page.evaluate(() => {
+    const w = window as unknown as { __saved: number };
+    w.__saved = 0;
+    window.addEventListener("cinegraph:saved", () => w.__saved++);
+  });
   await page.getByRole("button", { name: "Follow Denis Villeneuve" }).click();
   await box.fill("");
   await expect(page.getByTestId("people-followed")).toContainText("Denis Villeneuve");
   await expect(page.locator("main article").first()).toBeVisible(); // his films, not answered yet
+  await page.waitForFunction(() => (window as unknown as { __saved: number }).__saved > 0);
   await page.reload();
   await page.getByRole("button", { name: "Unfollow Denis Villeneuve" }).click();
   await expect(page.getByTestId("people-followed")).toHaveCount(0);
