@@ -64,7 +64,7 @@ function People({ d }: { d: FilmData }) {
       {followed.length > 0 && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            <h2 className="mr-3 font-display text-2xl md:text-3xl">{T("Following")} <span className="text-base text-muted">{followed.length}</span></h2>
+            <h2 className="mr-3 font-display text-2xl md:text-3xl">{T("You follow")} <span className="text-base text-muted">{followed.length}</span></h2>
             {roles.length > 1 && [null, ...roles].map((r) => <button key={r ?? "all"} className="chip text-xs" data-on={role === r} onClick={() => setRole(r)}>{T(r ?? "All")}</button>)}
           </div>
           <Grid d={d} rows={shown} testid="people-followed" />

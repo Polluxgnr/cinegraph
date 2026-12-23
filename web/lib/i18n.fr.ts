@@ -1523,6 +1523,7 @@ export const FR: Record<string, string> = {
  "bring in your cards": "importez vos fiches",
  // people, cast and crew, Agora
  "People I follow": "Personnes suivies",
+ "You follow": "Vous suivez",
  "Find someone": "Trouver quelqu'un",
  "Find a director, a writer, an actor: a first name or a last name is enough": "Trouver un réalisateur, un scénariste, un acteur : un prénom ou un nom suffit",
  "Nobody by that name in the catalogue. Try only the last name.": "Personne de ce nom dans le catalogue. Essayez seulement le nom de famille.",

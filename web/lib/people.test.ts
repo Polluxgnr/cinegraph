@@ -66,6 +66,7 @@ describe("helpers", () => {
   it("names what someone mostly does", () => {
     expect(mainRole([{ roles: ["Actor"] }, { roles: ["Actor"] }, { roles: ["Director", "Writer"] }])).toBe("Director");
     expect(mainRole([{ roles: ["Writer"] }, { roles: ["Writer"] }, { roles: ["Actor"] }])).toBe("Writer");
+    expect(mainRole([{ roles: ["Director", "Writer"] }, { roles: ["Writer"] }, { roles: ["Writer"] }])).toBe("Writer");
   });
 
   it("links to people the catalogue's list doesn't hold", () => {

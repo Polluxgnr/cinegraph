@@ -164,7 +164,11 @@ export function suggestedPeople(d: FilmData, feedback: Record<string, Feedback>,
 export function mainRole(career: { roles: Role[] }[]): Role {
   const count = (r: Role) => career.filter((c) => c.roles.includes(r)).length;
   const made = count("Director") + count("Creator");
-  if (made && made >= count("Actor") / 3) return count("Director") ? "Director" : "Creator";
+  if (made && made >= count("Actor") / 3) {
+    // someone who writes far more than they direct is a writer first
+    const first: Role = count("Director") >= count("Creator") ? "Director" : "Creator";
+    return count("Writer") > 2 * count(first) ? "Writer" : first;
+  }
   return (["Actor", "Writer", "Music"] as Role[]).reduce((a, b) => (count(b) > count(a) ? b : a));
 }
 
