@@ -3,7 +3,7 @@ import type { FilmData } from "./data";
 import { byJob, foldName, mainRole, personHref, searchPeople, suggestedPeople, typos } from "./people";
 import type { Feedback } from "./store";
 
-const people = ["Alfonso Cuarón", "Denis Villeneuve", "Bong Joon Ho", "Guillermo del Toro", "Christopher Nolan", "Nolan North", "Steven Spielberg", "Sayaka Senbongi", "Jonathan Nolan", "Spike Lee", "Brendan Gleeson"];
+const people = ["Alfonso Cuarón", "Denis Villeneuve", "Bong Joon Ho", "Guillermo del Toro", "Christopher Nolan", "Nolan North", "Steven Spielberg", "Sayaka Senbongi", "Jonathan Nolan", "Spike Lee", "Brendan Gleeson", "Lily Collins"];
 const id = (n: string) => people.indexOf(n);
 const film = (vc: number, more: object) => ({ k: "movie", t: "T", vc, ...more });
 const d = {
@@ -18,7 +18,7 @@ const d = {
     film(9000, { dir: [id("Guillermo del Toro")] }),
     film(9000, { dir: [id("Steven Spielberg")] }),
     film(3000, { dir: [id("Spike Lee")] }),
-    ...Array.from({ length: 6 }, () => film(40, { cast: [id("Sayaka Senbongi"), id("Nolan North"), id("Brendan Gleeson")] })),
+    ...Array.from({ length: 6 }, () => film(40, { cast: [id("Sayaka Senbongi"), id("Nolan North"), id("Brendan Gleeson"), id("Lily Collins")] })),
   ],
   entities: Array.from({ length: 14 }, (_, i) => ({ key: `films:${i}` })),
 } as unknown as FilmData;
@@ -50,6 +50,7 @@ describe("finding someone from what you remember of their name", () => {
     expect(names("zzzz")).toEqual([]);
     expect(names("a")).toEqual([]);
     expect(names("  ")).toEqual([]);
+    expect(names("collants noirs")).toEqual([]); // a film title, two letters away from Collins
   });
 });
 
