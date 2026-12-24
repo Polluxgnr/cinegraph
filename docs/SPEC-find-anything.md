@@ -12,12 +12,13 @@
 
 | Tier | What | How the app gets it |
 |---|---|---|
-| core | what it is today, plus French titles from 100 votes, everything from 1,500 votes, notable upcoming titles | downloaded at start, ranked for you |
-| wide | every film or series with 10 votes (3 when French), and whatever a core director or creator made | fetched title by title: search, a person's page, a link |
+| core | what it is today, plus everything from 1,500 votes, French titles from 100, the 300 most awaited releases | downloaded at start, ranked for you |
+| wide | films from 5 votes (2 when French), series from 3 (1 when French), and whatever a core director or creator made | fetched title by title: search, a person's page, a link, your library |
 
-- One `titles` table, a `tier` column, so a title keeps its id (and your answers) when it moves to core.
+- Two tables, `titles` and `wide_titles`, one id sequence: a title keeps its id (and your answers) when it moves to core,
+  and the queries written for the main catalogue stay as they are.
 - Wide titles have the same content vector, so their match score is computed like any other.
-- Files: `wide/<id % 4096>.json`, `search/s_<first 3 letters>.json`, `filmo/<person % 2048>.json`.
+- Files: `wide/<id % 4096>.json`, `search/s_<first 3 letters>.json`, `filmo/<TMDB person id % 2048>.json`.
 - Details already fetched are refreshed: unreleased, recent and running titles weekly, the rest in rotation.
 - Wide crawl is resumable and capped per run, most voted first.
 
@@ -29,9 +30,10 @@ and the reason is written on it, strongest first:
 1. someone you follow directs, creates, writes or plays in it;
 2. it continues a saga or series you have seen (and didn't dislike);
 3. a new season of a series you watch or liked;
-4. it is a strong match for your taste.
+4. it is on your list;
+5. it is a strong match for your taste, in English, French or a language you have already liked something in.
 
-French release dates when TMDB has them. Avoided people and your hard filters apply.
+Shown in this order: within three months, just out, further away, no date yet. French release dates when TMDB has them. Avoided people and your hard filters apply.
 
 ## Done when
 
