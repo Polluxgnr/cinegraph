@@ -153,10 +153,7 @@ def reduce_dims(m: np.ndarray, k: int = 192) -> tuple[np.ndarray, float]:
 
 
 DETAIL_SHARDS = 64
-CORE_KW = CORE_CAST = 8
-
-
-DETAIL_SHARDS = 64
+CREDIT_SHARDS = 1024  # about 25 titles a file: one title's page never downloads the cast of hundreds
 CORE_KW = CORE_CAST = 8
 
 
@@ -261,6 +258,21 @@ def write_taste(fd: Path, catalog: list[dict], emb: np.ndarray, factors: np.ndar
     write_json(fd / "taste.json", {"ids": ids + [catalog[i]["id"] for i in rest], "real": len(ids)})
     log.info("taste factors: %d from ratings, %d predicted", len(ids), len(rest))
     return len(rest)
+
+
+def export_credits(fd: Path, ids: set[int]) -> int:
+    """films/credits/<id % CREDIT_SHARDS>.json: {id: {"cast": [[tmdb id, name, character, photo]], "crew": [[tmdb id, name, jobs, photo]]}}"""
+    shards: list[dict[int, dict]] = [{} for _ in range(CREDIT_SHARDS)]
+    n = 0
+    for r in db.fetchall("SELECT title_id, cast_list, crew FROM full_credits"):
+        if r["title_id"] in ids and (r["cast_list"] or r["crew"]):
+            shards[r["title_id"] % CREDIT_SHARDS][r["title_id"]] = {"cast": r["cast_list"], "crew": r["crew"]}
+            n += 1
+    if n:
+        (fd / "credits").mkdir(exist_ok=True)
+        for i, shard in enumerate(shards):
+            write_json(fd / "credits" / f"{i}.json", shard)
+    return n
 
 
 def export_films(out: Path) -> dict:
@@ -414,6 +426,7 @@ def export_films(out: Path) -> dict:
     (fd / "details").mkdir(exist_ok=True)
     for i, shard in enumerate(details):
         write_json(fd / "details" / f"{i}.json", shard)
+    with_credits = export_credits(fd, {t["id"] for t in catalog})
     emb, kept = reduce_dims(np.vstack(vecs))
     log.info("film embeddings: %d -> %d dims (%.0f%% of variance kept)", vecs[0].shape[0], emb.shape[1], kept * 100)
     write_matrix(fd / "emb", emb)
@@ -429,7 +442,7 @@ def export_films(out: Path) -> dict:
     log.info("films: %d titles (%d with images), %d collections, %d people, %.1f MB",
              len(catalog), with_img, len(collections), len(names), size / 1e6)
     return {"count": len(catalog), "images": with_img, "collections": len(collections), "people": len(names),
-            "format": 3, "detail_shards": DETAIL_SHARDS,
+            "format": 3, "detail_shards": DETAIL_SHARDS, **({"credit_shards": CREDIT_SHARDS} if with_credits else {}),
             "cf_items": len(cf_ids), "dim": int(emb.shape[1]) if vecs else 0}
 
 

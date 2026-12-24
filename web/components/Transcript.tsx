@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import AgoraSetup from "@/components/AgoraSetup";
+import { useAgora } from "@/lib/agora";
 import { useT } from "@/lib/i18n";
-import { useStore } from "@/lib/store";
 
 /**
  * Video to text, with Agora (your local reader, http://127.0.0.1:8765) doing the work: a YouTube video's own
  * captions when it has them, else a free Whisper model on your PC. Timestamps jump the player; "Summarise" asks
  * Agora's model for a summary with key points.
  */
-const DEFAULT_URL = "http://127.0.0.1:8765";
 
 export interface Segment { start: number; end: number; text: string }
 interface Result { segments: Segment[]; source: string; language?: string; duration?: number; title?: string; video_id?: string }
@@ -64,8 +64,7 @@ export function VideoWithTranscript({ id, url, title }: { id: string; url?: stri
  */
 export default function Transcript({ url, title, onSeek }: { url?: string; title?: string; onSeek?: (sec: number) => void }) {
   const T = useT();
-  const base = useStore((s) => s.settings.agoraUrl) || DEFAULT_URL;
-  const [up, setUp] = useState<boolean | null>(null);
+  const { base, up } = useAgora();
   const [link, setLink] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,11 +80,6 @@ export default function Transcript({ url, title, onSeek }: { url?: string; title
   const [mediaEl, setMediaEl] = useState<HTMLMediaElement | null>(null);
   const [source, setSource] = useState<{ url?: string; file?: File } | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    fetch(`${base}/api/meta`, { signal: AbortSignal.timeout(2500) }).then((r) => alive && setUp(r.ok)).catch(() => alive && setUp(false));
-    return () => { alive = false; };
-  }, [base]);
 
   const fileUrl = useMemo(() => (source?.file ? URL.createObjectURL(source.file) : null), [source]);
   useEffect(() => () => { if (fileUrl) URL.revokeObjectURL(fileUrl); }, [fileUrl]);
@@ -172,9 +166,9 @@ export default function Transcript({ url, title, onSeek }: { url?: string; title
         <span className={`text-xs ${up ? "text-like" : "text-muted"}`}>{up == null ? "…" : up ? T("● Agora is running") : T("○ Agora is not running")}</span>
       </div>
       {up === false ? (
-        <div className="space-y-1 text-sm text-muted">
+        <div className="space-y-3 text-sm text-muted">
           <p>{T("Agora turns any video into text on your PC, free: the video's own captions when it has them, else an open speech model (Whisper). Start it, then come back.")}</p>
-          <code className="block whitespace-pre rounded-lg bg-panel-2 px-3 py-2 text-xs text-ink">{"cd cinegraph/agora\npip install -e .   # once\npython -m agora"}</code>
+          <AgoraSetup />
           <p className="text-xs">{T("Settings → Connections lets you change its address.")}</p>
         </div>
       ) : url ? (

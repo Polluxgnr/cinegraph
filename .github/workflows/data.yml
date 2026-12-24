@@ -82,6 +82,10 @@ jobs:
         if: env.TMDB_API_KEY != ''
         run: uv run cinegraph ingest french
 
+      - name: Whole cast and crew (TMDB, new and unfinished titles only)
+        if: env.TMDB_API_KEY != ''
+        run: uv run cinegraph ingest credits
+
       - name: Wikidata enrichment + links + Wikipedia images
         continue-on-error: true  # a Wikidata outage keeps last week's links and facts
         run: |

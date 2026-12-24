@@ -3,6 +3,7 @@
 - "openai": any OpenAI-compatible endpoint. Ollama, LM Studio, llama.cpp, vLLM (local, free)
   and OpenRouter, Groq, Gemini, Mistral, OpenAI (hosted).
 - "anthropic": Claude through the official SDK.
+- "claude-code": the `claude` command already signed in on your PC (uses your Claude plan, no key).
 
 Add a provider by subclassing LLM and registering it in PROVIDERS.
 """
@@ -12,6 +13,8 @@ import asyncio
 import json
 import os
 import re
+import shutil
+import tempfile
 from typing import Any
 
 import httpx
@@ -132,7 +135,41 @@ class Anthropic(LLM):
         return "".join(b.text for b in resp.content if b.type == "text")
 
 
-PROVIDERS: dict[str, type[LLM]] = {"openai": OpenAICompatible, "anthropic": Anthropic}
+class ClaudeCode(LLM):
+    """The `claude` command in print mode. It reads scraped text, so it runs with nothing to act with: no tools, none of
+    your settings, plugins or MCP servers, and an empty folder to work in."""
+
+    async def chat(self, system, user, max_tokens=8000, json_mode=False):
+        exe = shutil.which(self.cfg.get("command", "claude"))
+        if not exe:
+            raise LLMError(f"{self.name}: the `claude` command isn't installed (https://claude.com/claude-code)")
+        # started from inside a Claude Code session, it would try to join that session
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC_BASE_URL"))}
+        with tempfile.TemporaryDirectory(prefix="agora-", ignore_cleanup_errors=True) as empty:
+            proc = await asyncio.create_subprocess_exec(
+                exe, "-p", "--model", self.model or "sonnet", "--tools", "", "--safe-mode", "--strict-mcp-config",
+                "--no-session-persistence", "--output-format", "json", "--system-prompt", system,
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, cwd=empty, env=env)
+            try:
+                out, err = await asyncio.wait_for(proc.communicate(user.encode("utf-8")), self.cfg.get("timeout", 300))
+            except asyncio.TimeoutError as e:
+                proc.kill()
+                raise LLMError(f"{self.name}: no answer in time") from e
+        try:
+            reply = json.loads(out.decode("utf-8", "replace"))
+        except ValueError as e:
+            raise LLMError(f"{self.name}: {(err or out).decode('utf-8', 'replace').strip()[:300] or 'no reply'}") from e
+        text = str(reply.get("result") or "")
+        if reply.get("is_error"):
+            if re.search(r"authenticat|log ?in|OAuth|API key", text, re.I):
+                raise LLMError("Claude is signed out on this PC. Open a terminal, run `claude auth login`, then ask again.")
+            raise LLMError(f"{self.name}: {text[:300]}")
+        if not text.strip():
+            raise LLMError(f"{self.name}: empty reply")
+        return text
+
+
+PROVIDERS: dict[str, type[LLM]] = {"openai": OpenAICompatible, "anthropic": Anthropic, "claude-code": ClaudeCode}
 
 
 class ChainLLM(LLM):
@@ -174,12 +211,42 @@ def _build(name: str, models: dict[str, Any]) -> LLM:
     return provider(name, mcfg)
 
 
+def usable(name: str, cfg: dict[str, Any]) -> bool:
+    """Can this model answer right now: its key is set, its local server is up with the model, its command exists."""
+    if cfg.get("provider") == "claude-code":
+        return shutil.which(cfg.get("command", "claude")) is not None
+    base = cfg.get("base_url", "")
+    if "localhost" in base or "127.0.0.1" in base:
+        try:
+            r = httpx.get(f"{base.rstrip('/')}/models", timeout=1.5)
+            ids = [m.get("id", "") for m in r.json().get("data") or []]
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return False
+        return any(i.startswith(cfg.get("model", "")) for i in ids) or (bool(ids) and cfg.get("model") == "local-model")
+    return bool(cfg.get("api_key") or os.environ.get(cfg.get("api_key_env", ""), ""))
+
+
+NO_MODEL = ("Agora has nothing to write its answers with yet. Easiest: sign in to Claude in a terminal (`claude auth login`), "
+            "or install Ollama and run `ollama pull qwen3:8b`. The README lists the other choices.")
+
+
+def pick_model() -> str | None:
+    """`default_model = "auto"`: the first model of the config that can answer right now."""
+    cfg = load_config()
+    name = cfg.get("default_model") or "auto"
+    if name != "auto":
+        return name
+    return next((n for n, m in cfg["models"].items() if usable(n, m)), None)
+
+
 def get_llm(name: str | None = None) -> LLM:
     cfg = load_config()
     models = cfg["models"]
     if not models:
         raise LLMError("No models configured. Add one under [models.<name>] in config.toml.")
-    name = name or cfg.get("default_model") or next(iter(models))
+    name = name if name and name != "auto" else pick_model()
+    if not name:
+        raise LLMError(NO_MODEL)
     primary = _build(name, models)
     backups = primary.cfg.get("fallbacks")
     if isinstance(backups, list) and backups:  # (Claude's `fallbacks = true` is its own server-side switch)

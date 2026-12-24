@@ -72,6 +72,14 @@ CREATE TABLE IF NOT EXISTS credits (
 );
 CREATE INDEX IF NOT EXISTS credits_person_idx ON credits (person_id);
 
+-- everyone credited on a title, for its page only; `credits` above keeps the main cast the recommender works with
+CREATE TABLE IF NOT EXISTS full_credits (
+    title_id   integer PRIMARY KEY REFERENCES titles(id) ON DELETE CASCADE,
+    cast_list  jsonb NOT NULL,   -- [[tmdb person id, name, character, profile path], ...] in billing order
+    crew       jsonb NOT NULL,   -- [[tmdb person id, name, "Director, Writer", profile path], ...] by department
+    fetched_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS providers (
     title_id      integer NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
     region        text NOT NULL,

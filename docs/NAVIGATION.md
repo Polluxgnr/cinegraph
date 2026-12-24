@@ -19,7 +19,7 @@ Goal: in any space you always know where to go. Four destinations, everything el
 | **Swipe** | The deck, one card at a time, with trailer / song preview | `/swipe/` |
 | **Discover** | Search titles, people, themes · filters · sorting | `/discover/` |
 | **My list** | Watchlist · In progress · Loved · Diary (everything you answered) · **Sagas** (films) | `/lists/` (`?tab=sagas`) |
-| **More** | This space: My taste · Tonight full page · Taste graph (films) / Playlists (music) / Trips (places) / + Add · App: Pick together · Second brain · Import & connect · Settings (connections, sync, language) | menu (desktop top bar) / sheet (phone) |
+| **More** | This space: People I follow · My taste · Tonight full page · Taste graph (films) / Playlists (music) / Trips (places) / + Add · App: Pick together · Second brain · Import & connect · Settings (connections, sync, language) | menu (desktop top bar) / sheet (phone) |
 
 Sidebar (desktop): profile · spaces · sync status · Settings. Phone: top bar (profile, space switcher) and a
 bottom tab bar **Home · Swipe · Discover · My list · More**.

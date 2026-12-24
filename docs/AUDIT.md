@@ -126,8 +126,8 @@ help (kept off). Re-run: `lib/engine/tune.eval.ts` and `lib/engine/myscore.eval.
 
 ## Films & series
 
-1. **Cast beyond 15.** Titles ingested before this round keep TMDB's top-15 cast; new ones keep 30. A one-off
-   re-crawl of credits for the 16k titles (~16k TMDB calls, about 10 minutes) would make every cast list complete.
+1. ~~Cast beyond 15~~: every title has its whole cast and its crew by job (`ingest credits`, December 23), in files of
+   their own so the recommender keeps working with the main cast.
 2. **People in the ranker.** Followed people now count like two loved titles. Next: learn per-person affinity for
    cinematographers and composers too (TMDB has them), and show "Because you follow X" rows on Home.
 3. **Letterboxd and SensCritique scores** cannot be read legally (no API, no open dataset). Your own Letterboxd
@@ -195,6 +195,7 @@ help (kept off). Re-run: `lib/engine/tune.eval.ts` and `lib/engine/myscore.eval.
    brand's own product page where it exists.
 2. **Style discovery** relies on curated brands plus your Pinterest boards. Instagram saves come through packs;
    there is no legal live access to Instagram saves.
+2b. ~~Head offices as brand pictures~~: a brand shows its logo, on a background it can be read on (December 23).
 3. ~~Brands without pictures, pieces without photos~~: the brands' shops refuse or time out from GitHub's servers
    (0 pieces in the November 24 build; not worked around). Wikidata now gives a photo or logo to curated brands whose
    site has no preview, ~230 more labels, and their famous pieces with a Commons photo (Levi's 501, Birkin, Air Max...);
@@ -313,3 +314,26 @@ skeletons that say what they wait for. Next ideas, by impact:
   and Safari 18).
 - A 3D "shelf" for sagas (posters in perspective, scroll to rotate) on the Sagas tab.
 - The taste graph in WebGL (force layout with three.js) once it shows more than ~300 nodes.
+
+## Audit (December 23)
+
+Data read from the published catalogue, code and live site checked. What was fixed in this round is marked.
+
+| Severity | Finding | Status |
+|---|---|---|
+| High | Searching a person needed the exact spelling: "cuaron" found nobody, "lee" ranked Brendan Gleeson and John Cleese before Ang Lee, writers who don't act or direct were left out | **Fixed** (`searchPeople`) |
+| High | Agora could be started but never answered: no model was configured, nothing said so, and the page's commands only worked from the folder above the repository | **Fixed**: picks a ready model by itself, says what is missing, `start.cmd` |
+| High | French cinema is thin: 725 French-language titles of 23,338 (3%), because titles are picked by worldwide popularity. Quentin Dupieux has 1 film, Céline Sciamma 2, Claude Chabrol none | Open, first below |
+| Medium | 211 of 344 brands were shown by a Commons photo, often a head office or a storefront | **Fixed**: logos |
+| Medium | Nobody could see whom they follow: follows only showed as rows on Home | **Fixed**: People I follow |
+| Medium | Two thirds of the titles (15,098) have no streaming service in France listed, 6,161 no subgenre | Open |
+| Low | 628 films without a director, 265 titles without a cast, mostly documentaries and concerts | Open |
+
+`npm audit`: nothing. The last five weekly builds succeeded.
+
+### Next, by value
+
+1. **Whole filmographies**: add every film of the directors you follow, and of any director with two titles in the
+   catalogue, then French-language films with 200 votes or more. TMDB has both lists.
+2. **A faster way in than swiping, for films**: a wall of posters, one tap per film seen, then only the seen ones to rate.
+3. **New from people you follow** on Home, with a calendar of their announced films.

@@ -135,3 +135,25 @@ def test_pick_trailer_prefers_official_youtube_trailer():
     ]
     assert pick_trailer(vids) == "off"
     assert pick_trailer([{"site": "YouTube", "type": "Featurette", "key": "x"}]) is None
+
+
+def test_full_cast_and_crew_of_a_film():
+    from cinegraph.ingest.tmdb_ingest import parse_credits
+
+    cast, crew = parse_credits("movie", {
+        "cast": [{"id": 3, "name": "Extra", "character": "", "order": 60},
+                 {"id": 1, "name": "Lead", "character": "Hero", "order": 0, "profile_path": "/l.jpg"},
+                 {"id": 1, "name": "Lead", "character": "Hero's twin", "order": 5}],
+        "crew": [{"id": 9, "name": "Cam", "job": "Director of Photography"}, {"id": 8, "name": "Ann", "job": "Screenplay"},
+                 {"id": 8, "name": "Ann", "job": "Director"}, {"id": 7, "name": "Light", "job": "Gaffer"}]})
+    assert cast == [[1, "Lead", "Hero / Hero's twin", "/l.jpg"], [3, "Extra", "", None]]  # billing order, one row per actor
+    assert crew == [[8, "Ann", "Director, Writer", None], [9, "Cam", "Cinematography", None]]
+
+
+def test_full_crew_of_a_series_leaves_out_one_off_directors():
+    from cinegraph.ingest.tmdb_ingest import parse_credits
+
+    cast, crew = parse_credits("tv", TV["aggregate_credits"], TV["created_by"])
+    assert cast == [[5, "Lior Raz", "Doron", None]]
+    assert [c[1:3] for c in crew] == [["Rotem Shamir", "Director"], ["Lior Raz", "Creator"]]
+    assert parse_credits("movie", {}) == ([], [])

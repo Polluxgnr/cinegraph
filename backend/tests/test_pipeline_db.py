@@ -132,6 +132,23 @@ def test_end_to_end(testdb):
     assert "Title 11" in doc and "Title 1," not in doc  # Letterboxd-sourced ratings aren't re-exported
 
 
+def test_full_credits_are_exported_for_catalogue_titles_only(testdb, tmp_path):
+    import json
+
+    from cinegraph.export_static import CREDIT_SHARDS, export_credits
+
+    with testdb.connect() as conn:
+        for tid in (1, 2, 40):
+            conn.execute("INSERT INTO full_credits (title_id, cast_list, crew) VALUES (%s, %s::jsonb, %s::jsonb)",
+                         (tid, json.dumps([[7, "Zoë Kravitz", "Selina", None]]), json.dumps([[8, "Ann", "Director", None]])))
+        conn.execute("UPDATE full_credits SET cast_list = '[]', crew = '[]' WHERE title_id = 2")
+        conn.commit()
+    assert export_credits(tmp_path, {1, 2}) == 1  # 2 has nobody, 40 isn't in the catalogue
+    shard = json.loads((tmp_path / "credits" / "1.json").read_text("utf-8"))
+    assert shard == {"1": {"cast": [[7, "Zoë Kravitz", "Selina", None]], "crew": [[8, "Ann", "Director", None]]}}
+    assert len(list((tmp_path / "credits").iterdir())) == CREDIT_SHARDS
+
+
 def test_ltr_trains_from_swipes_and_takes_over(testdb):
     """After enough feedback the LightGBM ranker replaces the default blend."""
     from cinegraph import services

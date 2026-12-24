@@ -2,8 +2,9 @@
  * People (actors, directors, writers, composers): photo and ids from the weekly build (films/people/N.json,
  * sharded), biography and full career live from Wikidata + Wikipedia (open data, no key, nothing scraped).
  */
-import { type FilmData, json } from "./data";
+import { type FilmData, json, manifest } from "./data";
 import { currentLang } from "./i18n";
+import { ACTION_VALUE, type Feedback } from "./store";
 import type { Film } from "./types";
 import { sparql } from "./wikidata";
 
@@ -49,29 +50,158 @@ export function personIndex(d: FilmData, name: string): number | undefined {
   return byName.get(d)!.get(name.toLowerCase());
 }
 
-/** Titles per person (director, creator or cast), counted once per catalogue. */
-const countsOf = new WeakMap<FilmData, Uint16Array>();
-function creditCounts(d: FilmData): Uint16Array {
-  let c = countsOf.get(d);
-  if (!c) {
-    c = new Uint16Array(d.people.length);
-    for (const f of d.films) for (const i of new Set([...(f.dir ?? []), ...(f.cre ?? []), ...(f.cast ?? [])])) c[i]++;
-    countsOf.set(d, c);
+/** Lower case, no accents, no punctuation: "Cuarón" -> "cuaron", "Joon-ho" -> "joon ho". */
+export const foldName = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  .replace(/ø/g, "o").replace(/ł/g, "l").replace(/ß/g, "ss").replace(/æ/g, "ae").replace(/œ/g, "oe").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Letters to change, add, drop or swap to go from one word to the other; stops counting above `max`. */
+export function typos(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let before: number[] = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], before[j - 2] + 1);
+    }
+    if (Math.min(...row) > max) return max + 1;
+    before = prev;
+    prev = row;
   }
-  return c;
+  return prev[b.length];
 }
 
-/** People whose name contains every word of the query, most prolific in the catalogue first. */
-export function searchPeople(d: FilmData, q: string, limit = 12): number[] {
-  const words = q.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
-  if (!words.length) return [];
-  const hits: number[] = [];
-  for (let i = 0; i < d.people.length && hits.length < 400; i++) {
-    const n = d.people[i].toLowerCase();
-    if (words.every((w) => n.includes(w))) hits.push(i);
+interface PeopleIndex { names: string[]; weight: Float32Array }
+const peopleIndex = new WeakMap<FilmData, PeopleIndex>();
+/** Folded names, and how much of the catalogue rests on each person: who made well-known titles comes before
+ *  who appears in many. */
+function indexOf(d: FilmData): PeopleIndex {
+  let ix = peopleIndex.get(d);
+  if (!ix) {
+    const weight = new Float32Array(d.people.length);
+    for (const f of d.films) {
+      const known = Math.log10(1 + (f.vc ?? 0)) ** 2; // one film everybody saw outweighs ten nobody did
+      const add = (ids: number[] | undefined, w: number) => ids?.forEach((i) => { weight[i] += w * known; });
+      add(f.dir, 3);
+      add(f.cre, 3);
+      add(f.wri, 1.5);
+      add(f.mus, 1);
+      f.cast?.forEach((i, k) => { weight[i] += (k < 3 ? 1.5 : 0.7) * known; });
+    }
+    ix = { names: d.people.map(foldName), weight };
+    peopleIndex.set(d, ix);
   }
-  const counts = creditCounts(d);
-  return hits.map((i) => [i, counts[i]] as const).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([i]) => i);
+  return ix;
+}
+
+/**
+ * People matching what you remember of a name: the first name alone, the last name alone, any order, without the
+ * accents, with a typo, or with one word wrong. Whole words first, then the best-known people.
+ */
+export function searchPeople(d: FilmData, q: string, limit = 12): number[] {
+  const words = foldName(q).split(" ").filter(Boolean);
+  const joined = words.join("");
+  if (joined.length < 2) return [];
+  const { names, weight } = indexOf(d);
+  const best = (score: (tokens: string[], name: string) => number): [number, number][] => {
+    const out: [number, number][] = [];
+    for (let i = 0; i < names.length; i++) {
+      if (!weight[i]) continue;
+      const s = score(names[i].split(" "), names[i]);
+      if (s > 0) out.push([i, s * 2 + Math.log2(1 + weight[i])]);
+    }
+    return out.sort((x, y) => y[1] - x[1]);
+  };
+  const exact = (w: string, tokens: string[]) => {
+    let s = 0;
+    for (const t of tokens) s = Math.max(s, t === w ? 3 : t.startsWith(w) ? 2 : w.length > 2 && t.includes(w) ? 0.5 : 0);
+    return s;
+  };
+  const close = (w: string, tokens: string[]) => {
+    const allowed = w.length >= 8 ? 2 : w.length >= 4 ? 1 : 0;
+    const e = exact(w, tokens);
+    return e || (allowed && tokens.some((t) => typos(w, t, allowed) <= allowed) ? 1 : 0);
+  };
+  const every = (by: typeof exact) => (tokens: string[]) => {
+    let sum = 0;
+    for (const w of words) {
+      const s = by(w, tokens);
+      if (!s) return 0;
+      sum += s;
+    }
+    return sum / words.length;
+  };
+  // "deltoro" and "joonho" are typed as one word, "bong joonho" as two
+  const glued = (name: string) => (joined.length >= 5 && name.replace(/ /g, "").includes(joined) ? 1.5 : 0);
+  let hits = best((tokens, name) => every(exact)(tokens) || glued(name));
+  if (!hits.length) hits = best(every(close));
+  // "Steve Spielberg": the most telling word alone still finds him
+  if (!hits.length && words.length > 1) {
+    const main = [...words].sort((x, y) => y.length - x.length)[0];
+    if (main.length >= 4) hits = best((tokens) => close(main, tokens));
+  }
+  return hits.slice(0, limit).map(([i]) => i);
+}
+
+/** Directors, creators and writers behind at least two titles you liked, whom you neither follow nor avoid. */
+export function suggestedPeople(d: FilmData, feedback: Record<string, Feedback>, following: Record<string, 1 | -1>, limit = 9): number[] {
+  const score = new Map<number, { liked: number; sum: number }>();
+  d.films.forEach((f, row) => {
+    const a = feedback[d.entities[row].key];
+    const v = a ? ACTION_VALUE[a.action] : null;
+    if (v == null || !v) return;
+    for (const i of new Set([...(f.dir ?? []), ...(f.cre ?? []), ...(f.wri ?? [])])) {
+      const s = score.get(i) ?? { liked: 0, sum: 0 };
+      score.set(i, { liked: s.liked + (v > 0 ? 1 : 0), sum: s.sum + v });
+    }
+  });
+  return [...score].filter(([i, s]) => d.people[i] && s.liked >= 2 && s.sum > 0 && !following[d.people[i]]).sort((a, b) => b[1].sum - a[1].sum).slice(0, limit).map(([i]) => i);
+}
+
+/** What someone mostly does in the catalogue. */
+export function mainRole(career: { roles: Role[] }[]): Role {
+  const count = (r: Role) => career.filter((c) => c.roles.includes(r)).length;
+  const made = count("Director") + count("Creator");
+  if (made && made >= count("Actor") / 3) {
+    // someone who writes far more than they direct is a writer first
+    const first: Role = count("Director") >= count("Creator") ? "Director" : "Creator";
+    return count("Writer") > 2 * count(first) ? "Writer" : first;
+  }
+  return (["Actor", "Writer", "Music"] as Role[]).reduce((a, b) => (count(b) > count(a) ? b : a));
+}
+
+/** Everyone credited on a title: [TMDB id, name, character or jobs, photo]. */
+export type Credit = [number, string, string, string | null];
+export interface Credits { cast: Credit[]; crew: Credit[] }
+
+/** Jobs in the order a poster credits them (the labels CREW_JOBS gives in the pipeline). */
+const JOB_ORDER = ["Director", "Creator", "Writer", "Story", "Original work", "Producer", "Executive producer", "Cinematography", "Music", "Songs", "Editing",
+  "Production design", "Art direction", "Set decoration", "Costumes", "Make-up", "Hair", "Casting", "Sound", "Visual effects", "Special effects", "Stunts", "Animation", "Choreography"];
+const jobRank = (job: string) => (JOB_ORDER.includes(job) ? JOB_ORDER.indexOf(job) : JOB_ORDER.length);
+
+/** The crew job by job: someone with several jobs is under each of them. */
+export function byJob(crew: Credit[]): [job: string, people: Credit[]][] {
+  const by = new Map<string, Credit[]>();
+  for (const c of crew) for (const j of c[2].split(", ")) by.set(j, [...(by.get(j) ?? []), c]);
+  return [...by].sort((a, b) => jobRank(a[0]) - jobRank(b[0]));
+}
+
+const creditShards = new Map<number, Promise<Record<string, Credits>>>();
+
+/** The whole cast and crew of a title, or null when the catalogue in use doesn't have it. */
+export async function fullCredits(id: number): Promise<Credits | null> {
+  const shards = (await manifest()).domains.films?.credit_shards;
+  if (!shards) return null;
+  const n = id % shards;
+  if (!creditShards.has(n)) {
+    creditShards.set(n, json<Record<string, Credits>>(`/data/films/credits/${n}.json`).catch(() => {
+      creditShards.delete(n); // offline: ask again next time
+      return {};
+    }));
+  }
+  return (await creditShards.get(n)!)[String(id)] ?? null;
 }
 
 export interface Bio {
@@ -150,6 +280,16 @@ export function rowOfTmdb(d: FilmData, id: number, tv: boolean): number | undefi
   return byTmdb.get(d)!.get(`${tv ? "tv" : "movie"}:${id}`);
 }
 
-/** Person page link: index for speed, name so the link survives a catalogue rebuild (indexes change). */
-/** `from`: the title the link sits on, listed on the person's page even when the catalogue only keeps its main cast. */
-export const personHref = (idx: number, name: string, from?: string) => `/person/?p=${idx}&n=${encodeURIComponent(name)}${from ? `&f=${encodeURIComponent(from)}` : ""}`;
+/**
+ * Person page link. The index is only for speed, the name survives a catalogue rebuild (indexes change).
+ * `from`: the title the link sits on, listed on the person's page even when the catalogue only keeps its main cast.
+ * `tm`, `img`: TMDB id and photo of someone the catalogue's list doesn't hold (small parts, most of the crew).
+ */
+export function personHref(idx: number | undefined, name: string, more: { from?: string; tm?: number; img?: string | null } = {}): string {
+  const q = new URLSearchParams({ n: name });
+  if (idx != null) q.set("p", String(idx));
+  if (more.from) q.set("f", more.from);
+  if (more.tm && idx == null) q.set("tm", String(more.tm));
+  if (more.img && idx == null) q.set("i", more.img);
+  return `/person/?${q}`;
+}
