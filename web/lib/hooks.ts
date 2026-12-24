@@ -4,12 +4,14 @@ import { withCustom } from "./custom";
 import { DOMAIN } from "./domains";
 import { relearnIfOutdated } from "./engine/learn";
 import { setSpace, useLoaded, useStore } from "./store";
-import { type DomainData, type FilmData, filmExtras, loadDomain, loadFilms, manifest } from "./data";
+import { type DomainData, type FilmData, filmExtras, filmsUpdates, loadDomain, loadFilms, manifest } from "./data";
 import type { Manifest } from "./types";
+import { useMyWideTitles } from "./useWide";
 
 type Loadable<T> = { data: T | null; error: string | null };
 
-function useLoad<T>(fn: () => Promise<T>, dep: string): Loadable<T> {
+/** `version`: loads again when it changes, keeping what is shown until the new data is there. */
+function useLoad<T>(fn: () => Promise<T>, dep: string, version = 0): Loadable<T> {
   const [state, setState] = useState<{ dep: string } & Loadable<T>>({ dep, data: null, error: null });
   useEffect(() => {
     if (!dep) return; // nothing to load yet (see useDomain)
@@ -21,9 +23,12 @@ function useLoad<T>(fn: () => Promise<T>, dep: string): Loadable<T> {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dep]);
+  }, [dep, version]);
   return state.dep === dep ? state : { data: null, error: null };
 }
+
+/** Changes when titles beyond the main catalogue join it. */
+export const useFilmsVersion = (on: boolean) => useSyncExternalStore(filmsUpdates.subscribe, () => (on ? filmsUpdates.version() : 0), () => 0);
 
 /** A domain's catalogue merged with your custom items (re-merged when you add one). */
 export function useDomain(name: string): Loadable<DomainData> {
@@ -33,9 +38,10 @@ export function useDomain(name: string): Loadable<DomainData> {
   const space = useStore((s) => s.settings.space);
   const urlSpace = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("d");
   const switching = !!urlSpace && !!DOMAIN[urlSpace] && urlSpace !== name && name === (DOMAIN[space] ? space : "films");
-  const base = useLoad<DomainData>(() => loadDomain(name), loaded && !switching ? name : "");
+  const base = useLoad<DomainData>(() => loadDomain(name), loaded && !switching ? name : "", useFilmsVersion(name === "films"));
   const custom = useStore((s) => s.custom);
   const data = useMemo(() => (base.data ? withCustom(base.data, custom) : null), [base.data, custom]);
+  useMyWideTitles(data);
   // an engine update relearns your weights from your answers, once, shortly after the first screen
   useEffect(() => {
     if (!data || !loaded) return;
@@ -46,7 +52,11 @@ export function useDomain(name: string): Loadable<DomainData> {
 }
 /** Re-renders once backdrops, trailers and external ids (loaded after the first screen) have arrived. */
 export const useFilmExtras = () => useSyncExternalStore(filmExtras.subscribe, filmExtras.version, () => 0);
-export const useFilms = () => useLoad<FilmData>(() => loadFilms(), "films");
+export function useFilms(): Loadable<FilmData> {
+  const films = useLoad<FilmData>(() => loadFilms(), "films", useFilmsVersion(true));
+  useMyWideTitles(films.data);
+  return films;
+}
 export const useManifest = () => useLoad<Manifest>(() => manifest(), "manifest");
 
 // Client-side navigation (next/link) changes the URL with history.pushState, which fires no event: announce it,

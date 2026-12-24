@@ -9,8 +9,9 @@
 import JSZip from "jszip";
 import { loadSpace } from "./custom";
 import { loadFilms } from "./data";
+import { findWide } from "./wide";
 import { type Action, addCustom, getState, recordFeedback, update } from "./store";
-import { normTitle } from "./text";
+import { normTitle, titlesOf } from "./text";
 import type { Entity } from "./types";
 
 export interface Report {
@@ -212,10 +213,7 @@ export async function importNetflix(file: File): Promise<Report> {
   const rows = parseCSV(await file.text());
   const films = await loadFilms();
   const byTitle = new Map<string, Entity[]>();
-  for (const e of films.entities) for (const t of [e.title, e.film?.ot]) {
-    const k = normTitle(t);
-    if (k) byTitle.set(k, [...(byTitle.get(k) ?? []), e]);
-  }
+  for (const e of films.entities) for (const k of titlesOf(e)) byTitle.set(k, [...(byTitle.get(k) ?? []), e]);
   const shows = new Map<string, { episodes: number; last: number }>();
   const movies = new Map<string, number>();
   for (const r of rows) {
@@ -233,14 +231,16 @@ export async function importNetflix(file: File): Promise<Report> {
   const missing: string[] = [];
   for (const [name, v] of shows) {
     const e = (byTitle.get(normTitle(name)) ?? []).sort((a, b) => (b.film?.k === "tv" ? 1 : 0) - (a.film?.k === "tv" ? 1 : 0))[0];
-    if (!e) { missing.push(name); continue; }
-    recordFeedback({ key: e.key, domain: "films", action: v.episodes >= 4 ? "liked" : "ok", source: "netflix", at: v.last });
+    const key = e?.key ?? await findWide(name, true);
+    if (!key) { missing.push(name); continue; }
+    recordFeedback({ key, domain: "films", action: v.episodes >= 4 ? "liked" : "ok", source: "netflix", at: v.last });
     matched++;
   }
   for (const [name, at] of movies) {
     const e = (byTitle.get(normTitle(name)) ?? []).sort((a, b) => (b.film?.k === "movie" ? 1 : 0) - (a.film?.k === "movie" ? 1 : 0))[0];
-    if (!e) { missing.push(name); continue; }
-    recordFeedback({ key: e.key, domain: "films", action: "ok", source: "netflix", at });
+    const key = e?.key ?? await findWide(name, false);
+    if (!key) { missing.push(name); continue; }
+    recordFeedback({ key, domain: "films", action: "ok", source: "netflix", at });
     matched++;
   }
   const summary = `${shows.size} series and ${movies.size} films in your Netflix history; ${matched} matched (series with 4+ episodes count as liked, the rest as seen; rate them to refine).`;

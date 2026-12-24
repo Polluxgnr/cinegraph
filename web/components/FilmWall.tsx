@@ -14,6 +14,8 @@ import { clearPassed, notePassed, passed } from "@/lib/interest";
 import { likelySeen, matchTitles, unrated, VERDICTS } from "@/lib/library";
 import { type Action, getState, setSettings, useStore } from "@/lib/store";
 import type { Entity } from "@/lib/types";
+import { useWideSearch } from "@/lib/useWide";
+import { ensureWide } from "@/lib/wide";
 
 const PAGE = 24;
 const toTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
@@ -42,7 +44,8 @@ function Pick({ d, embedded, ticked, onTick, onRate }: { d: FilmData; embedded: 
     return likelySeen(first, getState(), (e) => !away.has(e.key) && (!accept || accept(e))).slice(0, PAGE);
   }, [first, accept, round]); // eslint-disable-line react-hooks/exhaustive-deps
   const found = useMemo(() => (searching ? matchTitles(d, getState(), q, PAGE) : []), [d, q, searching]);
-  const items = searching ? found : wall;
+  const { items: wide } = useWideSearch(d, q, PAGE);
+  const items = searching ? [...found, ...wide].slice(0, PAGE + 12) : wall;
   const toRate = useMemo(() => unrated(d, { feedback }, ticked), [d, feedback, ticked]);
   const cal = useMemo(() => calibration(d, { ...getState(), feedback }), [d, feedback]);
 
@@ -64,13 +67,13 @@ function Pick({ d, embedded, ticked, onTick, onRate }: { d: FilmData; embedded: 
       <input value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder={T("Find a title, a director, an actor…")} aria-label={T("Find a title, a director, an actor…")}
              className="w-full rounded-xl border border-line bg-panel px-4 py-2.5 outline-none placeholder:text-muted/70 focus:border-accent" />
       {items.length > 0
-        ? <div className={TILE_GRID}>{items.map((e) => <SeenTile key={e.key} e={e} verdicts={false} onTick={onTick} />)}</div>
+        ? <div className={TILE_GRID}>{items.map((e) => <SeenTile key={e.key} e={e} verdicts={false} onTick={(k, on) => { onTick(k, on); if (on) void ensureWide([k]); }} />)}</div>
         : <Empty searching={searching} filtered={!!accept} onBack={() => { clearPassed(); setRound(round + 1); }} />}
       <div className="sticky bottom-20 z-20 flex items-center justify-between gap-3 rounded-2xl border border-line bg-panel-2 p-3 md:bottom-4">
         <p className="text-sm" role="status" data-testid="ticked">{ticked.length ? T(ticked.length === 1 ? "{n} title ticked" : "{n} titles ticked", { n: ticked.length }) : T("Nothing ticked yet")}</p>
         <div className="flex gap-2">
           {!searching && wall.length > 0 && <button className="btn-ghost px-3 py-1.5 text-sm" onClick={next}>{T("Next posters")}</button>}
-          {toRate.length > 0 && <button className="btn px-3 py-1.5 text-sm" onClick={() => onRate(toRate)}>{T("Rate ({n})", { n: toRate.length })}</button>}
+          {toRate.length > 0 && <button className="btn whitespace-nowrap px-3 py-1.5 text-sm" onClick={() => onRate(toRate)}>{T("Rate ({n})", { n: toRate.length })}</button>}
         </div>
       </div>
     </div>
@@ -79,7 +82,7 @@ function Pick({ d, embedded, ticked, onTick, onRate }: { d: FilmData; embedded: 
 
 function Empty({ searching, filtered, onBack }: { searching: boolean; filtered: boolean; onBack: () => void }) {
   const T = useT();
-  if (searching) return <p className="text-sm text-muted">{T("No title by that name in the catalogue.")}</p>;
+  if (searching) return <p className="text-sm text-muted">{T("No title by that name.")}</p>;
   return (
     <div className="card space-y-3 p-6">
       <p className="text-sm text-muted">{filtered ? T("Nothing left to show with these filters.") : T("You've been through every poster.")}</p>

@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import EntityImage from "@/components/EntityImage";
 import ExtraRow from "@/components/ExtraRow";
 import FilmHero from "@/components/FilmHero";
+import ReleaseFeed from "@/components/ReleaseFeed";
 import Welcome from "@/components/Welcome";
 import TonightPanel from "@/components/TonightPanel";
 import RecCard, { detailHref, Progress, Row } from "@/components/RecCard";
@@ -160,6 +161,7 @@ function FilmHome({ d }: { d: FilmData }) {
       {recs && recs.length > 1 && (
         <Row title={T("For you")} href="/discover/">{recs.slice(1).map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}</Row>
       )}
+      <ReleaseFeed d={d} />
       <NewForYou d={d} />
       <FollowedRows d={d} />
       <SubGenreRows d={d} />
@@ -168,7 +170,6 @@ function FilmHome({ d }: { d: FilmData }) {
   );
 }
 
-/** Out in the last four months, ranked for you. */
 /**
  * New and upcoming: what came out in the last four months (best match first, with its date), and what is coming,
  * by month, with a countdown and a mark on what is already on your list.

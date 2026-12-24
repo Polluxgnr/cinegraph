@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useT } from "@/lib/i18n";
+import { languageName, useT } from "@/lib/i18n";
 
 import { useMemo, useState } from "react";
 import RecCard from "@/components/RecCard";
@@ -19,9 +19,9 @@ import { decadeOf, decadesIn, FAMILIES, type Family, familyCounts, familyOf, gar
 import { crowdRating, minutesOf, normTitle } from "@/lib/text";
 import type { Rec } from "@/lib/engine/recommend";
 import { useDomain, useQueryParam, useSpace } from "@/lib/hooks";
-import { LANG_NAMES } from "@/lib/text";
 import type { Entity } from "@/lib/types";
 import { useRecs } from "@/lib/useRecs";
+import WideResults from "@/components/WideTitles";
 import { channelOf, useSubs } from "@/components/VideoHub";
 import { ALLERGEN_ICON, type Allergen, allergensOf, type Effort, effortOf, fridgeMatch, fridgeTerms, timeOf } from "@/lib/recipe";
 
@@ -285,7 +285,8 @@ export default function Discover() {
           </div>
         ) : <RecCard key={r.entity.key} r={r} />) : Array.from({ length: 12 }).map((_, i) => <div key={i} className="card aspect-[2/3] animate-pulse" />)}
       </div>
-      {recs && !recs.length && <p className="text-muted">{T("Nothing matches these filters.")}</p>}
+      {recs && !recs.length && <p className="text-muted">{T(isFilm && words.length ? "Nothing in the main catalogue." : "Nothing matches these filters.")}</p>}
+      {isFilm && words.length > 0 && <WideResults d={d} q={q} kind={kind} />}
     </div>
   );
 }
@@ -353,7 +354,7 @@ function FilmFilters({ T, kind, setKind, tags, tag, setTag, d, sub, setSub, more
     ...sub.map((id) => [T(d?.subgenres.find((s) => s.id === id)?.label ?? id), () => setSub(sub.filter((x) => x !== id))] as [string, () => void]),
     ...(v.maxRt ? [[LENGTHS.find(([m]) => m === v.maxRt)?.[1] ?? "", () => set.maxRt(null)] as [string, () => void]] : []),
     ...(v.decade ? [[T("{n}s", { n: v.decade }), () => set.decade(null)] as [string, () => void]] : []),
-    ...(v.lang ? [[`VO ${LANG_NAMES[v.lang] ?? v.lang}`, () => set.lang(null)] as [string, () => void]] : []),
+    ...(v.lang ? [[`VO ${languageName(v.lang)}`, () => set.lang(null)] as [string, () => void]] : []),
     ...(v.group ? [[T(GROUPS.find((g) => g.id === v.group)?.label ?? v.group), () => set.group(null)] as [string, () => void]] : []),
     ...(v.anim ? [[T(ANIM.find(([a]) => a === v.anim)![1]), () => set.anim(null)] as [string, () => void]] : []),
   ];
@@ -396,7 +397,7 @@ function FilmFilters({ T, kind, setKind, tags, tag, setTag, d, sub, setSub, more
           </Line>
           <Line label={T("Original language")}>
             <button className="chip text-xs" data-on={!v.lang} onClick={() => set.lang(null)}>{T("Any")}</button>
-            {langs.map((l) => <button key={l} className="chip text-xs" data-on={v.lang === l} onClick={() => set.lang(v.lang === l ? null : l)}>{LANG_NAMES[l] ?? l}</button>)}
+            {langs.map((l) => <button key={l} className="chip text-xs" data-on={v.lang === l} onClick={() => set.lang(v.lang === l ? null : l)}>{languageName(l)}</button>)}
           </Line>
           <Line label={T("Collections")}>
             {GROUPS.map((g) => <button key={g.id} className="chip text-xs" data-on={v.group === g.id} onClick={() => set.group(v.group === g.id ? null : g.id)}>{g.id === "new" ? "✨ " : ""}{T(g.label)}</button>)}

@@ -868,6 +868,66 @@ test.describe("whole cast", () => {
   });
 });
 
+test.describe("nearly every film", () => {
+  test.use({ serviceWorkers: "block" });
+  const ID = 900001; // shard 1 of 4
+  const NOLAN = { id: ID, k: "movie", t: "Quuxville Nights", y: 2028, d: "2028-03-01", vc: 12, rt: 95, g: ["Drama"], ov: "A night in Quuxville.", x: { tm: 990001 },
+    cast: [[900000, "Ann Light", "Mary", null]], crew: [[525, "Christopher Nolan", "Director", null]] };
+
+  /** What the pipeline adds for one little-known film by Christopher Nolan. */
+  async function mockWide(page: Page) {
+    const names = (await (await page.request.get("/data/films/people.json")).json()) as string[];
+    const nolan = names.indexOf("Christopher Nolan");
+    const row = [ID, 0, NOLAN.t, "Les Nuits de Quuxville", NOLAN.y, NOLAN.vc, 0, 0];
+    await page.route("https://query.wikidata.org/**", (r) => r.fulfill({ json: { results: { bindings: [] } } }));
+    await page.route("**/data/manifest.json*", async (r) => {
+      const m = await (await r.fetch()).json();
+      Object.assign(m.domains.films, { wide: 1, wide_shards: 4, filmo_shards: 4 });
+      await r.fulfill({ json: m });
+    });
+    await page.route("**/data/films/search/*.json*", (r) => (/s_(quu|nig|nui)\.json/.test(r.request().url()) ? r.fulfill({ json: [row] }) : r.fulfill({ status: 404, body: "" })));
+    await page.route("**/data/films/wide/*.json*", (r) => r.fulfill({ json: { [ID]: { ...NOLAN, pi: { 525: nolan } } } }));
+    await page.route("**/data/films/filmo/*.json*", (r) => r.fulfill({ json: { 525: [[...row, "Director", 990001]] } }));
+    await page.route("**/data/films/upcoming.json*", (r) => r.fulfill({ json: { titles: [], seasons: [], wide: [
+      { id: ID, k: "movie", t: NOLAN.t, y: NOLAN.y, d: NOLAN.d, g: NOLAN.g, p: [[nolan, "Director"]] }] } }));
+  }
+
+  test("a little-known title is found, opened, rated and kept in the library", async ({ page }) => {
+    await mockWide(page);
+    await open(page, "/discover/?d=films");
+    await page.getByRole("searchbox").fill("quuxville");
+    await page.getByTestId("wide-results").getByRole("link", { name: /Quuxville Nights/ }).click();
+    await expect(page.locator("h1")).toHaveText("Quuxville Nights");
+    await expect(page.getByText("A night in Quuxville.")).toBeVisible();
+    await expect(page.getByTestId("cast")).toContainText("Ann Light");
+    await page.evaluate(() => {
+      const w = window as unknown as { __saved: number };
+      w.__saved = 0;
+      window.addEventListener("cinegraph:saved", () => w.__saved++);
+    });
+    await page.getByRole("button", { name: "4 stars", exact: true }).click();
+    await page.waitForFunction(() => (window as unknown as { __saved: number }).__saved > 0);
+    await page.goto("/lists/?tab=library"); // a fresh start: the title is fetched again because it was rated
+    await page.getByRole("tab", { name: "What I've seen" }).click();
+    await expect(page.getByText("Quuxville Nights").first()).toBeVisible();
+  });
+
+  test("a director's page lists their whole career; their next film reaches the home page once followed", async ({ page }) => {
+    await mockWide(page);
+    await open(page, "/discover/?d=films");
+    await page.getByRole("searchbox").fill("christopher nolan");
+    await page.getByTestId("people-results").getByText("Christopher Nolan").click();
+    await expect(page.getByTestId("wide-title").filter({ hasText: "Quuxville Nights" })).toBeVisible();
+    await page.getByTestId("follow").click();
+    await expect(page.getByTestId("follow")).toHaveText(/Following/);
+    await page.getByRole("link", { name: "Home" }).filter({ visible: true }).first().click();
+    const release = page.getByTestId("feed").getByTestId("feed-item").filter({ hasText: "Quuxville Nights" });
+    await expect(release).toContainText("Directed by Christopher Nolan");
+    await release.getByRole("button", { name: "Add to my list" }).click();
+    await expect(release.getByRole("button", { name: "Remove from my list" })).toBeVisible();
+  });
+});
+
 test("people: found by last name, without accents or with a typo, then followed", async ({ page }) => {
   await open(page, "/people/");
   const box = page.getByRole("searchbox");

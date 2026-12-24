@@ -101,7 +101,7 @@ export interface FilmData extends DomainData {
 
 export interface SubGenre { id: string; family: string; label: string }
 
-function norms(m: QMatrix | null): Float32Array {
+export function norms(m: QMatrix | null): Float32Array {
   if (!m) return new Float32Array(0);
   const out = new Float32Array(m.rows);
   for (let i = 0; i < m.rows; i++) out[i] = m.norm(i) || 1;
@@ -343,6 +343,25 @@ export function loadFilms(): Promise<FilmData> {
     );
   }
   return retriable("films") as Promise<FilmData>;
+}
+
+/* Titles fetched one by one from the wide catalogue (lib/wide.ts) join the loaded films: pages listen to this. */
+let filmsVersion = 0;
+const filmsListeners = new Set<() => void>();
+export const filmsUpdates = {
+  version: () => filmsVersion,
+  subscribe: (fn: () => void) => {
+    filmsListeners.add(fn);
+    return () => filmsListeners.delete(fn);
+  },
+};
+export async function updateFilms(change: (d: FilmData) => FilmData): Promise<FilmData> {
+  const next = loadFilms().then(change);
+  cache.set("films", next);
+  const d = await retriable("films") as FilmData;
+  filmsVersion++;
+  filmsListeners.forEach((fn) => fn());
+  return d;
 }
 
 export function loadDomain(name: string): Promise<DomainData> {

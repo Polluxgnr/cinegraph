@@ -13,8 +13,9 @@ import { filmDetails, isFilmData, loadFilms, manifest } from "./data";
 import { DOMAIN } from "./domains";
 import { actionLabel } from "./domains";
 import { getState, recordFeedback, update, type Action } from "./store";
-import { normTitle } from "./text";
+import { normTitle, titlesOf } from "./text";
 import type { Entity } from "./types";
+import { findWide } from "./wide";
 
 function parseCSV(text: string): Record<string, string>[] {
   const rows: string[][] = [];
@@ -60,10 +61,7 @@ export async function importLetterboxd(file: File): Promise<ImportReport> {
   const d = await loadFilms();
   const byTitle = new Map<string, Entity[]>();
   for (const e of d.entities) {
-    for (const t of [e.title, e.film?.ot]) {
-      const k = normTitle(t);
-      if (k) byTitle.set(k, [...(byTitle.get(k) ?? []), e]);
-    }
+    for (const k of titlesOf(e)) byTitle.set(k, [...(byTitle.get(k) ?? []), e]);
   }
   const find = (name: string, year: string): Entity | undefined => {
     const c = byTitle.get(normTitle(name)) ?? [];
@@ -75,26 +73,26 @@ export async function importLetterboxd(file: File): Promise<ImportReport> {
     return f ? parseCSV(await f.async("string")) : [];
   };
   const rep: ImportReport = { matched: 0, total: 0, unmatched: [] };
-  const apply = (rows: Record<string, string>[], action: (r: Record<string, string>) => { action: Action; rating?: number }) => {
+  const apply = async (rows: Record<string, string>[], action: (r: Record<string, string>) => { action: Action; rating?: number }) => {
     for (const r of rows) {
       rep.total++;
-      const e = find(r.Name, r.Year);
-      if (!e) {
+      const key = find(r.Name, r.Year)?.key ?? await findWide(r.Name, false, +r.Year || undefined);
+      if (!key) {
         rep.unmatched.push(`${r.Name} (${r.Year})`);
         continue;
       }
       rep.matched++;
       const a = action(r);
-      recordFeedback({ key: e.key, domain: "films", ...a, source: "letterboxd", at: Date.parse(r.Date) || Date.now() });
+      recordFeedback({ key, domain: "films", ...a, source: "letterboxd", at: Date.parse(r.Date) || Date.now() });
     }
   };
-  apply(await read("watched.csv"), () => ({ action: "liked" }));
-  apply(await read("ratings.csv"), (r) => {
+  await apply(await read("watched.csv"), () => ({ action: "liked" }));
+  await apply(await read("ratings.csv"), (r) => {
     const rating = parseFloat(r.Rating);
     return { action: rating >= 4.5 ? "loved" : rating >= 3.5 ? "liked" : rating >= 2.5 ? "ok" : "disliked", rating };
   });
-  apply(await read("likes/films.csv"), () => ({ action: "loved" }));
-  apply(await read("watchlist.csv"), () => ({ action: "want" }));
+  await apply(await read("likes/films.csv"), () => ({ action: "loved" }));
+  await apply(await read("watchlist.csv"), () => ({ action: "want" }));
   return rep;
 }
 

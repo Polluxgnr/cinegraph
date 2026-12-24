@@ -29,6 +29,19 @@ export function translate(lang: Lang, en: string, vars?: Record<string, string |
 /** Outside React (engine explanations, exports). */
 export const t = (en: string, vars?: Record<string, string | number>) => translate(currentLang(), en, vars);
 
+/** "FR" -> "France", in the interface language; the code itself when nobody knows it. */
+const named = (type: "language" | "region", code: string) => {
+  try {
+    const name = new Intl.DisplayNames([currentLang()], { type }).of(code) ?? code;
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  } catch {
+    return code;
+  }
+};
+export const countryName = (code: string) => named("region", code);
+export const languageName = (code: string) => named("language", code);
+export const dateLocale = () => (currentLang() === "fr" ? "fr-FR" : "en-GB");
+
 const noop = () => () => {};
 /** False while React hydrates the pre-rendered (English) HTML, true right after. */
 function useHydrated(): boolean {
@@ -48,7 +61,7 @@ export function useT() {
 
 /** Synopsis in the interface language (TMDB French synopsis when there is one). */
 export function filmOverview(f: { ov?: string; ovf?: string }, lang: Lang = currentLang()): string | undefined {
-  return lang === "fr" && f.ovf ? f.ovf : f.ov;
+  return (lang === "fr" && f.ovf) || f.ov || f.ovf;
 }
 
 /** An item's description in the interface language (places carry a French one from Wikidata). */

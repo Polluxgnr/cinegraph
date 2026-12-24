@@ -10,7 +10,7 @@ import { detailHref } from "@/components/RecCard";
 import { loadSpace as loadDomain } from "@/lib/custom";
 import type { DomainData } from "@/lib/data";
 import { actionLabel, DOMAIN } from "@/lib/domains";
-import { useQueryParam, useSpace } from "@/lib/hooks";
+import { useFilmsVersion, useQueryParam, useSpace } from "@/lib/hooks";
 import { scoreOne } from "@/lib/engine/recommend";
 import { type Feedback, getState, type ListEntry, recordFeedback, setList, useLoaded, useStore } from "@/lib/store";
 import LibraryPanel from "@/components/LibraryPanel";
@@ -57,6 +57,10 @@ export default function Lists() {
   useEffect(() => {
     domains.filter((d) => !data[d]).forEach((d) => loadDomain(d).then((dd) => setData((x) => ({ ...x, [d]: dd }))).catch(() => {}));
   }, [domains, data]);
+  const version = useFilmsVersion(true);
+  useEffect(() => {
+    if (version) void loadDomain("films").then((films) => setData((x) => (x.films ? { ...x, films } : x))).catch(() => {});
+  }, [version]);
 
   const items = useMemo(() => {
     if (!loaded) return [];

@@ -5,11 +5,13 @@ import { motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { Face } from "@/components/CastStrip";
 import RecCard, { detailHref } from "@/components/RecCard";
+import { TITLE_GRID, TitleTile } from "@/components/WideTitles";
 import { type FilmData, isFilmData } from "@/lib/data";
 import { useDomain, useQueryParam } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { type Bio, careerInCatalog, personBio, personIndex, personMeta, type PersonMeta, type Role, rowOfTmdb, wikidataCareer, type Work } from "@/lib/people";
 import { setFollow } from "@/lib/follow";
+import { type FilmoRow, filmography, rowEntity, type WideRow } from "@/lib/wide";
 import { useStore } from "@/lib/store";
 import { crowdRating } from "@/lib/text";
 import { useRecs } from "@/lib/useRecs";
@@ -35,6 +37,7 @@ export default function PersonPage() {
 }
 
 type Sort = "match" | "newest" | "rating";
+const FIRST_FILMS = 24;
 
 /** `idx` is missing for someone the catalogue's list doesn't hold: `tm` and `img` (TMDB id and photo) stand in. */
 function Person({ d, idx, name, from, tm, img }: { d: FilmData; idx?: number; name: string; from?: string; tm?: number; img?: string }) {
@@ -42,6 +45,8 @@ function Person({ d, idx, name, from, tm, img }: { d: FilmData; idx?: number; na
   const [meta, setMeta] = useState<PersonMeta>({ tm, img });
   const [bio, setBio] = useState<Bio | null | undefined>(undefined);
   const [works, setWorks] = useState<Work[] | null>(null);
+  const [films, setFilms] = useState<FilmoRow[]>([]); // TMDB's own list, beyond the main catalogue
+  const [allFilms, setAllFilms] = useState(false);
   const [role, setRole] = useState<Role | "All">("All");
   const [sort, setSort] = useState<Sort>("match");
   const follow = useStore((s) => s.settings.following?.[name]);
@@ -51,6 +56,7 @@ function Person({ d, idx, name, from, tm, img }: { d: FilmData; idx?: number; na
     (idx != null ? personMeta(idx) : Promise.resolve({ tm, img })).then(async (m: PersonMeta) => {
       if (!live) return;
       setMeta(m);
+      if (m.tm) void filmography(m.tm).then((f) => live && setFilms(f));
       const b = await personBio(m, name).catch(() => null);
       if (!live) return;
       setBio(b);
@@ -86,7 +92,10 @@ function Person({ d, idx, name, from, tm, img }: { d: FilmData; idx?: number; na
     return r;
   }, [recs, sort]);
 
+  const more = films.filter((f) => !keys.has(`films:${f[0]}`));
+  const listed = new Set(more.map((f) => `${f[1] ? "tv" : "movie"}:${f[9]}`));
   const others = (works ?? [])
+    .filter((w) => !(w.tmdb && listed.has(`${w.tv ? "tv" : "movie"}:${w.tmdb}`)))
     .filter((w) => !(w.tmdb && rowOfTmdb(d, w.tmdb, w.tv) != null && keys.has(d.entities[rowOfTmdb(d, w.tmdb, w.tv)!].key)))
     .sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
   const photo = meta.img ? meta : bio?.image ? { img: bio.image } : meta;
@@ -144,6 +153,12 @@ function Person({ d, idx, name, from, tm, img }: { d: FilmData; idx?: number; na
 
       <section className="space-y-3">
         <h2 className="font-display text-2xl md:text-3xl">{T("Whole career")}</h2>
+        {more.length > 0 && (
+          <div className="space-y-3 pb-4" data-testid="filmography">
+            <div className={TITLE_GRID}>{(allFilms ? more : more.slice(0, FIRST_FILMS)).map((f) => <TitleTile key={f[0]} e={rowEntity(f.slice(0, 8) as WideRow)} note={T(f[8].split(", ")[0])} />)}</div>
+            {more.length > FIRST_FILMS && <button className="btn-ghost px-3 py-1.5 text-sm" aria-expanded={allFilms} onClick={() => setAllFilms(!allFilms)}>{allFilms ? T("Show less") : T("Show all {n}", { n: more.length })}</button>}
+          </div>
+        )}
         <p className="text-xs text-muted">{T("As Wikidata records it. Titles in the catalogue open their page; the others open Wikidata.")}</p>
         {works === null ? <div className="card h-40 animate-pulse" /> : !others.length ? <p className="text-sm text-muted">{T("Nothing more on record.")}</p> : (
           <ol className="grid gap-x-6 sm:grid-cols-2">

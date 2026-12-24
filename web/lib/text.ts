@@ -32,11 +32,8 @@ export function fmtRuntime(min?: number | null): string {
   return h ? `${h}h${String(min % 60).padStart(2, "0")}` : `${min} min`;
 }
 
-export const LANG_NAMES: Record<string, string> = {
-  en: "English", fr: "Français", ko: "한국어 (Korean)", ja: "日本語 (Japanese)", es: "Español", de: "Deutsch",
-  it: "Italiano", he: "עברית (Hebrew)", da: "Dansk", sv: "Svenska", no: "Norsk", zh: "中文 (Chinese)",
-  hi: "हिन्दी (Hindi)", pt: "Português", ru: "Русский", tr: "Türkçe", pl: "Polski", nl: "Nederlands",
-};
+/** Every name a film goes by, normalised: shown, English, French, original. */
+export const titlesOf = (e: Entity): string[] => [...new Set([e.title, e.film?.t, e.film?.tf, e.film?.ot].map(normTitle).filter(Boolean))];
 
 /** 1234567 -> "1.2M", 45200 -> "45k". */
 export function compact(n: number): string {
