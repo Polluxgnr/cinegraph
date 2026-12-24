@@ -126,13 +126,13 @@ def test_export_writes_titles_search_filmographies_and_feed(tmp_path, monkeypatc
     first = read("wide/0.json")["4096"]
     assert (first["t"], first["tf"], first["x"], first["pi"]) == ("Little Fugitive", "Le Petit Fugitif", {"tm": 1}, {"900": 7})
     assert first["e"] and len(list((tmp_path / "wide").iterdir())) == 4096
-    assert read("search/s_fug.json") == [[4096, 0, "Little Fugitive", "Le Petit Fugitif", 1953, 50, 0]]
+    assert read("search/s_fug.json") == [[4096, 0, "Little Fugitive", "Le Petit Fugitif", 1953, 50, 0, 0]]
     assert read("search/s_pet.json") == read("search/s_lit.json") == read("search/s_fug.json")
-    assert [(r[0], r[7]) for r in read(f"filmo/{900 % 2048}.json")["900"]] == [(4, "Director"), (1, "Director, Writer"), (5, ""), (4096, "Director")]
+    assert [(r[0], r[8]) for r in read(f"filmo/{900 % 2048}.json")["900"]] == [(4, "Director"), (1, "Director, Writer"), (5, ""), (4096, "Director")]
     feed = read("upcoming.json")
     assert feed["titles"] == [{"id": 10, "d": "2027-02-03", "fr": 1}]
     assert feed["seasons"] == [{"id": 11, "s": 2, "d": "2027-03-01"}]
-    assert {r["id"] for r in feed["wide"]} == {1, 3, 4}  # known people, a saga or a lot of talk; the unknown one stays out
+    assert {r["id"] for r in feed["wide"]} == {1, 4}  # known people or a saga
     rama = next(r for r in feed["wide"] if r["id"] == 1)
     assert (rama["d"], rama["fr"], rama["saga"], rama["p"]) == ("2027-06-09", 1, [10], [[7, "Director, Writer"]])
 

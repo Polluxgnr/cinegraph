@@ -100,6 +100,6 @@ def test_from_tmdb_lists_to_files(testdb, tmp_path):  # noqa: F811
     info = ew.export_wide(tmp_path, core, {1: 0, 2: 1}, write, project)
     assert info["wide"] == 2 and seen["shape"][1] == 384
     hits = json.loads((tmp_path / "search" / "s_obs.json").read_text("utf-8"))
-    assert hits == [[ids[50], 0, "Obscure", 0, 1975, 12, "/50.jpg"]]
+    assert hits == [[ids[50], 0, "Obscure", 0, 1975, 12, "/50.jpg", 0]]
     made = json.loads((tmp_path / "filmo" / "1.json").read_text("utf-8"))["1"]
-    assert [(r[2], r[7]) for r in made] == [("Premier Court", "Director"), ("Obscure", "Director")]
+    assert [(r[2], r[8]) for r in made] == [("Premier Court", "Director"), ("Obscure", "Director")]

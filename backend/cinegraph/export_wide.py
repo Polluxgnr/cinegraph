@@ -4,8 +4,8 @@
                                           `cast` / `crew` as [tmdb id, name, character or jobs, photo], `pi` = tmdb id -> index
                                           in people.json for the names already there, `e` = int8 content vector (base64)
   films/search/s_<first letters>.json     rows of every title with a word starting so: [id, 0 film | 1 series, title, French
-                                          title or 0, year, votes, poster]
-  films/filmo/<person % FILMO_SHARDS>.json  {tmdb person id: rows + [role]} for the people the app knows by name
+                                          title or 0, year, votes, poster, original title or 0]
+  films/filmo/<person % FILMO_SHARDS>.json  {tmdb person id: rows + [jobs or "" for an actor, tmdb id]} for the people the app knows by name
   films/upcoming.json                     what is just out, dated or announced, and new seasons of the main catalogue's series
 """
 from __future__ import annotations
@@ -31,7 +31,6 @@ WIDE_SHARDS = 4096   # about 50 titles a file
 FILMO_SHARDS = 2048
 PREFIX = 3           # letters of a word that name its search file
 RECENT, UPCOMING_CAP = 60, 4000
-MIN_POPULARITY = 4.0  # a release nobody the app knows works on must at least be talked about
 SMALL_WORDS = frozenset("the a an of and in on to le la les l de du des d un une et en au aux el los las der die das il lo".split())
 _WORD = re.compile(r"[a-z0-9]+")
 
@@ -48,7 +47,9 @@ def prefixes(*names: str | None) -> set[str]:
 
 def _row(r: dict, d: dict) -> list:
     title = d.get("t") or d["tf"]
-    return [r["id"], int(r["kind"] == "tv"), title, d["tf"] if d.get("tf") and d["tf"] != title else 0, d.get("y") or 0, r["votes"], d.get("img") or 0]
+    original = d.get("ot") if words(d.get("ot")) else None  # nobody types a Japanese title here
+    return [r["id"], int(r["kind"] == "tv"), title, d["tf"] if d.get("tf") and d["tf"] != title else 0, d.get("y") or 0, r["votes"],
+            d.get("img") or 0, original if original and original not in (title, d.get("tf")) else 0]
 
 
 def _roles(d: dict) -> dict[int, str]:
@@ -105,7 +106,8 @@ def upcoming(core: list[dict], today: dt.date) -> dict[str, list]:
 
 
 def _release(r: dict, d: dict, first: str, people: dict[int, int], sagas: dict[str, list[int]]) -> dict | None:
-    """A wide title for the feed, when it may matter to someone: people the app knows, a saga, or enough talk."""
+    """A wide title for the feed, when it may matter to someone: people the app knows, or a saga. (What everybody waits
+    for is in the main catalogue already, see `promote`.)"""
     date = release_day(d.get("d"), d.get("frd"))
     if date and date < first:
         return None
@@ -115,10 +117,10 @@ def _release(r: dict, d: dict, first: str, people: dict[int, int], sagas: dict[s
     saga = sagas.get(f"tmdb:{d['coll']}") if d.get("coll") else None
     if not date and (d.get("st") in ("Released", "Canceled", "Ended") or not makers):
         return None
-    if not (makers or cast or saga) and r["popularity"] < MIN_POPULARITY:
+    if not (makers or cast or saga):
         return None
     out = {"id": r["id"], "k": r["kind"], "t": d["t"], "tf": d.get("tf"), "y": d.get("y"), "d": date, "fr": 1 if date and date == d.get("frd") else None, "img": d.get("img"),
-           "g": d.get("g"), "pop": d.get("pop"), "blk": d.get("blk"), "p": makers + cast, "saga": saga, "e": d.get("e")}
+           "g": d.get("g"), "blk": d.get("blk"), "p": makers + cast, "saga": saga}
     return {k: v for k, v in out.items() if v not in (None, [], "")}
 
 
@@ -151,7 +153,7 @@ def export_wide(fd: Path, core: list[dict], people: dict[int, int], write: Calla
                 search[p].append(row)
             for pid, jobs in _roles(d).items():
                 if pid in people:
-                    filmo[pid % FILMO_SHARDS][pid].append([*row, jobs])
+                    filmo[pid % FILMO_SHARDS][pid].append([*row, jobs, r["tmdb_id"]])
             release = _release(r, r["data"] | d | {"coll": r["data"].get("coll")}, first, people, sagas)
             if release:
                 releases.append((r["popularity"] + 20 * bool(release.get("saga")), release))
