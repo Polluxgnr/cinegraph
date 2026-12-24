@@ -13,9 +13,8 @@
  * p_seen is how likely you are to know the title at all (lib/engine/known.ts).
  */
 import { pKnown } from "./known";
-import { isFilmData, type DomainData } from "../data";
+import type { DomainData } from "../data";
 import { ACTION_VALUE, type State } from "../store";
-import type { Entity } from "../types";
 import { inverseSPD, projection } from "./linalg";
 import { blocked, context, type Rec, scoreOne } from "./recommend";
 
@@ -52,7 +51,7 @@ export interface Card {
   info: { uncertainty: number; coverage: number; pSeen: number; labels: number };
 }
 
-export function nextCard(d: DomainData, s: State, skip: Set<string> = new Set(), rnd = Math.random, accept?: (e: Entity) => boolean): Card | null {
+export function nextCard(d: DomainData, s: State, skip: Set<string> = new Set(), rnd = Math.random): Card | null {
   const red = reduced(d);
   if (!red) return null;
   const { Z } = red;
@@ -78,28 +77,12 @@ export function nextCard(d: DomainData, s: State, skip: Set<string> = new Set(),
   const v = n < 10 ? 0.8 : 0.4;
   const x = Math.min(1.2, n / 40); // exploitation grows with what we know
 
-  // alternate films / series to keep the profile balanced
-  let kindWanted: string | null = null;
-  if (isFilmData(d)) {
-    const answeredKinds = [...profile.answered].map((k) => d.entities[d.index.get(k) ?? 0]?.film?.k);
-    const nm = answeredKinds.filter((k) => k === "movie").length;
-    const nt = answeredKinds.filter((k) => k === "tv").length;
-    // soft balance: only steer when one kind dominates (you may simply know many more films than series)
-    if (nm + nt >= 10 && Math.max(nm, nt) / (nm + nt) > 0.7) kindWanted = nt < nm ? "tv" : "movie";
-  }
-
   // candidate pool: the 1500 you most likely know, unanswered (fast, and these are the ones you can judge)
-  let rows: number[] = [];
+  const rows: number[] = [];
   for (let i = 0; i < d.entities.length; i++) {
     const e = d.entities[i];
     if (profile.answered.has(e.key) || skip.has(e.key) || blocked(e, s)) continue;
-    if (accept && !accept(e)) continue; // your swipe filters
     rows.push(i);
-  }
-  if (kindWanted) {
-    // the balance never empties a deck your filters already narrowed
-    const balanced = rows.filter((i) => d.entities[i].film?.k === kindWanted);
-    if (balanced.length >= 30) rows = balanced;
   }
   rows.sort((a, b) => known(b) - known(a)); // the titles you have most likely seen
   const pool = rows.slice(0, 1500);

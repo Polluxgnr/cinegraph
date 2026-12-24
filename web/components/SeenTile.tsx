@@ -14,14 +14,21 @@ import type { Entity } from "@/lib/types";
  * A poster you tick: one tap says "seen" (tap again to take it back), then a second tap underneath says how it was.
  * Rating is optional: a ticked title counts in your library either way.
  */
-export default function SeenTile({ e, note, current = false }: { e: Entity; note?: string; current?: boolean }) {
+export default function SeenTile({ e, note, current = false, verdicts = true, onTick }: {
+  e: Entity; note?: string; current?: boolean;
+  /** false: only the tick, for a wall where rating comes afterwards */
+  verdicts?: boolean;
+  onTick?: (key: string, on: boolean) => void;
+}) {
   const T = useT();
   const action = useStore((s) => s.feedback[e.key]?.action);
   const seen = isDone(action);
   const out = isOut(e);
   const tap = () => {
-    if (!seen) markSeen([e.key], e.domain);
-    else if (action === "seen") forgetAnswer(e.key);
+    if (seen && action !== "seen") return; // a verdict isn't taken back by a stray tap
+    if (seen) forgetAnswer(e.key);
+    else markSeen([e.key], e.domain);
+    onTick?.(e.key, !seen);
   };
   return (
     <div className="min-w-0" data-testid="seen-tile" data-seen={seen}>
@@ -32,7 +39,7 @@ export default function SeenTile({ e, note, current = false }: { e: Entity; note
         {seen && <span className="absolute inset-0 bg-bg/45" />}
         {seen && <span aria-hidden className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-like text-sm font-bold text-black">✓</span>}
       </button>
-      {seen ? (
+      {seen && verdicts ? (
         <div className="mt-1.5 grid grid-cols-4 gap-1" role="group" aria-label={T("How was it?")}>
           {VERDICTS.map(([a, icon, label]) => {
             const on = action === a || (a === "loved" && action === "fav") || (a === "disliked" && action === "dropped");

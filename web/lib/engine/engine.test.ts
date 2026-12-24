@@ -136,14 +136,6 @@ describe("active learning deck", () => {
     for (let i = 0; i < 5; i++) expect(s.feedback[nextCard(d, s, new Set(), rng(i + 5))!.rec.entity.key]).toBeUndefined();
   });
 
-  it("steers towards series only when films dominate the answers", () => {
-    const d = world();
-    const films = d.entities.map((e, i) => [i, e.film!.k] as const).filter(([, k]) => k === "movie").map(([i]) => i).slice(0, 10);
-    if (films.length < 10) return; // the synthetic world is too small to dominate
-    const s = withAnswers(films.map((i) => [i, "liked"] as [number, "liked"]));
-    expect(nextCard(d, s, new Set(), rng(3))!.rec.entity.film!.k).toBe("tv");
-  });
-
   it("explores the unvisited cluster early on", () => {
     const d = world();
     const s = withAnswers([[0, "loved"], [2, "loved"], [4, "liked"], [6, "loved"], [8, "liked"]]); // all crime

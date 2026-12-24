@@ -1,33 +1,38 @@
 "use client";
 
-import { filmOverview, useT, itemDescription } from "@/lib/i18n";
+import { useT, itemDescription } from "@/lib/i18n";
 
 import { animate, motion, useMotionValue, useTransform } from "motion/react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import FilmWall from "@/components/FilmWall";
 import AnswerPanel from "@/components/AnswerPanel";
 import MediaPreview from "@/components/MediaPreview";
 import EntityImage from "@/components/EntityImage";
 import Match from "@/components/Match";
 import { detailHref, Progress } from "@/components/RecCard";
-import type { DomainData, FilmData } from "@/lib/data";
 import { isFilmData } from "@/lib/data";
 import { DOMAIN } from "@/lib/domains";
 import { calibration, type Card, nextCard } from "@/lib/engine/active";
-import { swipeMatcher } from "@/lib/engine/swipeFilter";
-import SwipeFiltersBar from "@/components/SwipeFilters";
 import { answer } from "@/lib/engine/learn";
 import { useDomain, useSpace } from "@/lib/hooks";
-import { type Action, getState, setSettings, undoLast, useLoaded, useStore } from "@/lib/store";
-import { fmtRuntime, LANG_NAMES } from "@/lib/text";
-import { useFilmDetails } from "@/lib/useFilmDetails";
+import { type Action, getState, undoLast, useLoaded, useStore } from "@/lib/store";
 
 const THRESHOLD = 110;
 
 export default function SwipePage() {
   const space = useSpace();
   const loaded = useLoaded();
+  if (space === "films") return loaded ? <Wall /> : null;
   return <div className="mx-auto max-w-md">{loaded && <Deck key={space} domain={space} />}</div>;
+}
+
+/** Most films one hasn't seen, so a card at a time wastes answers: films get a wall of posters instead. */
+function Wall() {
+  const T = useT();
+  const { data, error } = useDomain("films");
+  if (error) return <p className="card p-4 text-sm text-nope">{T("Couldn't load")} {T("Films & series")}: {error}</p>;
+  return data && isFilmData(data) ? <FilmWall d={data} /> : <div className="h-96 animate-pulse rounded-2xl bg-panel" />;
 }
 
 function Deck({ domain }: { domain: string }) {
@@ -47,13 +52,10 @@ function Deck({ domain }: { domain: string }) {
   const unseenO = useTransform(y, [20, THRESHOLD], [0, 1]);
   const [unseenMode, setUnseenMode] = useState(false);
 
-  const swipeFilters = useStore((s) => s.settings.swipeFilters);
-  const platforms = useStore((s) => s.settings.platforms);
-  const accept = useMemo(() => (d && isFilmData(d) ? swipeMatcher(swipeFilters, platforms, d) : undefined), [d, swipeFilters, platforms]);
   const card: Card | null = useMemo(
-    () => (d && loaded ? nextCard(d, getState(), skip, Math.random, accept) : null),
+    () => (d && loaded ? nextCard(d, getState(), skip) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [d, loaded, version, skip, accept],
+    [d, loaded, version, skip],
   );
   const cal = useMemo(() => (d ? calibration(d, getState()) : 0), [d, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const cfg = DOMAIN[domain];
@@ -109,7 +111,6 @@ function Deck({ domain }: { domain: string }) {
       <div className="relative z-30 mb-2 w-full md:mb-4">
         <div className="flex items-center justify-between gap-2">
           <h1 className="font-display text-xl md:text-3xl">{cfg?.emoji} {T(cfg?.label ?? "")}</h1>
-          {d && isFilmData(d) && <SwipeFiltersBar d={d} />}
           <span className="text-xs text-muted">{card ? T(card.info.labels === 1 ? "{n} answer" : "{n} answers", { n: card.info.labels }) : ""}</span>
         </div>
         <Progress className="mt-1.5 md:mt-2" value={cal} />
@@ -153,7 +154,7 @@ function Deck({ domain }: { domain: string }) {
           >
             <EntityImage e={e} aspect={cfg?.aspect === "2/3" ? "2/3" : "4/3"} className="h-full" big bare />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/85 to-transparent p-4 pt-20 md:p-5 md:pt-24">
-              <CardMeta d={d!} card={card!} />
+              <CardMeta card={card!} />
             </div>
             <div className="absolute right-3 top-3 z-10 flex justify-end"><MediaPreview e={e} /></div>
             <Stamp o={likeO} text="LIKED" color="var(--like)" className="left-5 top-6 -rotate-12" />
@@ -161,11 +162,6 @@ function Deck({ domain }: { domain: string }) {
             <Stamp o={loveO} text="LOVED" color="var(--love)" className="left-1/2 top-1/3 -translate-x-1/2" />
             <Stamp o={unseenO} text={cfg?.unseen?.toUpperCase() || "SKIP"} color="var(--unseen)" className="left-1/2 top-10 -translate-x-1/2" />
           </motion.div>
-        ) : d && accept ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-3xl border border-line bg-panel p-6 text-center">
-            <p className="text-sm text-muted">{T("Nothing matches these filters.")}</p>
-            <button className="btn px-3 py-1.5 text-sm" onClick={() => setSettings({ swipeFilters: {} })}>{T("Reset filters")}</button>
-          </div>
         ) : (
           <div className="absolute inset-0 animate-pulse rounded-3xl bg-panel-2" />
         )}
@@ -205,29 +201,8 @@ function Deck({ domain }: { domain: string }) {
   );
 }
 
-function CardMeta({ d, card }: { d: DomainData; card: Card }) {
-  const T = useT();
+function CardMeta({ card }: { card: Card }) {
   const e = card.rec.entity;
-  const f = e.film;
-  useFilmDetails(f);
-  if (f && isFilmData(d)) {
-    const fd = d as FilmData;
-    const names = (ids?: number[], n = 3) => (ids ?? []).slice(0, n).map((i) => fd.people[i]).join(", ");
-    const head = [f.k === "tv" ? T("Series") : T("Film"), f.y, f.k === "tv" ? (f.ns ? T(f.ns === 1 ? "{n} season" : "{n} seasons", { n: f.ns }) : "") : fmtRuntime(f.rt), f.lang ? `${T("VO")} ${LANG_NAMES[f.lang] ?? f.lang}` : ""];
-    return (
-      <>
-        <p className="text-[11px] uppercase tracking-[0.18em] text-white/60">{head.filter(Boolean).join(" · ")}</p>
-        <h2 className="font-display text-2xl leading-tight text-white md:text-3xl">{e.title}</h2>
-        <div className="mt-1"><Match p={card.rec.p} film={card.rec.entity.film} /></div>
-        <p className="mt-1 line-clamp-1 text-xs text-white/70">
-          {(f.g ?? []).slice(0, 3).map((g) => T(g)).join(" / ")}
-          {f.dir?.length ? ` · ${names(f.dir, 1)}` : f.cre?.length ? ` · ${names(f.cre, 1)}` : ""}
-        </p>
-        {f.cast?.length ? <p className="line-clamp-1 text-xs text-white/60">{names(f.cast, 3)}</p> : null}
-        {filmOverview(f) && <p className="mt-1 line-clamp-2 text-[13px] text-white/80 md:line-clamp-3">{filmOverview(f)}</p>}
-      </>
-    );
-  }
   return (
     <>
       <p className="text-[11px] uppercase tracking-[0.18em] text-white/60">{e.subtitle}</p>

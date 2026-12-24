@@ -22,7 +22,7 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: `${BASE}/icons/icon-maskable-512.png`, sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
-      { name: "Swipe", url: `${BASE}/swipe/` },
+      { name: "Rate", url: `${BASE}/swipe/` },
       { name: "Tonight", url: `${BASE}/#tonight` },
       { name: "Vault", url: `${BASE}/vault/` },
     ],

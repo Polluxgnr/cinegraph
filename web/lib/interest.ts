@@ -52,6 +52,37 @@ export function noteShown(keys: string[]) {
   }
 }
 
+// ---- posters you left alone on the wall of films: put away for four months, on this device only
+const PASSED_KEY = "cinegraph:passed";
+const PASSED_DAYS = 120;
+
+export function passed(day = today()): Set<string> {
+  try {
+    const all = JSON.parse(localStorage.getItem(PASSED_KEY) ?? "{}") as Record<string, number>;
+    return new Set(Object.keys(all).filter((k) => day - all[k] < PASSED_DAYS));
+  } catch {
+    return new Set();
+  }
+}
+
+export function notePassed(keys: string[], day = today()) {
+  try {
+    const all = JSON.parse(localStorage.getItem(PASSED_KEY) ?? "{}") as Record<string, number>;
+    const kept = Object.fromEntries(Object.entries(all).filter(([, d]) => day - d < PASSED_DAYS));
+    localStorage.setItem(PASSED_KEY, JSON.stringify({ ...kept, ...Object.fromEntries(keys.map((k) => [k, day])) }));
+  } catch {
+    /* private mode */
+  }
+}
+
+export function clearPassed() {
+  try {
+    localStorage.removeItem(PASSED_KEY);
+  } catch {
+    /* private mode */
+  }
+}
+
 /** How far each title steps back (in match points, 0 to 0.2): the first two days are free. Today's showing doesn't
  * count, so the page doesn't reshuffle under your eyes. */
 export function fatigue(shown = readShown(), day = today()): Map<string, number> {

@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { FilmData } from "./data";
 import { filmEntity } from "./data";
 import { recommend } from "./engine/recommend";
 import { swipeMatcher } from "./engine/swipeFilter";
-import { countShown, fatigue, pruneSignals } from "./interest";
-import { isOut, libraryCsv, libraryStats, likelySeen, owned, sagaRows, sortOwned } from "./library";
+import { clearPassed, countShown, fatigue, notePassed, passed, pruneSignals } from "./interest";
+import { isOut, libraryCsv, libraryStats, likelySeen, matchTitles, owned, sagaRows, sortOwned, unrated } from "./library";
 import { type Action, emptyState, type State } from "./store";
 import { subGenreCounts } from "./subgenres";
 import { merge } from "./sync";
@@ -60,6 +60,34 @@ describe("library", () => {
   it("offers the titles most people know first, never one that isn't out or already answered", () => {
     expect(likelySeen(d, memory([[1, "loved"]])).map((e) => e.title)).toEqual(["Other A", "Second", "Other B", "Show"]);
     expect(isOut(entities[2])).toBe(false);
+  });
+});
+
+describe("poster wall", () => {
+  it("finds a title by any of its words, accents and case aside, answered ones too", () => {
+    const s = memory([[1, "loved"]]);
+    expect(matchTitles(d, s, "othér", 10).map((e) => e.title)).toEqual(["Other A", "Other B"]);
+    expect(matchTitles(d, s, "FIRST", 10).map((e) => e.title)).toEqual(["First"]);
+    expect(matchTitles(d, s, "  ", 10)).toEqual([]);
+    expect(matchTitles(d, s, "other", 1)).toHaveLength(1);
+  });
+
+  it("queues what you've just ticked, then the older ones without a verdict", () => {
+    const s = memory([[1, "seen"], [2, "seen"], [4, "loved"], [5, "seen"], [6, "want"]]);
+    expect(unrated(d, s, ["films:1"])).toEqual(["films:1", "films:5", "films:2"]);
+    expect(unrated(d, memory([]))).toEqual([]);
+  });
+
+  it("puts the posters you left alone away for four months", () => {
+    const disk = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => disk.set(k, v), removeItem: (k: string) => disk.delete(k) });
+    notePassed(["films:1"], 100);
+    notePassed(["films:2"], 200);
+    expect([...passed(210)].sort()).toEqual(["films:1", "films:2"]);
+    expect([...passed(230)]).toEqual(["films:2"]);
+    clearPassed();
+    expect(passed(210).size).toBe(0);
+    vi.unstubAllGlobals();
   });
 });
 

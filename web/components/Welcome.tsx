@@ -35,7 +35,7 @@ export default function Welcome() {
     setHidden(true);
   };
   const steps: [string, string, string, boolean][] = [
-    ["Swipe 20 cards", "Seen it or not, loved it or not: every answer sharpens everything.", "/swipe/", answers >= 20],
+    ["Rate 20 titles", "Tap the posters you've seen, say how they were: every answer sharpens everything.", "/swipe/", answers >= 20],
     ["Turn on sync", "Keep your memory on your phone, tablet and laptop.", "/settings/#sync", synced],
     ["Bring your history", "Spotify, YouTube, Netflix, Letterboxd, Pinterest: minutes, not weeks.", "/import/", false],
   ];

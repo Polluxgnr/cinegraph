@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
+import FilmWall from "@/components/FilmWall";
 import SeenTile, { TILE_GRID } from "@/components/SeenTile";
 import SubGenrePicker from "@/components/SubGenrePicker";
 import type { FilmData } from "@/lib/data";
 import { swipeMatcher, type SwipeFilters } from "@/lib/engine/swipeFilter";
 import { useFilms } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
-import { type LibrarySort, libraryCsv, libraryStats, likelySeen, myStars, owned, sortOwned } from "@/lib/library";
+import { type LibrarySort, libraryCsv, libraryStats, myStars, owned, sortOwned } from "@/lib/library";
 import { getState, useLoaded, useStore } from "@/lib/store";
 import { normTitle } from "@/lib/text";
 import type { Entity } from "@/lib/types";
@@ -35,7 +35,7 @@ function Library({ d }: { d: FilmData }) {
                   className={`rounded-full px-4 py-1.5 transition ${shown === k ? "bg-accent font-medium text-bg" : "text-muted hover:text-ink"}`}>{T(l)}</button>
         ))}
       </div>
-      {shown === "mine" ? <Mine d={d} onAdd={() => setMode("add")} /> : <Add d={d} />}
+      {shown === "mine" ? <Mine d={d} onAdd={() => setMode("add")} /> : <FilmWall d={d} embedded />}
     </div>
   );
 }
@@ -128,42 +128,6 @@ function Mine({ d, onAdd }: { d: FilmData; onAdd: () => void }) {
       {(stats.unrated > 0 || unrated) && <button className="chip" data-on={unrated} onClick={() => setUnrated(!unrated)}>{T("To rate")} <span className="text-muted">{stats.unrated}</span></button>}
       {keys.length ? <div className={TILE_GRID}>{keys.slice(0, n).map((e) => <SeenTile key={e.key} e={e} />)}</div> : <p className="text-sm text-muted">{T("Nothing in your library matches.")}</p>}
       {keys.length > n && <button className="btn-ghost w-full" onClick={() => setN(n + PAGE)}>{T("Show more ({n} left)", { n: keys.length - n })}</button>}
-    </div>
-  );
-}
-
-function Add({ d }: { d: FilmData }) {
-  const T = useT();
-  const x = useFilters(d);
-  const { accept } = x;
-  const [n, setN] = useState(PAGE);
-  const [round, setRound] = useState(0);
-  const [startedWith] = useState(() => owned(d, getState()).length);
-  const added = useStore((s) => owned(d, s).length) - startedWith;
-  // most likely seen first; frozen until you ask for the next batch, so ticking never reshuffles the grid
-  const items = useMemo(() => likelySeen(d, getState(), accept), [d, accept, round]); // eslint-disable-line react-hooks/exhaustive-deps
-  const next = () => {
-    setRound(round + 1);
-    setN(PAGE);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-  return (
-    <div className="space-y-5">
-      <p className="max-w-prose text-sm text-muted">
-        {T("The titles you have most likely seen come first. Tap a poster to add it, then say how it was if you like.")}{" "}
-        <Link href="/lists/?tab=sagas" className="text-accent hover:underline">{T("Tick whole sagas instead")}</Link>
-      </p>
-      <Filters d={d} x={x} placeholder={T("Find a title, a director, an actor…")} />
-      {items.length ? <div className={TILE_GRID}>{items.slice(0, n).map((e) => <SeenTile key={e.key} e={e} />)}</div> : <p className="text-sm text-muted">{T("Nothing left to add with these filters.")}</p>}
-      {items.length > 0 && (
-        <div className="sticky bottom-20 z-20 flex items-center justify-between gap-3 rounded-2xl border border-line bg-panel-2 p-3 md:bottom-4">
-          <p className="text-sm" role="status" data-testid="added">{added > 0 ? T(added === 1 ? "{n} title added" : "{n} titles added", { n: added }) : T("Nothing added yet")}</p>
-          <div className="flex gap-2">
-            {items.length > n && <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => setN(n + PAGE)}>{T("Show more")}</button>}
-            {added > 0 && <button className="btn px-3 py-1.5 text-sm" onClick={next}>{T("Better guesses")}</button>}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

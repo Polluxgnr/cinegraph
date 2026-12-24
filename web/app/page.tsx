@@ -149,10 +149,10 @@ function FilmHome({ d }: { d: FilmData }) {
       {cal < 1 && (
         <Link href="/swipe/" className="card flex flex-wrap items-center gap-4 p-4 hover:border-accent">
           <div className="min-w-48 flex-1">
-            <p className="font-medium">{cal === 0 ? T("Teach it your taste: swipe 20 titles") : T("Keep swiping: picks get sharper")}</p>
+            <p className="font-medium">{cal === 0 ? T("Teach it your taste: tick what you've seen") : T("Rate a few more: picks get sharper")}</p>
             <Progress className="mt-2" value={cal} />
           </div>
-          <span className="btn">{T("Swipe")}</span>
+          <span className="btn">{T("Rate")}</span>
         </Link>
       )}
       <TonightPanel compact />

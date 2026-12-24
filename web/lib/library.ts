@@ -2,6 +2,7 @@
 import type { FilmData } from "./data";
 import { knownScores } from "./engine/known";
 import { isDone, type Feedback, type State } from "./store";
+import { normTitle } from "./text";
 import type { Collection, Entity } from "./types";
 
 /** One tap each, from best to worst, on a title you've seen. */
@@ -69,6 +70,29 @@ export function likelySeen(d: FilmData, s: State, accept: (e: Entity) => boolean
     if (!s.feedback[e.key] && isOut(e) && accept(e)) rows.push(i);
   });
   return rows.sort((a, b) => p[b] - p[a]).map((i) => d.entities[i]);
+}
+
+/** Titles whose name, director or main cast holds every word, the ones you most likely know first (seen ones too). */
+export function matchTitles(d: FilmData, s: State, q: string, limit: number): Entity[] {
+  const words = normTitle(q).split(" ").filter(Boolean);
+  if (!words.length) return [];
+  const p = knownScores(d, s);
+  const names = (e: Entity) => [...(e.film?.dir ?? []), ...(e.film?.cre ?? []), ...(e.film?.cast ?? []).slice(0, 6)].map((i) => d.people[i]).join(" ");
+  const hits: [number, number][] = [];
+  d.entities.forEach((e, i) => {
+    const title = normTitle(`${e.title} ${e.film?.t ?? ""} ${e.film?.tf ?? ""} ${e.film?.ot ?? ""}`);
+    // a word of the title counts more than a name in the cast
+    if (words.every((w) => title.includes(w))) hits.push([i, 1 + p[i]]);
+    else if (words.every((w) => title.includes(w) || normTitle(names(e)).includes(w))) hits.push([i, p[i]]);
+  });
+  return hits.sort((a, b) => b[1] - a[1]).slice(0, limit).map(([i]) => d.entities[i]);
+}
+
+/** Seen but never rated: `first` (what you've just ticked) before the older ones. */
+export function unrated(d: FilmData, s: Pick<State, "feedback">, first: string[] = []): string[] {
+  const open = Object.values(s.feedback).filter((f) => f.domain === "films" && f.action === "seen" && f.rating == null && d.index.has(f.key));
+  const now = new Set(first);
+  return [...open.filter((f) => now.has(f.key)), ...open.filter((f) => !now.has(f.key)).sort((a, b) => b.at - a.at)].map((f) => f.key);
 }
 
 export type SagaState = "all" | "started" | "todo" | "done";
