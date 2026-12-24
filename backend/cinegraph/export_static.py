@@ -6,6 +6,7 @@
   films/collections.json                franchises / sagas (Harry Potter, Star Wars...) in viewing order
   films/emb.i8 + films/emb.scale.f32    content embeddings, int8 + one float32 scale per row
   films/subgenres.json                  sub-genre names; each title's `sg` holds indexes into it
+  films/wide, search, filmo, upcoming   nearly everything else TMDB knows (export_wide.py)
   films/taste.i8 + films/taste.scale.f32  collaborative factors, rows aligned with taste.json `ids`: the first `real`
                                         come from MovieLens ratings (ALS), the others are predicted from content
   films/cf.i8  + films/cf.scale.f32     the rated ones only, for app versions from before `taste`
@@ -22,11 +23,13 @@ import logging
 import re
 from collections import defaultdict
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 
 from . import db
 from .config import REPO_ROOT
+from .export_wide import export_wide
 from .recsys import cf, filters, subgenres, universes
 from .recsys.coldcf import predict_factors
 
@@ -140,16 +143,24 @@ def split_catalog(catalog: list[dict], keys: list[str]) -> tuple[dict, dict]:
     return {"n": len(catalog), "cols": cols}, {"n": len(catalog), "cols": extra}
 
 
-def reduce_dims(m: np.ndarray, k: int = 192) -> tuple[np.ndarray, float]:
+def fit_reduction(m: np.ndarray, k: int = 192) -> tuple[Callable[[np.ndarray], np.ndarray], float]:
     """PCA to k dimensions (centred, top-k right singular vectors), rows re-normalised: halves the download
-    while keeping cosine neighbourhoods. Returns the matrix and the share of variance kept."""
+    while keeping cosine neighbourhoods. Returns the projection and the share of variance kept."""
     if m.shape[1] <= k or m.shape[0] <= k:
-        return m, 1.0
-    c = m - m.mean(axis=0, keepdims=True)
-    _, s, vt = np.linalg.svd(c, full_matrices=False)
-    z = c @ vt[:k].T
-    z /= np.linalg.norm(z, axis=1, keepdims=True) + 1e-9
-    return z.astype(np.float32), float((s[:k] ** 2).sum() / (s ** 2).sum())
+        return lambda x: x, 1.0
+    mean = m.mean(axis=0, keepdims=True)
+    _, s, vt = np.linalg.svd(m - mean, full_matrices=False)
+
+    def project(x: np.ndarray) -> np.ndarray:
+        z = (x - mean) @ vt[:k].T
+        return (z / (np.linalg.norm(z, axis=1, keepdims=True) + 1e-9)).astype(np.float32)
+
+    return project, float((s[:k] ** 2).sum() / (s ** 2).sum())
+
+
+def reduce_dims(m: np.ndarray, k: int = 192) -> tuple[np.ndarray, float]:
+    project, kept = fit_reduction(m, k)
+    return project(m), kept
 
 
 DETAIL_SHARDS = 64
@@ -427,7 +438,8 @@ def export_films(out: Path) -> dict:
     for i, shard in enumerate(details):
         write_json(fd / "details" / f"{i}.json", shard)
     with_credits = export_credits(fd, {t["id"] for t in catalog})
-    emb, kept = reduce_dims(np.vstack(vecs))
+    project, kept = fit_reduction(np.vstack(vecs))
+    emb = project(np.vstack(vecs))
     log.info("film embeddings: %d -> %d dims (%.0f%% of variance kept)", vecs[0].shape[0], emb.shape[1], kept * 100)
     write_matrix(fd / "emb", emb)
     model = cf.load_model()
@@ -438,11 +450,12 @@ def export_films(out: Path) -> dict:
         write_matrix(fd / "cf", model.Y[keep])
         write_json(fd / "cf_ids.json", cf_ids)
         write_taste(fd, catalog, emb, model.Y[keep], cf_ids)
+    wide = export_wide(fd, rows, {pinfo[pid][1]: i for pid, i in people.items() if i < n_core and pinfo[pid][1]}, write_json, project)
     with_img = sum(1 for c in catalog if c.get("img"))
     log.info("films: %d titles (%d with images), %d collections, %d people, %.1f MB",
              len(catalog), with_img, len(collections), len(names), size / 1e6)
     return {"count": len(catalog), "images": with_img, "collections": len(collections), "people": len(names),
-            "format": 3, "detail_shards": DETAIL_SHARDS, **({"credit_shards": CREDIT_SHARDS} if with_credits else {}),
+            "format": 3, "detail_shards": DETAIL_SHARDS, **({"credit_shards": CREDIT_SHARDS} if with_credits else {}), **wide,
             "cf_items": len(cf_ids), "dim": int(emb.shape[1]) if vecs else 0}
 
 

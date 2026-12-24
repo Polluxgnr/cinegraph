@@ -111,6 +111,39 @@ CREATE TABLE IF NOT EXISTS tmdb_export (
 );
 CREATE INDEX IF NOT EXISTS tmdb_export_pop_idx ON tmdb_export (kind, popularity DESC);
 
+-- Everything else TMDB knows (a few votes are enough): found by search, on a person's page or in the release feed, but
+-- not part of what the recommender ranks. Ids come from the same sequence as `titles`.
+CREATE TABLE IF NOT EXISTS wide_titles (
+    id            integer PRIMARY KEY DEFAULT nextval('titles_id_seq'),
+    kind          text NOT NULL CHECK (kind IN ('movie', 'tv')),
+    tmdb_id       integer NOT NULL,
+    lang          text,
+    release_date  date,
+    votes         integer NOT NULL DEFAULT 0,
+    popularity    real NOT NULL DEFAULT 0,
+    data          jsonb NOT NULL DEFAULT '{}',   -- what the app shows, with the short keys of export_static.FILM_KEYS
+    emb           bytea,                         -- int8 content vector
+    emb_model     text,
+    details_fetched_at timestamptz,
+    attempts      integer NOT NULL DEFAULT 0,
+    UNIQUE (kind, tmdb_id)
+);
+CREATE INDEX IF NOT EXISTS wide_titles_shard_idx ON wide_titles ((id % 4096));
+
+-- when a title joins the main catalogue it keeps the id it had here, so the answers given to it follow
+CREATE OR REPLACE FUNCTION keep_wide_id() RETURNS trigger AS $$
+BEGIN
+    SELECT COALESCE((SELECT w.id FROM wide_titles w WHERE w.kind = NEW.kind AND w.tmdb_id = NEW.tmdb_id), NEW.id) INTO NEW.id;
+    RETURN NEW;
+END $$ LANGUAGE plpgsql;
+CREATE OR REPLACE TRIGGER titles_keep_wide_id BEFORE INSERT ON titles FOR EACH ROW EXECUTE FUNCTION keep_wide_id();
+
+-- directors and creators whose filmography was read, and when
+CREATE TABLE IF NOT EXISTS filmographies (
+    tmdb_person_id integer PRIMARY KEY,
+    fetched_at     timestamptz NOT NULL DEFAULT now()
+);
+
 -- MovieLens <-> TMDB mapping
 CREATE TABLE IF NOT EXISTS ml_links (
     movielens_id integer PRIMARY KEY,

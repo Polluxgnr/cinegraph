@@ -12,7 +12,7 @@ log = logging.getLogger(__name__)
 
 API = "https://api.themoviedb.org/3"
 
-MOVIE_APPEND = "credits,keywords,external_ids,images,watch/providers,alternative_titles"
+MOVIE_APPEND = "credits,keywords,external_ids,images,watch/providers,alternative_titles,release_dates"
 TV_APPEND = "aggregate_credits,keywords,external_ids,images,watch/providers,alternative_titles"
 
 

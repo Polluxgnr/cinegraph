@@ -23,6 +23,7 @@ BUDGET_KB = {
     "youtube/items.json": 600,
     "recipes/items.json": 1200,
 }
+SITE_MB = 850  # all files, uncompressed
 
 
 def main(root: Path) -> int:
@@ -36,6 +37,10 @@ def main(root: Path) -> int:
         if kb > cap:
             over.append(rel)
             print(f"::warning title=Size budget::{rel} is {kb} KB compressed, over its {cap} KB budget")
+    total = sum(p.stat().st_size for p in root.rglob("*") if p.is_file()) // 1_000_000
+    print(f"whole catalogue: {total} MB")
+    if total > SITE_MB:
+        print(f"::warning title=Site size::{total} MB of data, GitHub Pages stops at 1000 MB: raise MIN_VOTES in ingest/wide.py")
     table = ["| File | Compressed | Budget |", "|---|---|---|"] + [f"| {r} | {kb} KB | {cap} KB{' ⚠' if kb > cap else ''} |" for r, kb, cap in rows]
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
