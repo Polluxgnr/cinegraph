@@ -111,6 +111,16 @@ def _year(date_str: str | None) -> int | None:
     return None
 
 
+def french_date(d: dict, region: str = "FR") -> str | None:
+    """The day a film opens in French cinemas, else the day it can be rented or streamed there."""
+    rows = next((r["release_dates"] for r in (d.get("release_dates") or {}).get("results", []) if r.get("iso_3166_1") == region), [])
+    for types in ((2, 3), (4,), (6,)):
+        dates = sorted(r["release_date"][:10] for r in rows if r.get("type") in types and r.get("release_date"))
+        if dates:
+            return dates[0]
+    return None
+
+
 def parse_details(kind: str, d: dict, region: str = "FR") -> dict[str, Any]:
     """Pure transformation of a TMDB details payload -> our row shapes."""
     is_movie = kind == "movie"
@@ -215,9 +225,10 @@ def parse_details(kind: str, d: dict, region: str = "FR") -> dict[str, Any]:
                 "collection": ({"id": d["belongs_to_collection"]["id"], "name": d["belongs_to_collection"]["name"]}
                                if d.get("belongs_to_collection") else None),
                 "watch_link": reg.get("link"),
+                "fr_date": french_date(d, region) if is_movie else None,
                 "status_tv": d.get("status") if not is_movie else None,
                 "episodes": d.get("number_of_episodes"),
-                "seasons": [{"n": se.get("season_number"), "episodes": se.get("episode_count"), "name": se.get("name")}
+                "seasons": [{"n": se.get("season_number"), "episodes": se.get("episode_count"), "name": se.get("name"), "d": se.get("air_date")}
                             for se in d.get("seasons", []) if se.get("season_number")] if not is_movie else None,
             },
         },
@@ -275,6 +286,23 @@ def upsert_details(conn, title_id: int, parsed: dict, region: str) -> None:
 
 
 # ----------------------------------------------------------------- crawl
+def refresh(rotation: int = 2500) -> int:
+    """Puts titles back in the crawl's queue: every week what is unreleased, just out or still running (dates, seasons
+    and streaming move), and the `rotation` least recently read of the rest."""
+    with db.connect() as conn:
+        n = conn.execute(
+            """UPDATE titles SET details_fetched_at = NULL, tmdb_attempts = 0
+               WHERE details_fetched_at < now() - interval '6 days'
+                 AND (release_date > current_date - 60 OR (release_date IS NULL AND status <> 'Released')
+                      OR extra->>'in_production' = 'true')""").rowcount
+        n += conn.execute(
+            """UPDATE titles SET details_fetched_at = NULL, tmdb_attempts = 0 WHERE id IN (
+                 SELECT id FROM titles WHERE details_fetched_at < now() - interval '120 days'
+                 ORDER BY details_fetched_at LIMIT %s)""", (rotation,)).rowcount
+        conn.commit()
+    return n
+
+
 async def _crawl_async(limit: int | None, batch: int, client: TMDBClient | None = None) -> dict:
     s = get_settings()
     own = client is None

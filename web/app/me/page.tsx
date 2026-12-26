@@ -90,7 +90,7 @@ export default function Me() {
         </section>
       )}
       {!sums.length && loaded && (
-        <div className="flex flex-wrap gap-2">{DOMAINS.map((d) => <Link key={d.name} className="btn-ghost" href={`/swipe/?d=${d.name}`}>{d.emoji} {T("Swipe")}{" "}{d.short}</Link>)}</div>
+        <div className="flex flex-wrap gap-2">{DOMAINS.map((d) => <Link key={d.name} className="btn-ghost" href={`/swipe/?d=${d.name}`}>{d.emoji} {T(d.name === "films" ? "Rate" : "Swipe")}{" "}{d.short}</Link>)}</div>
       )}
     </div>
   );

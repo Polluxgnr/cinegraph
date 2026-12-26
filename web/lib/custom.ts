@@ -10,6 +10,7 @@ import { type DomainData, loadDomain, QMatrix } from "./data";
 import { getState } from "./store";
 import type { CustomItem } from "./store";
 import type { Entity } from "./types";
+import { ensureWide, mine } from "./wide";
 
 const STOP = new Set(["the", "and", "les", "des", "une", "with", "for", "from", "that", "this", "film", "video", "official", "de", "la", "le", "du", "et", "en", "a", "of", "in", "on"]);
 
@@ -131,7 +132,12 @@ export function withCustom(d: DomainData, all: CustomItem[]): DomainData {
   return out;
 }
 
-/** Engine-facing loader: catalogue + your custom items. */
-export async function loadSpace(name: string): Promise<DomainData> {
+/** Engine-facing loader: catalogue + your custom items; for films, also your titles beyond the main catalogue (and `also`). */
+export async function loadSpace(name: string, also: string[] = []): Promise<DomainData> {
+  if (name === "films") {
+    const d = await loadDomain(name);
+    const missing = [...mine(getState()), ...also].filter((k) => !d.index.has(k));
+    if (missing.length) await ensureWide(missing);
+  }
   return withCustom(await loadDomain(name), getState().custom);
 }

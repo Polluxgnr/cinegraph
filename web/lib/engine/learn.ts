@@ -17,7 +17,7 @@ export async function answer(
   action: Action,
   extra: { chips?: string[]; rating?: number; source?: string } = {},
 ) {
-  const d = await loadDomain(domain);
+  const d = await loadDomain(domain, [key]);
   const s = getState();
   const row = d.index.get(key);
   let predicted: number | undefined;

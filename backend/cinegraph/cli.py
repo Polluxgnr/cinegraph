@@ -67,6 +67,24 @@ def ingest_tmdb(
         raise typer.Exit(f"TMDB error: {e}")
 
 
+@ingest_app.command("discover")
+def ingest_discover(people: int = typer.Option(12_000, help="filmographies read this run")) -> None:
+    """Every film and series with a few votes (title, date, synopsis, poster), what the catalogue's directors made, and
+    which titles are due a second look. Run before `ingest tmdb`, which reads the details of those that matter most."""
+    from .ingest import tmdb_ingest, wide
+
+    typer.echo(f"to read again: {tmdb_ingest.refresh()}")
+    _echo(wide.discover(people))
+
+
+@ingest_app.command("wide")
+def ingest_wide(minutes: float = typer.Option(60, help="time budget; the next run resumes"), limit: Optional[int] = None) -> None:
+    """Cast, crew, keywords, streaming and trailer of the wide catalogue, the best known first."""
+    from .ingest import wide
+
+    _echo(wide.details(minutes, limit=limit))
+
+
 @app.command("evaluate")
 def evaluate_cmd(users: int = typer.Option(2000, help="test users")) -> None:
     """Offline evaluation (hidden MovieLens favourites): popular vs content vs ALS vs hybrid."""
@@ -167,6 +185,14 @@ def build_embeddings(force: bool = False) -> None:
     from .recsys import embeddings
 
     _echo(embeddings.build(force=force))
+
+
+@build_app.command("wide")
+def build_wide(minutes: float = typer.Option(60, help="time budget; the next run resumes")) -> None:
+    """Embed the wide catalogue's new titles."""
+    from .ingest import wide
+
+    _echo(wide.embed(minutes))
 
 
 @build_app.command("cf")

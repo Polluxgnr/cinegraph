@@ -25,6 +25,9 @@ export const MAIN: NavLink[] = [
   { href: "/lists/", label: "My list" },
 ];
 
+/** Films and series are rated on a wall of posters, the other spaces one card at a time. */
+export const mainTabs = (space: string): NavLink[] => (space === "films" ? MAIN.map((t) => (t.href === "/swipe/" ? { ...t, label: "Rate" } : t)) : MAIN);
+
 /** Space tools that live under "More" (rarely used, still one tap away). */
 export function moreTabs(space: string): NavLink[] {
   const taste = { href: "/me/", label: "My taste" };
@@ -36,7 +39,7 @@ export function moreTabs(space: string): NavLink[] {
 }
 
 /** Everything reachable from a space, for "stay on the same tab when switching space". */
-export const spaceTabs = (space: string): NavLink[] => [...MAIN, ...moreTabs(space)];
+export const spaceTabs = (space: string): NavLink[] => [...mainTabs(space), ...moreTabs(space)];
 
 const GLOBAL = [
   { href: "/together/", label: "Pick together", icon: "M8 11a3 3 0 100-6 3 3 0 000 6zm8 0a3 3 0 100-6 3 3 0 000 6zM2 20a6 6 0 0112 0M10 20a6 6 0 0112 0" },
@@ -109,7 +112,7 @@ export default function Nav() {
       {/* desktop: tabs of the current space */}
       <header className="fixed left-64 right-0 top-0 z-20 hidden h-14 items-center gap-1 border-b border-line/60 bg-bg/85 px-6 backdrop-blur md:flex">
         <span className="mr-3 text-sm text-muted">{cfg.emoji} {tr(cfg.label)}</span>
-        {!onSports && MAIN.map((t) => (
+        {!onSports && mainTabs(space).map((t) => (
           <Link key={t.href} href={t.href} className={`rounded-lg px-3 py-1.5 text-sm transition ${active(t.href) ? "bg-panel-2 text-ink" : "text-muted hover:text-ink"}`}>
             {tr(t.label)}
           </Link>
@@ -155,7 +158,7 @@ export default function Nav() {
       {/* mobile: bottom tabs of the current space */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 backdrop-blur md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <div className="grid grid-cols-5">
-          {MAIN.map((t, i) => (
+          {mainTabs(space).map((t, i) => (
             <Link key={t.href} href={t.href} className={`flex flex-col items-center gap-1 py-2.5 text-[11px] ${active(t.href) ? "text-accent" : "text-muted"}`}>
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d={MOBILE_ICONS[i]} />

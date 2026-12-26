@@ -53,6 +53,8 @@ export interface Film {
   chips?: string[];
   sg?: number[]; // sub-genres (indexes into subgenres.json)
   blk?: string;
+  /** titles of the wide catalogue carry their cast and crew: [tmdb id, name, character or jobs, photo] */
+  credits?: { cast: [number, string, string, string | null][]; crew: [number, string, string, string | null][] };
 }
 
 export interface Collection {
@@ -87,7 +89,7 @@ export interface Manifest {
     & Partial<Record<"popular" | "content" | "als" | "hybrid", EvalScores>>;
   built_at: string;
   embed_model: string;
-  domains: Record<string, { label: string; count: number; images?: number; collections?: number; cf_items?: number; people?: number; detail_shards?: number; credit_shards?: number; extras?: Record<string, number> }>;
+  domains: Record<string, { label: string; count: number; images?: number; collections?: number; cf_items?: number; people?: number; detail_shards?: number; credit_shards?: number; wide?: number; wide_shards?: number; filmo_shards?: number; extras?: Record<string, number> }>;
 }
 
 /** A common view of any recommendable thing, so one engine and one card serve every domain. */

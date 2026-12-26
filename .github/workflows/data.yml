@@ -70,6 +70,10 @@ jobs:
       - name: MovieLens (collaborative-filtering signal)
         run: uv run cinegraph ingest movielens
 
+      - name: Every film and series on TMDB (titles, dates, posters) and what is due a refresh
+        if: env.TMDB_API_KEY != ''
+        run: uv run cinegraph ingest discover
+
       - name: TMDB (posters, credits, keywords, FR streaming)
         if: env.TMDB_API_KEY != ''
         run: uv run cinegraph ingest tmdb --top-movies 9000 --top-tv 4500 ${{ inputs.full_tmdb && '--full' || '' }}
@@ -86,6 +90,10 @@ jobs:
         if: env.TMDB_API_KEY != ''
         run: uv run cinegraph ingest credits
 
+      - name: Details of the wide catalogue (time-boxed, resumes next run)
+        if: env.TMDB_API_KEY != ''
+        run: uv run cinegraph ingest wide --minutes 75
+
       - name: Wikidata enrichment + links + Wikipedia images
         continue-on-error: true  # a Wikidata outage keeps last week's links and facts
         run: |
@@ -96,6 +104,7 @@ jobs:
         run: |
           uv run cinegraph build graph
           uv run cinegraph build embeddings
+          uv run cinegraph build wide --minutes 40
           uv run cinegraph build cf
 
       - name: Offline evaluation (hidden favourites, 4 methods)

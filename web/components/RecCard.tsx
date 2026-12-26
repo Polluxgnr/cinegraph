@@ -142,7 +142,7 @@ export function Row({ title, href, children, hint }: { title: string; href?: str
         </div>
         {href && <Link href={href} className="shrink-0 text-sm text-accent">{T("See all →")}</Link>}
       </div>
-      <div className="stagger no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 [&>*]:w-40 [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-48">{children}</div>
+      <div className="stagger no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [&>*]:w-40 [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-48">{children}</div>
     </section>
   );
 }

@@ -140,7 +140,8 @@ export function searchPeople(d: FilmData, q: string, limit = 12): number[] {
   // "Steve Spielberg": the most telling word alone still finds him
   if (!hits.length && words.length > 1) {
     const main = [...words].sort((x, y) => y.length - x.length)[0];
-    if (main.length >= 4) hits = best((tokens) => close(main, tokens));
+    // one typo at most here: with the other words ignored, "collants noirs" would bring every Collins
+    if (main.length >= 4) hits = best((tokens) => exact(main, tokens) || (tokens.some((t) => typos(main, t, 1) <= 1) ? 1 : 0));
   }
   return hits.slice(0, limit).map(([i]) => i);
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { filmOverview, useT, itemDescription } from "@/lib/i18n";
+import { countryName, dateLocale, filmOverview, itemDescription, languageName, useT } from "@/lib/i18n";
 
 import Link from "next/link";
 import { useEffect, useMemo } from "react";
@@ -14,8 +14,9 @@ import { actionLabel, DOMAIN } from "@/lib/domains";
 import { answer } from "@/lib/engine/learn";
 import { recommend, scoreOne } from "@/lib/engine/recommend";
 import { useDomain, useQueryParam, useFilmExtras } from "@/lib/hooks";
+import { useMissing } from "@/lib/useWide";
 import { addVault, getState, setList, setProgress, useLoaded, useStore } from "@/lib/store";
-import { crowdRating, exploreLinks, fmtRuntime, itemFacts, LANG_NAMES } from "@/lib/text";
+import { crowdRating, exploreLinks, fmtRuntime, itemFacts } from "@/lib/text";
 import type { Entity } from "@/lib/types";
 import ArtistPanel from "@/components/ArtistPanel";
 import { useFilmDetails } from "@/lib/useFilmDetails";
@@ -51,10 +52,11 @@ export default function ItemPage() {
   const [k] = useQueryParam("k");
   const domain = k?.split(":")[0] ?? "films";
   const { data: d } = useDomain(domain);
+  const missing = useMissing(d, k);
   if (!k) return null;
   if (!d) return <div className="card h-96 animate-pulse" />;
   const row = d.index.get(k);
-  if (row == null) return <p className="card p-4">{T("Not found in the catalogue.")}</p>;
+  if (row == null) return missing ? <p className="card p-4">{T("Not found in the catalogue.")}</p> : <div className="card h-96 animate-pulse" />;
   return <Detail key={k} d={d} row={row} />;
 }
 
@@ -119,7 +121,7 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
           <div>
             {!f && <p className="text-xs uppercase tracking-[0.2em] text-muted">{cfg?.emoji} {cfg?.label}</p>}
             <h1 className="font-display text-4xl leading-tight md:text-6xl">{e.title}</h1>
-            {f?.ot && <p className="text-muted">{f.ot}</p>}
+            {f?.ot && f.ot !== e.title && <p className="text-muted">{f.ot}</p>}
             {!f && e.subtitle && <p className="text-muted">{e.subtitle}</p>}
             {!f && itemFacts(e).length > 0 && <p className="text-sm text-ink/80">{itemFacts(e).join(" · ")}</p>}
           </div>
@@ -220,16 +222,17 @@ function FilmFacts({ d, row }: { d: FilmData; row: number }) {
   const f = d.films[row];
   const platforms = useStore((s) => s.settings.platforms);
   const names = (ids?: number[]) => (ids ?? []).map((i) => d.people[i]).join(", ");
+  const made = (job: string) => f.credits?.crew.filter((c) => c[2].split(", ").includes(job)).map((c) => c[1]).join(", ");
   const facts: [string, string][] = [
-    ["Released", f.d ? new Date(f.d).toLocaleDateString("fr-FR", { year: "numeric", month: "long", day: "numeric" }) : String(f.y ?? "")],
+    ["Released", f.d ? new Date(f.d).toLocaleDateString(dateLocale(), { year: "numeric", month: "long", day: "numeric" }) : String(f.y ?? "")],
     ["Length", f.k === "tv" ? [f.ns ? T(f.ns === 1 ? "{n} season" : "{n} seasons", { n: f.ns }) : "", f.ne ? T(f.ne === 1 ? "{n} episode" : "{n} episodes", { n: f.ne }) : "", f.rt ? T("{n} min/ep", { n: f.rt }) : ""].filter(Boolean).join(" · ") : fmtRuntime(f.rt)],
-    ["Original language (VO)", f.lang ? LANG_NAMES[f.lang] ?? f.lang : ""],
-    ["Countries", (f.c ?? []).join(", ")],
-    ["Directed by", names(f.dir)],
-    ["Created by", names(f.cre)],
-    ["Written by", names(f.wri)],
-    ["Cast", names(f.cast)],
-    ["Music", names(f.mus)],
+    ["Original language (VO)", f.lang ? languageName(f.lang) : ""],
+    ["Countries", (f.c ?? []).map(countryName).join(", ")],
+    ["Directed by", made("Director") ?? names(f.dir)],
+    ["Created by", made("Creator") ?? names(f.cre)],
+    ["Written by", made("Writer") ?? names(f.wri)],
+    ["Cast", f.credits?.cast.map((c) => c[1]).join(", ") ?? names(f.cast)],
+    ["Music", made("Music") ?? names(f.mus)],
     ["Awards", (f.aw ?? []).slice(0, 6).join(", ")],
     ["Nominated for", (f.nom ?? []).slice(0, 4).join(", ")],
     ["Based on", (f.src ?? []).join(", ")],
@@ -253,14 +256,14 @@ function FilmFacts({ d, row }: { d: FilmData; row: number }) {
           {watch.map((w) => (
             <a key={w.label} href={w.url} target="_blank" rel="noreferrer"
                className={`chip text-xs ${w.kind === "mine" ? "border-like text-like" : w.kind === "free" ? "border-accent text-accent" : ""}`}>
-              {w.kind === "mine" ? "▶ " : w.kind === "free" ? T("Free · ") : ""}{w.label} ↗
+              {w.kind === "mine" ? "▶ " : w.kind === "free" ? T("Free · ") : ""}{T(w.label)} ↗
             </a>
           ))}
         </div>
       </div>
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
         {facts.filter(([, v]) => v).map(([k, v]) => (
-          <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="line-clamp-3">{v}</dd></div>
+          <div key={k}><dt className="text-xs text-muted">{T(k)}</dt><dd className="line-clamp-3">{v}</dd></div>
         ))}
       </dl>
       {f.kw?.length ? <p className="text-xs leading-relaxed text-muted">{f.kw.slice(0, 20).join(" · ")}</p> : null}
@@ -288,7 +291,7 @@ function ItemFacts({ e }: { e: import("@/lib/types").Entity }) {
       <div className="flex flex-wrap gap-1.5">{(it.tags ?? []).slice(0, 8).map((t) => <span key={t} className="chip">{t}</span>)}</div>
       {itemDescription(meta) && <p className="text-ink/90">{itemDescription(meta)}</p>}
       {Array.isArray(meta.ingredients) && <RecipeView e={e} />}
-      {it.date && <p className="text-xs text-muted">{new Date(it.date).toLocaleDateString("fr-FR")}</p>}
+      {it.date && <p className="text-xs text-muted">{new Date(it.date).toLocaleDateString(dateLocale())}</p>}
       <div className="flex flex-wrap gap-1.5">
         {it.url && <a href={it.url} target="_blank" rel="noreferrer" className="btn px-3 py-1.5 text-sm">{T("Open ↗")}</a>}
         <Links links={it.links} />
@@ -306,7 +309,7 @@ function Explore({ e }: { e: Entity }) {
     <div>
       <p className="mb-1.5 text-[11px] uppercase tracking-[0.18em] text-muted">{T("Go further")}</p>
       <div className="flex flex-wrap gap-1.5">
-        {Object.entries(links).map(([k, v]) => <a key={k} href={v} target="_blank" rel="noreferrer" className="chip text-xs hover:text-ink">{k} ↗</a>)}
+        {Object.entries(links).map(([k, v]) => <a key={k} href={v} target="_blank" rel="noreferrer" className="chip text-xs hover:text-ink">{T(k)} ↗</a>)}
       </div>
     </div>
   );

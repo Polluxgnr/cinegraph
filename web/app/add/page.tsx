@@ -11,9 +11,10 @@ import { hostOf, tokens } from "@/lib/custom";
 import { DOMAIN, DOMAINS } from "@/lib/domains";
 import { answer } from "@/lib/engine/learn";
 import { useDomain, useSpace } from "@/lib/hooks";
+import { useWideSearch } from "@/lib/useWide";
 import { guessSpace, linkMeta } from "@/lib/meta";
 import { type Action, addCustom, removeCustom, setSpace, useStore } from "@/lib/store";
-import { normTitle } from "@/lib/text";
+import { normTitle, titlesOf } from "@/lib/text";
 
 const FEEL: [Action, string][] = [
   ["loved", "I love it"],
@@ -41,8 +42,10 @@ export default function AddPage() {
   const filmHits = useMemo(() => {
     if (space !== "films" || !d || title.length < 2) return [];
     const q = normTitle(title);
-    return d.entities.filter((e) => normTitle(e.title).includes(q) || normTitle(e.film?.ot).includes(q)).slice(0, 12);
+    return d.entities.filter((e) => titlesOf(e).some((x) => x.includes(q))).slice(0, 12);
   }, [space, d, title]);
+
+  const wide = useWideSearch(space === "films" ? d : null, space === "films" ? title : "", 12).items;
 
   async function preview(u: string) {
     setUrl(u);
@@ -115,7 +118,7 @@ export default function AddPage() {
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={T("Search a film or series…")} autoFocus
                  className="w-full rounded-xl border border-line bg-panel px-4 py-3 outline-none focus:border-accent" />
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-            {filmHits.map((e) => (
+            {[...filmHits, ...wide].map((e) => (
               <Link key={e.key} href={detailHref(e.key)} className="card overflow-hidden">
                 <EntityImage e={e} aspect="2/3" />
                 <p className="line-clamp-2 p-2 text-xs">{e.title} <span className="text-muted">{e.film?.y}</span></p>

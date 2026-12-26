@@ -65,6 +65,16 @@ export async function json<T>(path: string): Promise<T> {
   return r.json();
 }
 
+/** A `.json.gz` file. Whatever sits in between may have unpacked it already: the first two bytes say so. */
+export async function jsonGz<T>(path: string): Promise<T> {
+  const r = await fetch(await versioned(path));
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  const buf = await r.arrayBuffer();
+  const [a, b] = new Uint8Array(buf);
+  if (a !== 0x1f || b !== 0x8b) return JSON.parse(new TextDecoder().decode(buf));
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+
 async function bytes(path: string): Promise<ArrayBuffer | null> {
   const r = await fetch(await versioned(path));
   return r.ok ? r.arrayBuffer() : null;
@@ -101,7 +111,7 @@ export interface FilmData extends DomainData {
 
 export interface SubGenre { id: string; family: string; label: string }
 
-function norms(m: QMatrix | null): Float32Array {
+export function norms(m: QMatrix | null): Float32Array {
   if (!m) return new Float32Array(0);
   const out = new Float32Array(m.rows);
   for (let i = 0; i < m.rows; i++) out[i] = m.norm(i) || 1;
@@ -343,6 +353,25 @@ export function loadFilms(): Promise<FilmData> {
     );
   }
   return retriable("films") as Promise<FilmData>;
+}
+
+/* Titles fetched one by one from the wide catalogue (lib/wide.ts) join the loaded films: pages listen to this. */
+let filmsVersion = 0;
+const filmsListeners = new Set<() => void>();
+export const filmsUpdates = {
+  version: () => filmsVersion,
+  subscribe: (fn: () => void) => {
+    filmsListeners.add(fn);
+    return () => filmsListeners.delete(fn);
+  },
+};
+export async function updateFilms(change: (d: FilmData) => FilmData): Promise<FilmData> {
+  const next = loadFilms().then(change);
+  cache.set("films", next);
+  const d = await retriable("films") as FilmData;
+  filmsVersion++;
+  filmsListeners.forEach((fn) => fn());
+  return d;
 }
 
 export function loadDomain(name: string): Promise<DomainData> {

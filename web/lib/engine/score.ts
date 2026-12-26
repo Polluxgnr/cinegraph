@@ -529,7 +529,7 @@ export function explain(s: Scored, c: Ctx, p: number): string {
   if (x[F.tag_aff] > 0.2) {
     const e = c.d.entities[s.row];
     const tag = e.tags.find((tg) => (c.p.tagAff.get(tg.toLowerCase()) ?? 0) > 0.2);
-    if (tag) return t("You tend to like {tag}", { tag: tag.toLowerCase() });
+    if (tag) return t("You tend to like {tag}", { tag: t(tag).toLowerCase() });
   }
   const e = c.d.entities[s.row];
   if (c.p.n < 8) {

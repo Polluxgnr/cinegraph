@@ -4,7 +4,7 @@ import { it } from "vitest";
 import { type FilmData, filmEntity, QMatrix } from "../data";
 import { emptyState } from "../store";
 import type { Film } from "../types";
-import { nextCard } from "./active";
+import { likelySeen } from "../library";
 import { buildProfile } from "./profile";
 import { context, recommend, scoreOne } from "./recommend";
 
@@ -39,8 +39,7 @@ it("profile the engine", () => {
   t("profile 2", () => buildProfile(d, s));
   t("context", () => context(d, s));
   t("scoreOne", () => scoreOne(d, s, 300));
-  t("nextCard 1", () => nextCard(d, s));
-  t("nextCard 2", () => nextCard(d, s));
+  t("poster wall", () => likelySeen(d, s));
   t("recommend", () => recommend(d, s, { n: 20 }));
   // a films Home: ~10 rankings in a row on one memory of 300 answers
   const big = emptyState();

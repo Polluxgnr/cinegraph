@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
 
 /** Every test starts from an empty memory (fresh browser context) and records CSP violations. */
@@ -22,11 +23,11 @@ test("home recommends films with a reason, without CSP violations", async ({ pag
 });
 
 test("swipe: card and answers fit the screen, answering moves on", async ({ page }) => {
-  await open(page, "/swipe/?d=films");
+  await open(page, "/swipe/?d=places");
   const card = page.getByTestId("swipe-card");
   await expect(card).toBeVisible();
   const first = await card.locator("h2").textContent();
-  await page.getByRole("button", { name: /^Seen it$/ }).click();
+  await page.getByRole("button", { name: /^Been there$/ }).click();
   const answers = page.locator("main button").filter({ hasText: /Liked|Loved/ });
   await expect(answers.first()).toBeVisible();
   // nothing the user needs is hidden below the bottom tabs or the fold
@@ -88,7 +89,7 @@ test("trip planner splits spots into days", async ({ page }) => {
 test("navigation: four destinations, the rest under More", async ({ page, isMobile }) => {
   await open(page, "/");
   const bar = isMobile ? page.locator("nav.fixed") : page.locator("header.fixed");
-  for (const name of ["Home", "Swipe", "Search", "My list"]) await expect(bar.getByRole("link", { name, exact: true })).toBeVisible();
+  for (const name of ["Home", "Rate", "Search", "My list"]) await expect(bar.getByRole("link", { name, exact: true })).toBeVisible();
   await expect(bar.getByRole("link", { name: "Taste", exact: true })).toHaveCount(0);
   await bar.getByRole("button", { name: /More/ }).click();
   await expect(page.getByRole("link", { name: "My taste" })).toBeVisible();
@@ -122,9 +123,39 @@ test.describe("French browser", () => {
   });
 });
 
-test("swipe filters narrow the deck and persist", async ({ page }) => {
+test("poster wall: tap what you've seen, then rate only those", async ({ page }) => {
   await open(page, "/swipe/?d=films");
-  await expect(page.getByTestId("swipe-card")).toBeVisible();
+  const tiles = page.getByTestId("seen-tile");
+  await expect(tiles.first()).toBeVisible();
+  const names: string[] = [];
+  for (const i of [0, 2]) {
+    const poster = tiles.nth(i).getByRole("button").first();
+    names.push((await poster.getAttribute("aria-label"))!.replace(/: [^:]*$/, ""));
+    await poster.click();
+  }
+  await expect(page.getByTestId("ticked")).toHaveText("2 titles ticked");
+  await page.getByRole("button", { name: "Rate (2)" }).click();
+  await expect(page.getByTestId("rate-at")).toHaveText("1 of 2");
+  const shown: string[] = [];
+  for (const verdict of ["Loved it", "I don't remember it well"]) {
+    shown.push((await page.getByTestId("rate-queue").locator("h1").textContent())!);
+    const button = page.getByRole("button", { name: verdict });
+    const box = (await button.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height); // no scrolling to answer
+    await button.click();
+  }
+  expect(shown.sort()).toEqual(names.sort());
+  await page.getByRole("button", { name: "Back to the posters" }).click();
+  await expect(tiles.first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Rate (1)" })).toBeVisible(); // the skipped one waits
+  const before = await tiles.first().locator("a").textContent();
+  await page.getByRole("button", { name: "Next posters" }).click();
+  await expect(tiles.first().locator("a")).not.toHaveText(before!);
+});
+
+test("wall filters narrow the posters and persist", async ({ page }) => {
+  await open(page, "/swipe/?d=films");
+  await expect(page.getByTestId("seen-tile").first()).toBeVisible();
   await page.getByTestId("swipe-filters").click();
   await page.getByRole("button", { name: "Series", exact: true }).click();
   await page.evaluate(() => {
@@ -137,7 +168,6 @@ test("swipe filters narrow the deck and persist", async ({ page }) => {
   await expect(page.getByTestId("swipe-filters")).toHaveText(/Filters · 2/);
   // the last change is written to this browser's storage (debounced, then sealed)
   await page.waitForFunction(() => (window as unknown as { __saved: number }).__saved > 0);
-  await expect(page.getByTestId("swipe-card").getByText(/^Series ·/)).toBeVisible();
   await page.reload();
   await expect(page.getByTestId("swipe-filters")).toHaveText(/Filters · 2/);
 });
@@ -692,9 +722,10 @@ test("library: tick a title you've seen, rate it, find it back, take it off", as
   const poster = tiles.first().getByRole("button").first();
   const title = (await poster.getAttribute("aria-label"))!.split(":")[0];
   await poster.click();
-  await expect(page.getByTestId("added")).toContainText("1 title added");
+  await expect(page.getByTestId("ticked")).toHaveText("1 title ticked");
   await expect(tiles.first()).toHaveAttribute("data-seen", "true"); // it stays where it was
-  await tiles.first().getByRole("button", { name: "Loved it" }).click();
+  await page.getByRole("button", { name: "Rate (1)" }).click();
+  await page.getByRole("button", { name: "Loved it" }).click();
   await page.getByRole("tab", { name: "What I've seen" }).click();
   await expect(page.getByTestId("library-stats")).toContainText(/1 (film|series)/);
   await expect(tiles).toHaveCount(1);
@@ -716,7 +747,7 @@ test("sagas: find one, tick it whole, then take one title back", async ({ page }
   await expect(saga).toContainText("2 of 3 seen");
 });
 
-test("sub-genres filter the search and the swipe deck", async ({ page }) => {
+test("sub-genres filter the search and the poster wall", async ({ page }) => {
   const has = await page.request.get("/data/films/subgenres.json");
   test.skip(!has.ok(), "this catalogue was built before sub-genres existed");
   await open(page, "/discover/?d=films&sub=heist");
@@ -732,7 +763,7 @@ test("sub-genres filter the search and the swipe deck", async ({ page }) => {
   await page.getByTestId("subgenres").getByRole("button", { name: /^Time travel/ }).click();
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.getByTestId("swipe-filters")).toHaveText(/Filters · 1/);
-  await expect(page.getByTestId("swipe-card")).toBeVisible();
+  await expect(page.getByTestId("seen-tile").first()).toBeVisible();
 });
 
 /** Made-up cards: the family's own never enter the repository. */
@@ -835,6 +866,66 @@ test.describe("whole cast", () => {
     await team.getByRole("link", { name: "Ann Light" }).click();
     await expect(page.locator("h1")).toHaveText("Ann Light");
     await expect(page.locator("main article")).toHaveCount(1); // the film the link came from
+  });
+});
+
+test.describe("nearly every film", () => {
+  test.use({ serviceWorkers: "block" });
+  const ID = 900001; // shard 1 of 4
+  const NOLAN = { id: ID, k: "movie", t: "Quuxville Nights", y: 2028, d: "2028-03-01", vc: 12, rt: 95, g: ["Drama"], ov: "A night in Quuxville.", x: { tm: 990001 },
+    cast: [[900000, "Ann Light", "Mary", null]], crew: [[525, "Christopher Nolan", "Director", null]] };
+
+  /** What the pipeline adds for one little-known film by Christopher Nolan. */
+  async function mockWide(page: Page) {
+    const names = (await (await page.request.get("/data/films/people.json")).json()) as string[];
+    const nolan = names.indexOf("Christopher Nolan");
+    const row = [ID, 0, NOLAN.t, "Les Nuits de Quuxville", NOLAN.y, NOLAN.vc, 0, 0];
+    await page.route("https://query.wikidata.org/**", (r) => r.fulfill({ json: { results: { bindings: [] } } }));
+    await page.route("**/data/manifest.json*", async (r) => {
+      const m = await (await r.fetch()).json();
+      Object.assign(m.domains.films, { wide: 1, wide_shards: 4, filmo_shards: 4 });
+      await r.fulfill({ json: m });
+    });
+    await page.route("**/data/films/search/*.json.gz*", (r) => (/s_(quu|nig|nui)\.json/.test(r.request().url()) ? r.fulfill({ json: [row] }) : r.fulfill({ status: 404, body: "" })));
+    await page.route("**/data/films/wide/*.json.gz*", (r) => r.fulfill({ body: gzipSync(JSON.stringify({ [ID]: { ...NOLAN, pi: { 525: nolan } } })) }));
+    await page.route("**/data/films/filmo/*.json.gz*", (r) => r.fulfill({ json: { 525: [[...row, "Director", 990001]] } }));
+    await page.route("**/data/films/upcoming.json*", (r) => r.fulfill({ json: { titles: [], seasons: [], wide: [
+      { id: ID, k: "movie", t: NOLAN.t, y: NOLAN.y, d: NOLAN.d, g: NOLAN.g, p: [[nolan, "Director"]] }] } }));
+  }
+
+  test("a little-known title is found, opened, rated and kept in the library", async ({ page }) => {
+    await mockWide(page);
+    await open(page, "/discover/?d=films");
+    await page.getByRole("searchbox").fill("quuxville");
+    await page.getByTestId("wide-results").getByRole("link", { name: /Quuxville Nights/ }).click();
+    await expect(page.locator("h1")).toHaveText("Quuxville Nights");
+    await expect(page.getByText("A night in Quuxville.")).toBeVisible();
+    await expect(page.getByTestId("cast")).toContainText("Ann Light");
+    await page.evaluate(() => {
+      const w = window as unknown as { __saved: number };
+      w.__saved = 0;
+      window.addEventListener("cinegraph:saved", () => w.__saved++);
+    });
+    await page.getByRole("button", { name: "4 stars", exact: true }).click();
+    await page.waitForFunction(() => (window as unknown as { __saved: number }).__saved > 0);
+    await page.goto("/lists/?tab=library"); // a fresh start: the title is fetched again because it was rated
+    await page.getByRole("tab", { name: "What I've seen" }).click();
+    await expect(page.getByText("Quuxville Nights").first()).toBeVisible();
+  });
+
+  test("a director's page lists their whole career; their next film reaches the home page once followed", async ({ page }) => {
+    await mockWide(page);
+    await open(page, "/discover/?d=films");
+    await page.getByRole("searchbox").fill("christopher nolan");
+    await page.getByTestId("people-results").getByText("Christopher Nolan").click();
+    await expect(page.getByTestId("wide-title").filter({ hasText: "Quuxville Nights" })).toBeVisible();
+    await page.getByTestId("follow").click();
+    await expect(page.getByTestId("follow")).toHaveText(/Following/);
+    await page.getByRole("link", { name: "Home" }).filter({ visible: true }).first().click();
+    const release = page.getByTestId("feed").getByTestId("feed-item").filter({ hasText: "Quuxville Nights" });
+    await expect(release).toContainText("Directed by Christopher Nolan");
+    await release.getByRole("button", { name: "Add to my list" }).click();
+    await expect(release.getByRole("button", { name: "Remove from my list" })).toBeVisible();
   });
 });
 

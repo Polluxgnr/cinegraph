@@ -42,10 +42,11 @@ function mainCredits(d: FilmData, f: Film, metas: Record<number, PersonMeta>): C
 /** Who is in it (billing order, with their character), then who made it (by job). Each opens the person's page. */
 export default function CastStrip({ d, f }: { d: FilmData; f: Film }) {
   const T = useT();
-  const [full, setFull] = useState<Credits | null>(null);
+  const [full, setFull] = useState<Credits | null>(f.credits ?? null);
   const [metas, setMetas] = useState<Record<number, PersonMeta>>({});
   const [all, setAll] = useState(false);
   useEffect(() => {
+    if (f.credits) return; // came with the title
     let live = true;
     fullCredits(f.id).then((c) => {
       if (!live) return;
@@ -68,7 +69,7 @@ export default function CastStrip({ d, f }: { d: FilmData; f: Film }) {
       {cast.length > 0 && (
         <section className="space-y-3" data-testid="cast">
           <h2 className="font-display text-2xl">{T("Cast")} <span className="text-base text-muted">{cast.length}</span></h2>
-          <ul className={all ? "grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-5 lg:grid-cols-8" : "-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:px-0"}>
+          <ul className={all ? "grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-5 lg:grid-cols-8" : "-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:mx-0 md:scroll-px-0 md:px-0"}>
             {shown.map((c) => <li key={`${c[0]}-${c[1]}`} className={all ? "min-w-0" : "w-28 shrink-0 snap-start"}><Person d={d} f={f} c={c} /></li>)}
           </ul>
           {cast.length > FIRST && (
