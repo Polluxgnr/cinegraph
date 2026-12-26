@@ -6,7 +6,6 @@
  *  - Netflix: Account → Viewing activity → "Download all" (NetflixViewingHistory.csv)
  * Everything is parsed in the browser; nothing is uploaded anywhere.
  */
-import JSZip from "jszip";
 import { loadSpace } from "./custom";
 import { loadFilms } from "./data";
 import { findWide } from "./wide";
@@ -23,7 +22,8 @@ export interface Report {
 // ------------------------------------------------------------------ helpers
 async function filesOf(input: File): Promise<{ name: string; text: () => Promise<string> }[]> {
   if (/\.zip$/i.test(input.name)) {
-    const zip = await JSZip.loadAsync(input);
+    const { default: JSZip } = await import("jszip");
+  const zip = await JSZip.loadAsync(input);
     return Object.values(zip.files).filter((f) => !f.dir).map((f) => ({ name: f.name, text: () => f.async("string") }));
   }
   return [{ name: input.name, text: () => input.text() }];

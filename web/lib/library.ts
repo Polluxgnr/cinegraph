@@ -2,6 +2,7 @@
 import type { FilmData } from "./data";
 import { knownScores } from "./engine/known";
 import { isDone, type Feedback, type State } from "./store";
+import { holds, searchText } from "./search";
 import { normTitle } from "./text";
 import type { Collection, Entity } from "./types";
 
@@ -78,13 +79,12 @@ export function matchTitles(d: FilmData, s: State, q: string, limit: number): En
   const words = normTitle(q).split(" ").filter(Boolean);
   if (!words.length) return [];
   const p = knownScores(d, s);
-  const names = (e: Entity) => [...(e.film?.dir ?? []), ...(e.film?.cre ?? []), ...(e.film?.cast ?? []).slice(0, 6)].map((i) => d.people[i]).join(" ");
   const hits: [number, number][] = [];
   d.entities.forEach((e, i) => {
-    const title = normTitle(`${e.title} ${e.film?.t ?? ""} ${e.film?.tf ?? ""} ${e.film?.ot ?? ""}`);
+    const [title, ...people] = searchText(d, e).slice(0, 3);
     // a word of the title counts more than a name in the cast
     if (words.every((w) => title.includes(w))) hits.push([i, 1 + p[i]]);
-    else if (words.every((w) => title.includes(w) || normTitle(names(e)).includes(w))) hits.push([i, p[i]]);
+    else if (holds([title, ...people], words)) hits.push([i, p[i]]);
   });
   return hits.sort((a, b) => b[1] - a[1]).slice(0, limit).map(([i]) => d.entities[i]);
 }

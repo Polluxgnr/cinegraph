@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { languageName, useT } from "@/lib/i18n";
+import { dateLocale, languageName, useT } from "@/lib/i18n";
 
-import { useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import RecCard from "@/components/RecCard";
 import WebLookup from "@/components/WebLookup";
 import PeopleRow from "@/components/PeopleRow";
@@ -12,20 +12,21 @@ import MyCards from "@/components/MyCards";
 import SubGenrePicker from "@/components/SubGenrePicker";
 import { GROUPS, groupTest, isAnimation, isAnime } from "@/lib/groups";
 import { subGenreTest } from "@/lib/subgenres";
-import { cuisineOf, dietOf, type Diet, driveOf, engineOf, ENGINES, hpOf, ingredientText, MAINS, mainsOf, POWER, seatsOf, VIDEO_THEMES, videoScore, videoThemes } from "@/lib/facets";
+import { cuisineOf, dietOf, type Diet, driveOf, engineOf, ENGINES, hpOf, MAINS, mainsOf, POWER, seatsOf, VIDEO_THEMES, videoThemes } from "@/lib/facets";
 import type { FilmData } from "@/lib/data";
 import { DOMAIN } from "@/lib/domains";
-import { decadeOf, decadesIn, FAMILIES, type Family, familyCounts, familyOf, garageNames, inRange, isFamily, type Kind, KINDS, kindOf, makerOf, makersIn, SPEC_FILTERS } from "@/lib/garage";
-import { crowdRating, minutesOf, normTitle } from "@/lib/text";
-import type { Rec } from "@/lib/engine/recommend";
+import { decadeOf, decadesIn, FAMILIES, type Family, familyCounts, familyOf, inRange, isFamily, type Kind, KINDS, kindOf, makerOf, makersIn, SPEC_FILTERS } from "@/lib/garage";
+import { minutesOf, normTitle } from "@/lib/text";
 import { useDomain, useQueryParam, useSpace } from "@/lib/hooks";
 import type { Entity } from "@/lib/types";
-import { useRecs } from "@/lib/useRecs";
+import type { Sort } from "@/lib/browse";
+import { describes } from "@/lib/engine/query";
+import { warmSearch } from "@/lib/search";
+import { useBrowse } from "@/lib/useBrowse";
+import Described from "@/components/Described";
 import WideResults from "@/components/WideTitles";
 import { channelOf, useSubs } from "@/components/VideoHub";
-import { ALLERGEN_ICON, type Allergen, allergensOf, type Effort, effortOf, fridgeMatch, fridgeTerms, timeOf } from "@/lib/recipe";
-
-type Sort = "match" | "date" | "popular" | "rating" | "length" | "liked" | "price-up" | "price-down";
+import { ALLERGEN_ICON, type Allergen, allergensOf, type Effort, effortOf, fridgeMatch, fridgeTerms } from "@/lib/recipe";
 
 export default function Discover() {
   const T = useT();
@@ -69,7 +70,12 @@ export default function Discover() {
   const [maker, setMaker] = useState<string | null>(null);
   const [gKind, setGKind] = useState<Kind | null>(null);
   const setFamily = (f: Family | null) => { setFParam(f); setSpecs({}); setMaker(null); setEngine(null); setPower(null); setSeats(null); setDrive(null); setTag(null); };
-  const words = useMemo(() => (fridge && domain === "recipes" ? [] : normTitle(q).split(" ").filter((w) => w.length > 1)), [q, fridge, domain]);
+  const typed = useDeferredValue(q); // the box stays quick, the list follows
+  const words = useMemo(() => (fridge && domain === "recipes" ? [] : normTitle(typed).split(" ").filter((w) => w.length > 1)), [typed, fridge, domain]);
+  useEffect(() => (d ? warmSearch(d) : undefined), [d]);
+  const box = useRef<HTMLInputElement>(null);
+  // straight to typing with a mouse; on a phone the keyboard would hide the page
+  useEffect(() => { if (window.matchMedia("(pointer: fine)").matches) box.current?.focus({ preventScroll: true }); }, []);
 
   const facets = useMemo(() => {
     if (!d) return { tags: [] as string[], langs: [] as string[], cuisines: [] as string[], countries: [] as string[] };
@@ -93,21 +99,9 @@ export default function Discover() {
     return { counts: familyCounts(d.entities), makers: makersIn(d.entities, family), decades: decadesIn(d.entities, family) };
   }, [d, family]);
 
-  // search fields, strongest first: a hit in the title beats one in the director, the cast, then the tags
-  const fields = (e: Entity): string[] => {
-    const f = e.film;
-    const names = (ids?: number[]) => (f && d && "people" in d ? (ids ?? []).map((i) => (d as FilmData).people[i]).join(" ") : "");
-    if (e.domain === "cars") return [garageNames(e), makerOf(e) ?? "", e.subtitle, e.tags.join(" ")].map(normTitle);
-    return [`${e.title} ${f?.t ?? ""} ${f?.tf ?? ""} ${f?.ot ?? ""} ${typeof e.item?.meta?.fr === "string" ? e.item.meta.fr : ""}`, `${names(f?.dir)} ${names(f?.cre)}`, `${names(f?.cast?.slice(0, 8))} ${e.subtitle}`, `${e.tags.join(" ")} ${e.domain === "recipes" ? ingredientText(e) : ""}`].map(normTitle);
-  };
   const inGroup = group && d && "films" in d ? groupTest(d as FilmData, group) : null;
   const inSub = useMemo(() => (d && "films" in d ? subGenreTest(d as FilmData, sub) : undefined), [d, sub]);
-  const filter = (e: Entity) => {
-    if (words.length) {
-      const fs = fields(e);
-      const h = fs.join(" ");
-      if (!words.every((w) => h.includes(w))) return false;
-    }
+  const accept = (e: Entity) => {
     const f = e.film;
     if (f) {
       if (kind !== "any" && f.k !== kind) return false;
@@ -158,23 +152,14 @@ export default function Discover() {
     return true;
   };
   const key = [domain, kind, tag, lang, decade, maxRt, showAnswered, country, theme, vLen, vLang, vSubs, vSubs ? mySubs.size : 0, cuisine, main, diet, free.join(","), effort, terms.join(","), group, anim, sub.join(","), engine, power, seats, drive, family, gKind, maker, JSON.stringify(specs), words.join(" ")].join("|");
-  const recs = useRecs(d, { n: 60, filter, explore: sort === "match" && !words.length ? 0.1 : 0, includeAnswered: showAnswered || words.length > 0, includeListed: true, diversity: words.length ? 1 : 0.9, noCaps: words.length > 0 }, key);
-  const sorted = useMemo(() => {
-    // fridge: most of your ingredients used first, then fewest still to buy
-    if (terms.length) return [...(recs ?? [])].map((r) => ({ r, m: fridgeMatch(r.entity, terms) })).sort((a, b) => b.m.have.length - a.m.have.length || a.m.missing.length - b.m.missing.length || b.r.p - a.r.p).map((x) => x.r);
-    if (!words.length || sort !== "match") return sortRecs(recs ?? [], sort, d?.entities ?? []);
-    // relevance first (where the words hit, whole words over prefixes), then how much you'd like it
-    const rel = (e: Entity) => {
-      const fs = fields(e);
-      return words.reduce((acc, w) => {
-        const i = fs.findIndex((x) => x.includes(w));
-        const whole = i >= 0 && new RegExp(`(^| )${w}( |$)`).test(fs[i]);
-        return acc + (i < 0 ? 0 : (4 - i) * (whole ? 2 : 1));
-      }, 0);
-    };
-    return [...(recs ?? [])].map((r) => ({ r, k: rel(r.entity) + r.p })).sort((a, b) => b.k - a.k).map((x) => x.r);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recs, sort, words, terms]);
+  // fridge: most of your ingredients used first, then fewest still to buy
+  const order = terms.length ? (a: Entity, b: Entity) => {
+    const [x, y] = [fridgeMatch(a, terms), fridgeMatch(b, terms)];
+    return y.have.length - x.have.length || x.missing.length - y.missing.length;
+  } : undefined;
+  const { found, busy, more: showMore } = useBrowse(d, { accept, words, sort, includeAnswered: showAnswered, order }, `${key}|${sort}`);
+  const recs = found?.recs;
+  const hasLengths = useMemo(() => domain === "youtube" && !!d?.entities.some((e) => minutesOf(e)), [d, domain]);
   const isFilm = domain === "films";
 
   return (
@@ -190,7 +175,7 @@ export default function Discover() {
             <option value="date">{T("Newest first")}</option>
             <option value="popular">{T("Most popular")}</option>
             {isFilm && <option value="rating">{T("Community rating")}</option>}
-            {(isFilm || domain === "youtube") && <option value="length">{T("Shortest first")}</option>}
+            {(isFilm || hasLengths) && <option value="length">{T("Shortest first")}</option>}
             {domain === "recipes" && <option value="length">{T("Quickest first")}</option>}
             {domain === "youtube" && <option value="liked">{T("Best rated by viewers")}</option>}
             {(domain === "cars" || domain === "brands") && <option value="price-up">{T("Price: low to high")}</option>}
@@ -198,10 +183,10 @@ export default function Discover() {
           </select>
         </label>
       </header>
-      <input value={q} onChange={(e) => setQ(e.target.value)} type="search" autoFocus
+      <input ref={box} value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label={T("Search")}
              placeholder={domain === "films" ? T("Search a title, a director, an actor, a theme…") : domain === "cars" ? T("A model, a maker, a nickname: Monster, Brompton, 747, Vespa…") : domain === "recipes" && fridge ? T("chicken, lemon, rice…") : domain === "recipes" ? T("A dish, an ingredient (chicken, lentils…), a cuisine…") : T("Search…")}
              className="w-full rounded-xl border border-line bg-panel px-4 py-3 outline-none placeholder:text-muted/70 focus:border-accent" />
-      {isFilm && words.length > 0 && d ? <PeopleRow d={d as FilmData} q={q} /> : null}
+      {isFilm && words.length > 0 && d ? <PeopleRow d={d as FilmData} q={typed} /> : null}
       {isFilm && (
         <FilmFilters
           T={T} kind={kind} setKind={setKind} tags={facets.tags} tag={tag} setTag={setTag} d={d as FilmData | null} sub={sub} setSub={setSub}
@@ -220,8 +205,8 @@ export default function Discover() {
         )}
         {domain === "youtube" && (
           <div className="flex flex-wrap items-center gap-1.5" data-testid="video-filters">
-            {VIDEO_LENGTHS.map(([n]) => <button key={n} className="chip text-xs" data-on={vLen === n} onClick={() => setVLen(vLen === n ? null : n)}>{T(n)}</button>)}
-            <span className="mx-1 w-px self-stretch bg-line" />
+            {hasLengths && VIDEO_LENGTHS.map(([n]) => <button key={n} className="chip text-xs" data-on={vLen === n} onClick={() => setVLen(vLen === n ? null : n)}>{T(n)}</button>)}
+            {hasLengths && <span className="mx-1 w-px self-stretch bg-line" />}
             {(["fr", "en"] as const).map((l) => <button key={l} className="chip text-xs" data-on={vLang === l} onClick={() => setVLang(vLang === l ? null : l)}>{l === "fr" ? "🇫🇷 Français" : "🇬🇧 English"}</button>)}
             <span className="mx-1 w-px self-stretch bg-line" />
             <button className="chip text-xs" data-on={vSubs} onClick={() => setVSubs(!vSubs)} disabled={!mySubs.size} title={mySubs.size ? undefined : T("Subscribe to channels on the Videos Home first")}>★ {T("My subscriptions")}{mySubs.size ? ` · ${mySubs.size}` : ""}</button>
@@ -274,40 +259,24 @@ export default function Discover() {
         <label className="flex items-center gap-2 text-xs text-muted">
           <input type="checkbox" checked={showAnswered} onChange={(e) => setShowAnswered(e.target.checked)} /> {T("include things I already answered")}</label>
       </div>
-      {domain === "recipes" && words.length > 0 && <MyCards q={q} />}
+      {domain === "recipes" && words.length > 0 && <MyCards q={typed} />}
       {domain === "brands" && words.length > 0 && recs && recs.length < 6 && <WebLookup key={q.trim()} query={q.trim()} />}
       {domain === "brands" && !words.length && <PieceFromLink d={d} />}
-      <div key={key + sort} className="stagger grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
-        {recs ? sorted.map((r) => terms.length ? (
+      {found && found.total > 0 && <p className="text-sm text-muted" role="status" data-testid="results">{T(found.total === 1 ? "{n} result" : "{n} results", { n: found.total.toLocaleString(dateLocale()) })}</p>}
+      {isFilm && d && found && found.total < 3 && describes(typed) && <Described d={d as FilmData} q={typed} />}
+      <div className={`grid grid-cols-2 gap-3 transition-opacity sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 ${busy && recs ? "opacity-60" : ""}`}>
+        {recs ? recs.map((r) => terms.length ? (
           <div key={r.entity.key} className="space-y-1">
             <RecCard r={r} />
             <FridgeLine e={r.entity} terms={terms} />
           </div>
         ) : <RecCard key={r.entity.key} r={r} />) : Array.from({ length: 12 }).map((_, i) => <div key={i} className="card aspect-[2/3] animate-pulse" />)}
       </div>
+      {found && found.total > found.recs.length && <button className="btn-ghost w-full" onClick={showMore}>{T("Show more ({n} left)", { n: (found.total - found.recs.length).toLocaleString(dateLocale()) })}</button>}
       {recs && !recs.length && <p className="text-muted">{T(isFilm && words.length ? "Nothing in the main catalogue." : "Nothing matches these filters.")}</p>}
-      {isFilm && words.length > 0 && <WideResults d={d} q={q} kind={kind} />}
+      {isFilm && words.length > 0 && <WideResults d={d} q={typed} kind={kind} />}
     </div>
   );
-}
-
-const meta = (r: Rec, k: string) => {
-  const v = r.entity.item?.meta?.[k];
-  return typeof v === "number" ? v : 0;
-};
-
-function sortRecs(recs: Rec[], sort: Sort, all: Entity[]): Rec[] {
-  const by = (fn: (r: Rec) => number) => [...recs].sort((a, b) => fn(b) - fn(a));
-  switch (sort) {
-    case "date": return by((r) => (r.entity.date ? Date.parse(r.entity.date) : 0));
-    case "popular": return by((r) => r.entity.pop);
-    case "rating": return by((r) => crowdRating(r.entity.film)?.v ?? 0);
-    case "length": return by((r) => -(minutesOf(r.entity) || (r.entity.domain === "recipes" ? timeOf(r.entity) : 0) || 999));
-    case "liked": return by((r) => videoScore(r.entity, all) ?? 0);
-    case "price-up": return by((r) => -(meta(r, "price") || 1e12));
-    case "price-down": return by((r) => meta(r, "price"));
-    default: return recs;
-  }
 }
 
 function FridgeLine({ e, terms }: { e: Entity; terms: string[] }) {

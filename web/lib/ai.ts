@@ -6,8 +6,7 @@
  * - parseQuery: free text ("like Fauda but funnier, under 2h, on Netflix") -> structured intent
  * - tastePortrait: a short written portrait of your taste across all domains
  */
-import { currentLang } from "./i18n";
-import Anthropic from "@anthropic-ai/sdk";
+import { currentLang, t } from "./i18n";
 import { getState } from "./store";
 
 const MODEL = "claude-opus-5-5";
@@ -16,15 +15,13 @@ export function aiEnabled(): boolean {
   return !!getState().settings.anthropicKey;
 }
 
-function client(): Anthropic {
-  const key = getState().settings.anthropicKey;
-  if (!key) throw new Error("No Anthropic API key in Settings");
-  return new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true });
-}
 
 async function json<T>(system: string, user: string, schema: Record<string, unknown>, maxTokens = 4000): Promise<T | null> {
+  const key = getState().settings.anthropicKey;
+  if (!key) throw new Error(t("No Anthropic API key in Settings"));
+  const { default: Anthropic } = await import("@anthropic-ai/sdk"); // 80 KB that most visits never need
   try {
-    const res = await client().beta.messages.create({
+    const res = await new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true }).beta.messages.create({
       model: getState().settings.anthropicModel || MODEL,
       max_tokens: maxTokens,
       // everything written for the person follows the interface language
@@ -41,9 +38,9 @@ Write every human-readable text in ${currentLang() === "fr" ? "French" : "Englis
     const text = res.content.find((b) => b.type === "text");
     return text && text.type === "text" ? (JSON.parse(text.text) as T) : null;
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) throw new Error("Anthropic rejected the API key");
-    if (e instanceof Anthropic.RateLimitError) throw new Error("Anthropic rate limit, try again in a minute");
-    if (e instanceof Anthropic.APIError) throw new Error(`Anthropic error ${e.status ?? ""}`);
+    if (e instanceof Anthropic.AuthenticationError) throw new Error(t("Anthropic rejected the API key"));
+    if (e instanceof Anthropic.RateLimitError) throw new Error(t("Anthropic rate limit, try again in a minute"));
+    if (e instanceof Anthropic.APIError) throw new Error(t("Anthropic error {n}", { n: e.status ?? "" }));
     throw e;
   }
 }

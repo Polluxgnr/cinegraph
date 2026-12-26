@@ -187,11 +187,6 @@ export async function filmDetails(f: Film): Promise<Film> {
   return f;
 }
 
-/** Every film's details (for full-text search and exports). */
-export async function allFilmDetails(d: FilmData): Promise<void> {
-  await Promise.all(d.films.map((f) => filmDetails(f)));
-}
-
 /** One film as a card. `lang` is passed in when building thousands of them. */
 export function filmEntity(f: Film, lang: Lang = currentLang()): Entity {
   const genres = f.g?.length ? ` · ${translate(lang, f.g[0])}${f.g[1] ? ` / ${translate(lang, f.g[1])}` : ""}` : "";

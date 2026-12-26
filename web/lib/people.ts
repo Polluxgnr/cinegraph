@@ -25,19 +25,29 @@ export const photoUrl = (img?: string, size: "w185" | "h632" = "w185") =>
 
 export type Role = "Director" | "Creator" | "Writer" | "Actor" | "Music";
 
-/** Every title of the catalogue this person worked on, with their role(s). */
-export function careerInCatalog(d: FilmData, idx: number): { row: number; roles: Role[] }[] {
-  const out: { row: number; roles: Role[] }[] = [];
-  d.films.forEach((f, row) => {
-    const roles: Role[] = [];
-    if (f.dir?.includes(idx)) roles.push("Director");
-    if (f.cre?.includes(idx)) roles.push("Creator");
-    if (f.wri?.includes(idx)) roles.push("Writer");
-    if (f.cast?.includes(idx)) roles.push("Actor");
-    if (f.mus?.includes(idx)) roles.push("Music");
-    if (roles.length) out.push({ row, roles });
-  });
-  return out;
+type Career = { row: number; roles: Role[] }[];
+const careers = new WeakMap<FilmData, Map<number, Career>>();
+/** Every title of the catalogue this person worked on, with their role(s). Read once for everybody. */
+export function careerInCatalog(d: FilmData, idx: number): Career {
+  let all = careers.get(d);
+  if (!all) {
+    careers.set(d, (all = new Map()));
+    const add = (ids: number[] | undefined, row: number, role: Role) => ids?.forEach((i) => {
+      const c = all!.get(i);
+      if (!c) return void all!.set(i, [{ row, roles: [role] }]);
+      const last = c[c.length - 1];
+      if (last.row !== row) c.push({ row, roles: [role] });
+      else if (!last.roles.includes(role)) last.roles.push(role);
+    });
+    d.films.forEach((f, row) => {
+      add(f.dir, row, "Director");
+      add(f.cre, row, "Creator");
+      add(f.wri, row, "Writer");
+      add(f.cast, row, "Actor");
+      add(f.mus, row, "Music");
+    });
+  }
+  return all.get(idx) ?? [];
 }
 
 /** A person's name: the catalogue's list holds people on cards; deeper cast names come with their shard. */

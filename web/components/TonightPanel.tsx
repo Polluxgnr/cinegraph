@@ -4,7 +4,7 @@ import { useT } from "@/lib/i18n";
 
 import { useState } from "react";
 import RecCard from "@/components/RecCard";
-import { MOODS, moodMatch } from "@/lib/engine/query";
+import { MOODS, moodMatch } from "@/lib/moods";
 import { useFilms } from "@/lib/hooks";
 import { useStore } from "@/lib/store";
 import { useRecs } from "@/lib/useRecs";

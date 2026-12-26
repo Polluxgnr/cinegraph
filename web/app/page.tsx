@@ -22,7 +22,6 @@ import { isFilmData } from "@/lib/data";
 import { DOMAIN } from "@/lib/domains";
 import { calibration } from "@/lib/engine/active";
 import { buildProfile } from "@/lib/engine/profile";
-import { runQuery, type QueryResult } from "@/lib/engine/query";
 import { type Rec, recommend } from "@/lib/engine/recommend";
 import { useDomain, useSpace } from "@/lib/hooks";
 import { getState, isDone, useLoaded, useStore } from "@/lib/store";
@@ -58,7 +57,6 @@ export default function Home() {
       <ConnectStrip space={space} />
       {space === "youtube" && <SubscriptionsRow d={d} />}
       {space === "cars" && <GarageFamilies d={d} />}
-      {isFilmData(d) && <ContinueRow films={d} />}
       {d.name === "recipes" && <MyCards />}
       <ForYou d={d} />
       <BecauseYouLiked d={d} />
@@ -292,7 +290,6 @@ function Hero({ space, d }: { space: string; d: DomainData }) {
         <motion.span className="inline-block text-accent" initial={{ opacity: 0, rotate: -20 }} animate={{ opacity: 1, rotate: 0 }} transition={{ delay: 0.35, type: "spring" }}>?</motion.span>
       </h1>
       <p className="mt-1 text-sm text-muted">{T(hero.sub)}</p>
-      {isFilmData(d) && <FilmSearch films={d} />}
       {cal < 1 && (
         <Link href="/swipe/" className="card mt-5 flex flex-wrap items-center gap-4 p-4 hover:border-accent">
           <div className="min-w-48 flex-1">
@@ -303,53 +300,6 @@ function Hero({ space, d }: { space: string; d: DomainData }) {
         </Link>
       )}
     </section>
-  );
-}
-
-const EXAMPLES = ["like Fauda but funnier, under 2h", "a mind-bending film like Interstellar", "korean thriller series", "epic war film after 2000"];
-
-function FilmSearch({ films }: { films: FilmData }) {
-  const T = useT();
-  const [q, setQ] = useState("");
-  const [res, setRes] = useState<QueryResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function ask(text: string) {
-    if (!text.trim()) return;
-    setQ(text);
-    setBusy(true);
-    try {
-      setRes(await runQuery(films, getState(), text));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div className="mt-5">
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("like Fauda but funnier, under 2h, on Netflix…")}
-               className="min-w-0 flex-1 rounded-xl border border-line bg-panel px-4 py-3 outline-none placeholder:text-muted/70 focus:border-accent" aria-label={T("Describe what you want to watch")} />
-        <button className="btn" disabled={busy}>{busy ? "…" : T("Ask")}</button>
-      </form>
-      <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">
-        {EXAMPLES.map((ex) => <button key={ex} className="chip shrink-0 hover:text-ink" onClick={() => ask(ex)}>{ex}</button>)}
-      </div>
-      {res && (
-        <section className="rise mt-6">
-          <div className="mb-1 flex items-baseline gap-3">
-            <h2 className="font-display text-3xl">“{q}”</h2>
-            <button className="text-sm text-muted hover:text-ink" onClick={() => setRes(null)}>{T("clear")}</button>
-          </div>
-          <p className="mb-3 text-xs text-muted">
-            {res.anchors.length > 0 && <>{T("anchored on")}{" "}{res.anchors.map((a) => a.title).join(", ")} · </>}
-            {T("understood by")}{" "}{res.parser === "ai" ? T("Claude") : T("rules (add an Anthropic key in Settings for smarter parsing)")}
-          </p>
-          {res.notes.map((n) => <p key={n} className="mb-2 text-xs text-accent">{n}</p>)}
-          {res.items.length ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">{res.items.map((r) => <RecCard key={r.entity.key} r={r} />)}</div>
-          ) : <p className="text-muted">{T("Nothing fits all of that. Loosen one constraint.")}</p>}
-        </section>
-      )}
-    </div>
   );
 }
 

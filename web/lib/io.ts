@@ -6,7 +6,6 @@
  * - Obsidian vault export: one Markdown note per thing you love / saved, with YAML front-matter
  *   and [[wikilinks]] between people, sagas and titles, ready to drop into a second brain
  */
-import JSZip from "jszip";
 import { cardsForVault } from "./cards";
 import { loadSpace as loadDomain } from "./custom";
 import { filmDetails, isFilmData, loadFilms, manifest } from "./data";
@@ -57,6 +56,7 @@ export interface ImportReport {
 }
 
 export async function importLetterboxd(file: File): Promise<ImportReport> {
+  const { default: JSZip } = await import("jszip");
   const zip = await JSZip.loadAsync(file);
   const d = await loadFilms();
   const byTitle = new Map<string, Entity[]>();
@@ -120,6 +120,7 @@ const slug = (s: string) => s.replace(/[\\/:*?"<>|#^[\]]/g, "").trim().slice(0, 
 /** Obsidian vault: Taste/<Domain>/<Title>.md + People/ + Sagas/ + Vault/ + an index note. */
 export async function exportObsidian() {
   const s = getState();
+  const { default: JSZip } = await import("jszip");
   const zip = new JSZip();
   const root = zip.folder("CineGraph")!;
   const m = await manifest();

@@ -7,15 +7,18 @@ const ROMAN: [string, string][] = [[" ii", " 2"], [" iii", " 3"], [" iv", " 4"],
 
 export function normTitle(s?: string | null): string {
   if (!s) return "";
-  let t = s
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/['’]/g, " ")
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  // plain ASCII, most titles, skips the slow Unicode steps
+  let t = /^[\x20-\x7e]*$/.test(s)
+    ? s.toLowerCase().replaceAll("&", " and ").replace(/[^a-z0-9]+/g, " ").trim()
+    : s
+      .normalize("NFKD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/&/g, " and ")
+      .replace(/['’]/g, " ")
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim();
   for (const a of ARTICLES) {
     if (t.startsWith(a) && t.length > a.length + 2) {
       t = t.slice(a.length);

@@ -202,7 +202,7 @@ export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
     const auteur = o.auteurCap === false ? undefined : f.dir?.[0] ?? f.cre?.[0];
     return auteur == null || !capped(`p:${auteur}`);
   });
-  const picked = mmr(d, pool, n - nExplore, o.diversity ?? 0.8, rank);
+  const picked = mmr(d, pool, n, o.diversity ?? 0.8, rank);
   // your favourite genre keeps two of the first ten places (a ranker trained on few answers drifts to crowd hits)
   const fav = o.genreSlot === false || o.noCaps || o.filter ? undefined : favouriteGenre(d, s);
   if (fav) {
@@ -211,10 +211,11 @@ export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
     const taken = new Set(picked.map((x) => x.row));
     const extra = pool.filter((x) => has(x.row) && !taken.has(x.row)).slice(0, Math.max(0, 2 - inTop));
     extra.forEach((x, k) => picked.splice(Math.min(picked.length, 2 + k * 5), 0, x));
-    picked.length = Math.min(picked.length, n - nExplore);
+    picked.length = Math.min(picked.length, n);
   }
   const pickedRows = new Set(picked.map((x) => x.row));
   const explorePicks = exploreSlots(d, s, scored.slice(n), nExplore, pickedRows);
+  picked.length = Math.min(picked.length, n - explorePicks.length); // they take the last places, when there is something to explore
 
   const out: Rec[] = picked.map((x) => ({
     entity: d.entities[x.row], p: x.p, stars: stars(x.p), why: explain(x.sc, c, x.p), explore: false, scored: x.sc,
