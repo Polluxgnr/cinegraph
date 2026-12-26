@@ -4,7 +4,7 @@
  */
 import { tunePrior } from "./engine/score";
 import { videoScore } from "./facets";
-import { currentLang, t } from "./i18n";
+import { currentLang, type Lang, translate } from "./i18n";
 import type { Collection, Entity, Film, Item, Manifest } from "./types";
 
 export const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -192,17 +192,18 @@ export async function allFilmDetails(d: FilmData): Promise<void> {
   await Promise.all(d.films.map((f) => filmDetails(f)));
 }
 
-export function filmEntity(f: Film): Entity {
-  const sub = [t(f.k === "tv" ? "Series" : "Film"), f.y, f.g?.slice(0, 2).map((g) => t(g)).join(" / ")].filter(Boolean).join(" · ");
+/** One film as a card. `lang` is passed in when building thousands of them. */
+export function filmEntity(f: Film, lang: Lang = currentLang()): Entity {
+  const genres = f.g?.length ? ` · ${translate(lang, f.g[0])}${f.g[1] ? ` / ${translate(lang, f.g[1])}` : ""}` : "";
   return {
     key: `films:${f.id}`,
     domain: "films",
-    title: currentLang() === "fr" && f.tf ? f.tf : f.t, // French title when the interface is French
-    subtitle: sub,
+    title: lang === "fr" && f.tf ? f.tf : f.t, // French title when the interface is French
+    subtitle: `${translate(lang, f.k === "tv" ? "Series" : "Film")}${f.y ? ` · ${f.y}` : ""}${genres}`,
     image: f.img,
     date: f.d ?? (f.y ? `${f.y}-01-01` : undefined),
     pop: Math.log1p(f.vc ?? 0) + Math.log1p(f.pop ?? 0),
-    tags: [...(f.g ?? []), ...(f.kw ?? []).slice(0, 10)],
+    tags: (f.g ?? []).concat((f.kw ?? []).slice(0, 10)),
     film: f,
   };
 }
@@ -239,14 +240,12 @@ export function manifest(): Promise<Manifest> {
 
 /** The film catalogue stored by column ({n, cols: {t: [...], y: [...]}}) back to one object per film. */
 export function fromColumns(c: { n: number; cols: Record<string, unknown[]> }): Film[] {
-  const out: Film[] = Array.from({ length: c.n }, () => ({}) as Film);
-  for (const [k, vs] of Object.entries(c.cols)) {
-    for (let i = 0; i < c.n; i++) {
-      const v = vs[i];
-      if (v != null) (out[i] as unknown as Record<string, unknown>)[k] = v;
-    }
-  }
-  return out;
+  const cols = Object.entries(c.cols);
+  return Array.from({ length: c.n }, (_, i) => {
+    const f: Record<string, unknown> = {};
+    for (const [k, vs] of cols) if (vs[i] != null) f[k] = vs[i];
+    return f as unknown as Film;
+  });
 }
 
 type Cols = { n: number; cols: Record<string, unknown[] | { d: string[]; i: (number[] | null)[] }> };
@@ -331,7 +330,8 @@ export function loadFilms(): Promise<FilmData> {
         ]);
         films.forEach(expandFilm);
         if (!full) setTimeout(() => void loadExtras(films), 0); // after the first screen's own work
-        const entities = films.map(filmEntity);
+        const lang = currentLang();
+        const entities = films.map((f) => filmEntity(f, lang));
         const collectionOf = new Map(collections.map((c) => [c.key, c]));
         return {
           name: "films",

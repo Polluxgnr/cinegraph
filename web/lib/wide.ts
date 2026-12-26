@@ -101,7 +101,7 @@ export function withWide(d: FilmData, add: WideFilm[]): FilmData {
   const fresh = add.filter((w) => !d.index.has(`films:${w.id}`));
   if (!fresh.length) return d;
   const films = fresh.map(toFilm);
-  const entities = [...d.entities, ...films.map(filmEntity)];
+  const entities = [...d.entities, ...films.map((f) => filmEntity(f))];
   let emb = d.emb;
   if (emb) {
     const { dim } = emb;

@@ -2,7 +2,7 @@
  * Taste profile of one domain, rebuilt from your answers each time it's needed (cheap: answers
  * are few compared with the catalogue). Every answer therefore changes the next ranking.
  */
-import { isFilmData, type DomainData, type FilmData } from "../data";
+import { isFilmData, type DomainData, type FilmData, type QMatrix } from "../data";
 import { ACTION_VALUE, SNOOZE_MS, type State } from "../store";
 import { personIndex } from "../people";
 import { KNOBS } from "./knobs";
@@ -54,6 +54,12 @@ const LABEL: Record<string, string> = {
   never: "which you said never to",
 };
 
+function add<K>(acc: Map<K, number[]>, k: K, w: number) {
+  const ws = acc.get(k);
+  if (ws) ws.push(w);
+  else acc.set(k, [w]);
+}
+
 function shrunkMean(acc: Map<string | number, number[]>, prior = 2): Map<string | number, number> {
   const out = new Map<string | number, number>();
   acc.forEach((ws, k) => out.set(k, ws.reduce((a, b) => a + b, 0) / (ws.length + prior)));
@@ -100,10 +106,7 @@ export function buildProfile(d: DomainData, s: State): Profile {
   }
 
   const tags = new Map<string, number[]>();
-  for (const a of anchors) for (const t of d.entities[a.row].tags.slice(0, 12)) {
-    const k = t.toLowerCase();
-    tags.set(k, [...(tags.get(k) ?? []), a.w]);
-  }
+  for (const a of anchors) for (const t of d.entities[a.row].tags.slice(0, 12)) add(tags, t.toLowerCase(), a.w);
 
   const p: Profile = {
     domain: d.name,
@@ -138,18 +141,15 @@ function filmPreferences(d: FilmData, s: State, anchors: Anchor[]) {
   for (const a of anchors) {
     const f = d.films[a.row];
     for (const pid of [...(f.dir ?? []), ...(f.wri ?? []), ...(f.cre ?? []), ...(f.cast ?? []).slice(0, 6), ...(f.mus ?? [])]) {
-      people.set(pid, [...(people.get(pid) ?? []), a.w]);
+      add(people, pid, a.w);
     }
-    if (f.lang) lang.set(f.lang, [...(lang.get(f.lang) ?? []), a.w]);
+    if (f.lang) add(lang, f.lang, a.w);
     // "not for me: not my genre" counts double against the title's genres
     const notGenre = s.feedback[a.key]?.chips?.includes("Not my genre") ? 2 : 1;
-    for (const g of f.g ?? []) genre.set(g, [...(genre.get(g) ?? []), ...Array(notGenre).fill(a.w)]);
-    kind.set(f.k, [...(kind.get(f.k) ?? []), a.w]);
-    for (const g of f.sg ?? []) sub.set(g, [...(sub.get(g) ?? []), a.w]);
-    if (f.y) {
-      const dec = Math.floor(f.y / 10) * 10;
-      decade.set(dec, [...(decade.get(dec) ?? []), a.w]);
-    }
+    for (const g of f.g ?? []) for (let i = 0; i < notGenre; i++) add(genre, g, a.w);
+    add(kind, f.k, a.w);
+    for (const g of f.sg ?? []) add(sub, g, a.w);
+    if (f.y) add(decade, Math.floor(f.y / 10) * 10, a.w);
     if (a.w > 0.3 && f.rt && f.k === "movie") liked.push(f.rt);
   }
   const chipPenalty = new Map<string, number>();
@@ -196,21 +196,34 @@ function sessionTaste(d: FilmData, s: State): Profile["session"] {
   return strength > 0.05 ? { user, strength } : null;
 }
 
-/** ALS user vector from your answers: x = (YᵀY + Yᵤᵀ(Cᵤ−I)Yᵤ + λI)⁻¹ Yᵤᵀ Cᵤ p  (Hu, Koren & Volinsky). */
-const gram = new WeakMap<FilmData, Float64Array>();
-export function foldInCF(d: FilmData, anchors: Pick<Anchor, "row" | "w">[]): Float32Array | null {
-  const cf = d.cf;
-  if (!cf) return null;
+/** YᵀY over the titles people really rated: half the matrix, straight from the int8 rows, then mirrored. Once per catalogue. */
+const grams = new WeakMap<QMatrix, Float64Array>();
+export function gramMatrix(cf: QMatrix, rows: number): Float64Array {
+  let G = grams.get(cf);
+  if (G) return G;
   const k = cf.dim;
-  let YtY = gram.get(d);
-  if (!YtY) {
-    gram.set(d, (YtY = new Float64Array(k * k)));
-    for (let i = 0; i < d.cfReal; i++) {
-      const y = cf.row(i, false);
-      for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) YtY[a * k + b] += y[a] * y[b];
+  G = new Float64Array(k * k);
+  const { q, scale } = cf;
+  for (let i = 0; i < rows; i++) {
+    const o = i * k;
+    const s2 = scale[i] * scale[i];
+    for (let a = 0; a < k; a++) {
+      const ya = q[o + a] * s2;
+      if (ya === 0) continue;
+      for (let b = a, at = a * k; b < k; b++) G[at + b] += ya * q[o + b];
     }
   }
-  const A = Float64Array.from(YtY);
+  for (let a = 0; a < k; a++) for (let b = 0; b < a; b++) G[a * k + b] = G[b * k + a];
+  grams.set(cf, G);
+  return G;
+}
+
+/** ALS user vector from your answers: x = (YᵀY + Yᵤᵀ(Cᵤ−I)Yᵤ + λI)⁻¹ Yᵤᵀ Cᵤ p  (Hu, Koren & Volinsky). */
+export function foldInCF(d: FilmData, anchors: Pick<Anchor, "row" | "w">[]): Float32Array | null {
+  const cf = d.cf;
+  if (!cf || !anchors.some((a) => a.w > 0)) return null;
+  const k = cf.dim;
+  const A = Float64Array.from(gramMatrix(cf, d.cfReal));
   const rhs = new Float64Array(k);
   let used = 0;
   for (const an of anchors) {

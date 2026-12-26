@@ -11,9 +11,11 @@ import { getState, useStore } from "./store";
 
 export type Lang = "en" | "fr";
 
+/** Read once: asking the browser again for each of 24,000 titles took longer than parsing them. */
+let browser: Lang | undefined;
 export function browserLang(): Lang {
   if (typeof navigator === "undefined") return "en";
-  return (navigator.languages?.[0] ?? navigator.language ?? "en").toLowerCase().startsWith("fr") ? "fr" : "en";
+  return (browser ??= (navigator.languages?.[0] ?? navigator.language ?? "en").toLowerCase().startsWith("fr") ? "fr" : "en");
 }
 
 export function currentLang(): Lang {

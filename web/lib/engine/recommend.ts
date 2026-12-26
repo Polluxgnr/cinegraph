@@ -10,7 +10,7 @@ import { isDone, type State } from "../store";
 import type { Entity, Film } from "../types";
 import { sampleBeta } from "./linalg";
 import { buildProfile, type Profile } from "./profile";
-import { blend, type Ctx, explain, features, honest, makeCtx, predict, prior, quickScore, stars, weights, type Scored } from "./score";
+import { blend, cos, type Ctx, explain, features, honest, makeCtx, predict, prior, quickScore, stars, weights, type Scored } from "./score";
 
 export interface Rec {
   entity: Entity;
@@ -37,6 +37,16 @@ export interface RecOptions {
 
 const POS = new Set(["loved", "fav", "liked"]);
 
+/** How many titles carry each genre, counted once per catalogue. */
+const counted = new WeakMap<Film[], Map<string, number>>();
+function genreCounts(films: Film[]): Map<string, number> {
+  let base = counted.get(films);
+  if (base) return base;
+  counted.set(films, (base = new Map()));
+  for (const f of films) for (const g of f.g ?? []) base.set(g, (base.get(g) ?? 0) + 1);
+  return base;
+}
+
 /** Your favourite genre: the one you like far more often than the catalogue offers it (needs a few likes). */
 export function favouriteGenre(d: DomainData, s: State): string | undefined {
   if (!isFilmData(d)) return undefined;
@@ -44,8 +54,7 @@ export function favouriteGenre(d: DomainData, s: State): string | undefined {
   if (liked.length < 12) return undefined;
   const mine = new Map<string, number>();
   for (const fb of liked) for (const g of d.entities[d.index.get(fb.key) ?? -1]?.film?.g ?? []) mine.set(g, (mine.get(g) ?? 0) + 1);
-  const base = new Map<string, number>();
-  for (const f of d.films) for (const g of f.g ?? []) base.set(g, (base.get(g) ?? 0) + 1);
+  const base = genreCounts(d.films);
   let best: string | undefined, bl = 1.6;
   for (const [g, n] of mine) {
     if (n < 5) continue;
@@ -86,10 +95,15 @@ export function sagaNext(d: FilmData, s: State): Set<string> {
  */
 const ctxCache = new WeakMap<State, WeakMap<DomainData, Ctx>>();
 /** Scores that depend only on the context and the title, kept for the next row of the same page. */
-const scoreCache = new WeakMap<Ctx, { quick: Float32Array; feat: Map<number, Scored> }>();
+const scoreCache = new WeakMap<Ctx, { quick: Float32Array; order: Uint32Array; feat: Map<number, Scored> }>();
 function scoresOf(c: Ctx, n: number) {
   let m = scoreCache.get(c);
-  if (!m) scoreCache.set(c, (m = { quick: new Float32Array(n).fill(NaN), feat: new Map() }));
+  if (!m) {
+    const quick = new Float32Array(n);
+    for (let row = 0; row < n; row++) quick[row] = quickScore(c, row);
+    const order = Uint32Array.from({ length: n }, (_, row) => row).sort((a, b) => quick[b] - quick[a]);
+    scoreCache.set(c, (m = { quick, order, feat: new Map() }));
+  }
   return m;
 }
 export function context(d: DomainData, s: State, profile?: Profile): Ctx {
@@ -114,16 +128,18 @@ const STRONG = new Set(["Thriller", "Crime", "War", "Science Fiction", "Horror",
 export function blockReason(f?: Film): string | undefined {
   if (!f) return undefined;
   if (f.blk) return f.blk;
-  const g = f.g ?? [];
+  const g = f.g;
+  if (!g) return undefined;
   if (g.includes("Soap")) return "romance";
-  if (g.slice(0, 2).includes("Romance") && !STRONG.has(g[0])) return "romance";
+  if ((g[0] === "Romance" || g[1] === "Romance") && !STRONG.has(g[0])) return "romance";
   if (f.k === "tv" && (g.includes("Kids") || g.includes("Family"))) return "kids";
   return undefined;
 }
 
 export function blocked(e: Entity, s: State): boolean {
+  if (!s.settings.hideBlocked || !e.film) return false;
   const b = blockReason(e.film);
-  return !!b && s.settings.hideBlocked && s.settings.blocked.includes(b);
+  return !!b && s.settings.blocked.includes(b);
 }
 
 export function scoreOne(d: DomainData, s: State, row: number, ctx?: Ctx): Rec {
@@ -139,23 +155,27 @@ export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
   const c = context(d, s);
   const w = weights(s.learned.ranker[d.name], d.name);
   const memo = scoresOf(c, d.entities.length);
-  // stage 1: cheap score over the whole catalogue
-  const pre: { row: number; q: number }[] = [];
-  for (let row = 0; row < d.entities.length; row++) {
+  const allowed = (row: number) => {
     const e = d.entities[row];
-    if (!o.includeAnswered && c.p.answered.has(e.key) && !(o.includeListed && c.listed.has(e.key))) continue;
-    if (!o.includeListed && c.listed.has(e.key) && c.p.answered.has(e.key)) continue;
-    if (blocked(e, s) || (o.filter && !o.filter(e))) continue;
-    let q = memo.quick[row];
-    if (Number.isNaN(q)) q = memo.quick[row] = quickScore(c, row);
-    pre.push({ row, q: q + (o.boost?.get(e.key) ?? 0) });
+    if (!o.includeAnswered && c.p.answered.has(e.key) && !(o.includeListed && c.listed.has(e.key))) return false;
+    if (!o.includeListed && c.listed.has(e.key) && c.p.answered.has(e.key)) return false;
+    return !blocked(e, s) && (!o.filter || o.filter(e));
+  };
+  // stage 1: the whole catalogue by cheap score. That order is shared by every row of the page; a search's boosts move titles up it
+  const order = o.boost?.size ? boosted(d, memo, o.boost) : memo.order;
+  // stage 2: full features + learned ranker on the best 600 allowed (plus a random slice of the rest for exploration)
+  const shortlist: number[] = [];
+  const most = Math.max(600, 12 * n);
+  let at = 0;
+  for (; at < order.length && shortlist.length < most; at++) if (allowed(order[at])) shortlist.push(order[at]);
+  const extras = new Set<number>();
+  for (let tries = 0; tries < 240 && extras.size < 60 && at < order.length; tries++) {
+    const row = order[at + Math.floor(Math.random() * (order.length - at))];
+    if (!extras.has(row) && allowed(row)) extras.add(row);
   }
-  pre.sort((a, b) => b.q - a.q);
-  // stage 2: full features + learned ranker on the best 600 (plus a random slice for exploration)
-  const shortlist = pre.slice(0, Math.max(600, 12 * n));
-  for (let i = 0; i < 60 && pre.length > shortlist.length; i++) shortlist.push(pre[shortlist.length + Math.floor(Math.random() * (pre.length - shortlist.length))]);
+  shortlist.push(...extras);
   const scored: { row: number; p: number; sc: Scored }[] = [];
-  for (const { row } of shortlist) {
+  for (const row of shortlist) {
     const e = d.entities[row];
     let sc = memo.feat.get(row);
     if (!sc) memo.feat.set(row, (sc = features(c, row)));
@@ -208,31 +228,34 @@ export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
   return out;
 }
 
-function mmr<T extends { row: number; p: number }>(d: DomainData, pool: T[], k: number, lambda: number, score: (x: T) => number): T[] {
+function boosted(d: DomainData, memo: { quick: Float32Array; order: Uint32Array }, boost: Map<string, number>): Uint32Array {
+  const q = Float32Array.from(memo.quick);
+  for (const [key, v] of boost) {
+    const row = d.index.get(key);
+    if (row != null) q[row] += v;
+  }
+  return Uint32Array.from(memo.order).sort((a, b) => q[b] - q[a]);
+}
+
+/** Picks one title at a time, trading its score against how close it is to what's already picked. */
+export function mmr<T extends { row: number; p: number }>(d: DomainData, pool: T[], k: number, lambda: number, score: (x: T) => number): T[] {
   if (!d.emb || lambda >= 1) return pool.slice(0, k);
   const chosen: T[] = [];
-  const vecs: Float32Array[] = [];
-  const rest = [...pool];
+  // `sim` is the closest pick among the first `met` ones: each title only meets the picks made since it was last looked at
+  const rest = pool.map((x) => ({ x, value: lambda * score(x), sim: 0, met: 0 }));
   while (chosen.length < k && rest.length) {
     let bi = 0;
     let bv = -Infinity;
     for (let i = 0; i < Math.min(rest.length, 4 * k); i++) {
-      const v = d.emb.row(rest[i].row);
-      let sim = 0;
-      for (const cv of vecs) {
-        let s = 0;
-        for (let j = 0; j < v.length; j++) s += v[j] * cv[j];
-        sim = Math.max(sim, s);
-      }
-      const val = lambda * score(rest[i]) - (1 - lambda) * sim;
+      const r = rest[i];
+      for (; r.met < chosen.length; r.met++) r.sim = Math.max(r.sim, cos(d, r.x.row, chosen[r.met].row));
+      const val = r.value - (1 - lambda) * r.sim;
       if (val > bv) {
         bv = val;
         bi = i;
       }
     }
-    const [x] = rest.splice(bi, 1);
-    chosen.push(x);
-    vecs.push(d.emb.row(x.row));
+    chosen.push(rest.splice(bi, 1)[0].x);
   }
   return chosen;
 }

@@ -60,14 +60,15 @@ export function libraryCsv(xs: Owned[], notes: State["notes"] = {}): string {
 }
 
 /** A title that isn't out yet can't have been seen. */
-export const isOut = (e: Entity, now = Date.now()) => (e.film?.d ? Date.parse(e.film.d) <= now : !!e.film?.y && e.film.y <= new Date(now).getFullYear());
+export const isOut = (e: Entity, today = iso(Date.now())) => (e.film?.d ? e.film.d.slice(0, 10) <= today : !!e.film?.y && e.film.y <= Number(today.slice(0, 4)));
 
 /** Titles you have most likely seen but haven't told the app about, most likely first. */
 export function likelySeen(d: FilmData, s: State, accept: (e: Entity) => boolean = () => true): Entity[] {
   const p = knownScores(d, s);
   const rows: number[] = [];
+  const today = iso(Date.now());
   d.entities.forEach((e, i) => {
-    if (!s.feedback[e.key] && isOut(e) && accept(e)) rows.push(i);
+    if (!s.feedback[e.key] && isOut(e, today) && accept(e)) rows.push(i);
   });
   return rows.sort((a, b) => p[b] - p[a]).map((i) => d.entities[i]);
 }
@@ -102,11 +103,12 @@ export interface SagaRow { c: Collection; items: Entity[]; seen: number; out: nu
 export function sagaRows(d: FilmData, s: State, state: SagaState = "all", q = ""): SagaRow[] {
   const p = knownScores(d, s);
   const words = q.trim().toLowerCase();
+  const today = iso(Date.now());
   const rows = d.collections.flatMap((c) => {
     const at = c.items.map((id) => d.index.get(`films:${id}`)).filter((i): i is number => i != null);
     const items = at.map((i) => d.entities[i]);
     if (words && !c.name.toLowerCase().includes(words) && !items.some((e) => e.title.toLowerCase().includes(words))) return [];
-    const released = items.filter((e) => isOut(e));
+    const released = items.filter((e) => isOut(e, today));
     const seen = items.filter((e) => isDone(s.feedback[e.key]?.action)).length;
     const done = seen > 0 && seen >= released.length;
     if ((state === "started" && (!seen || done)) || (state === "todo" && seen) || (state === "done" && !done)) return [];

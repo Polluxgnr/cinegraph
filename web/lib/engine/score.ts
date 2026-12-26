@@ -77,19 +77,24 @@ const REL_W: Record<string, number> = {
   source: 0.9, influence: 0.7, location: 0.25, subject: 0.4,
 };
 
-interface FilmGraph {
-  df: Map<string, number>; // entity -> number of titles carrying it
-}
-let graphCache: { data: FilmData; g: FilmGraph } | null = null;
+/** What links two titles: a person (their index), or a prefixed name ("coll:…", "aw:…", "src:…"). */
+export type EntityId = number | string;
 
-export function entitiesOf(f: Film): [string, string][] {
-  const out: [string, string][] = [];
+/** How many titles carry each of them. */
+interface FilmGraph {
+  people: Uint32Array;
+  other: Map<string, number>;
+}
+let graphCache: { films: Film[]; g: FilmGraph } | null = null;
+
+export function entitiesOf(f: Film): [string, EntityId][] {
+  const out: [string, EntityId][] = [];
   if (f.coll) out.push(["saga", `coll:${f.coll}`]);
-  f.dir?.forEach((p) => out.push(["director", `p:${p}`]));
-  f.cre?.forEach((p) => out.push(["creator", `p:${p}`]));
-  f.wri?.forEach((p) => out.push(["writer", `p:${p}`]));
-  f.cast?.slice(0, 6).forEach((p) => out.push(["cast", `p:${p}`]));
-  f.mus?.forEach((p) => out.push(["composer", `p:${p}`]));
+  f.dir?.forEach((p) => out.push(["director", p]));
+  f.cre?.forEach((p) => out.push(["creator", p]));
+  f.wri?.forEach((p) => out.push(["writer", p]));
+  f.cast?.slice(0, 6).forEach((p) => out.push(["cast", p]));
+  f.mus?.forEach((p) => out.push(["composer", p]));
   f.aw?.forEach((a) => out.push(["award", `aw:${a}`]));
   f.src?.forEach((a) => out.push(["source", `src:${a}`]));
   f.inf?.forEach((a) => out.push(["influence", `inf:${a}`]));
@@ -99,23 +104,36 @@ export function entitiesOf(f: Film): [string, string][] {
 }
 
 function filmGraph(d: FilmData): FilmGraph {
-  if (graphCache?.data === d) return graphCache.g;
-  const df = new Map<string, number>();
-  for (const f of d.films) for (const [, e] of entitiesOf(f)) df.set(e, (df.get(e) ?? 0) + 1);
-  graphCache = { data: d, g: { df } };
+  if (graphCache?.films === d.films) return graphCache.g;
+  const people = new Uint32Array(d.people.length);
+  const other = new Map<string, number>();
+  const count = (kind: string, values: (string | number)[] | undefined) => values?.forEach((v) => other.set(kind + v, (other.get(kind + v) ?? 0) + 1));
+  for (const f of d.films) {
+    for (const ids of [f.dir, f.cre, f.wri, f.mus]) if (ids) for (const p of ids) people[p]++;
+    if (f.cast) for (let i = 0; i < f.cast.length && i < 6; i++) people[f.cast[i]]++;
+    if (f.coll) other.set(`coll:${f.coll}`, (other.get(`coll:${f.coll}`) ?? 0) + 1);
+    count("aw:", f.aw);
+    count("src:", f.src);
+    count("inf:", f.inf);
+    count("loc:", f.loc);
+    count("sub:", f.sub);
+  }
+  graphCache = { films: d.films, g: { people, other } };
   return graphCache.g;
 }
+const titlesWith = (g: FilmGraph, e: EntityId): number => (typeof e === "number" ? g.people[e] : g.other.get(e)) || 1;
 
-export function entityLabel(d: FilmData, e: string): string {
+export function entityLabel(d: FilmData, e: EntityId): string {
+  if (typeof e === "number") return d.people[e] ?? "?";
   const [t, v] = [e.slice(0, e.indexOf(":")), e.slice(e.indexOf(":") + 1)];
-  if (t === "p") return d.people[Number(v)] ?? "?";
   if (t === "coll") return d.collectionOf.get(v)?.name ?? v;
   return v;
 }
 
+export type AnchorIndex = Map<EntityId, { a: Anchor; rel: string }[]>;
 /** Index: entity -> anchors carrying it (anchors are few, so this is cheap per request). */
-export function anchorIndex(d: FilmData, p: Profile): Map<string, { a: Anchor; rel: string }[]> {
-  const idx = new Map<string, { a: Anchor; rel: string }[]>();
+export function anchorIndex(d: FilmData, p: Profile): AnchorIndex {
+  const idx: AnchorIndex = new Map();
   for (const a of p.anchors) {
     if (Math.abs(a.w) < 0.25) continue;
     for (const [rel, e] of entitiesOf(d.films[a.row])) {
@@ -130,18 +148,20 @@ export function anchorIndex(d: FilmData, p: Profile): Map<string, { a: Anchor; r
 export function graphScore(
   d: FilmData,
   f: Film,
-  idx: Map<string, { a: Anchor; rel: string }[]>,
+  idx: AnchorIndex,
 ): { score: number; best: GraphPath | null } {
+  if (!idx.size) return { score: 0, best: null };
   const g = filmGraph(d);
+  const self = d.index.get(`films:${f.id}`);
   let score = 0;
   let best: GraphPath | null = null;
   const perAnchor = new Map<string, number>();
   for (const [rel, e] of entitiesOf(f)) {
     const hits = idx.get(e);
     if (!hits) continue;
-    const idf = 1 / Math.log(2 + (g.df.get(e) ?? 1));
+    const idf = 1 / Math.log(2 + titlesWith(g, e));
     for (const h of hits) {
-      if (h.a.row === d.index.get(`films:${f.id}`)) continue;
+      if (h.a.row === self) continue;
       const w = (REL_W[rel] ?? 0.3) * (h.rel === rel ? 1 : 0.4) * idf * h.a.w;
       const cur = perAnchor.get(h.a.key) ?? 0;
       if (Math.abs(cur) > 1.2) continue; // one anchor can't dominate
@@ -175,7 +195,7 @@ export function explainPath(p: GraphPath): string {
 export interface Ctx {
   d: DomainData;
   p: Profile;
-  idx?: Map<string, { a: Anchor; rel: string }[]>;
+  idx?: AnchorIndex;
   listed: Set<string>;
   sagaNext: Set<string>;
   now: number;
@@ -397,7 +417,8 @@ export function baseline(d: DomainData): number {
 }
 const centre = (x: number, b: number) => (x - b) / (1 - b);
 
-function cos(d: DomainData, i: number, j: number): number {
+/** Cosine between two rows of a domain. */
+export function cos(d: DomainData, i: number, j: number): number {
   const m = d.emb!;
   let acc = 0;
   for (let k = 0, oi = i * m.dim, oj = j * m.dim; k < m.dim; k++) acc += m.q[oi + k] * m.q[oj + k];

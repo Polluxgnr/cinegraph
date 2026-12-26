@@ -34,7 +34,7 @@ export function loadFilmsFromDisk(dir: string): FilmData {
   const taste = opt<{ ids: number[]; real: number } | null>("taste.json", null);
   const cf = taste ? mat("taste") : mat("cf");
   const cfIds = taste?.ids ?? opt<number[]>("cf_ids.json", []);
-  const entities = films.map(filmEntity);
+  const entities = films.map((f) => filmEntity(f));
   const norms = new Float32Array(emb ? emb.rows : 0);
   for (let i = 0; i < norms.length; i++) norms[i] = emb!.norm(i) || 1;
   return {

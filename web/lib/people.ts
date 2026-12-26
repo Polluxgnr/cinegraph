@@ -51,7 +51,8 @@ export function personIndex(d: FilmData, name: string): number | undefined {
 }
 
 /** Lower case, no accents, no punctuation: "Cuarón" -> "cuaron", "Joon-ho" -> "joon ho". */
-export const foldName = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+export const foldName = (s: string) => (/^[A-Za-z ]*$/.test(s) ? s.toLowerCase().trim() : unaccented(s));
+const unaccented = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
   .replace(/ø/g, "o").replace(/ł/g, "l").replace(/ß/g, "ss").replace(/æ/g, "ae").replace(/œ/g, "oe").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 /** Letters to change, add, drop or swap to go from one word to the other; stops counting above `max`. */
@@ -73,7 +74,18 @@ export function typos(a: string, b: string, max: number): number {
   return prev[b.length];
 }
 
-interface PeopleIndex { names: string[]; weight: Float32Array }
+interface PeopleIndex { names: string[]; weight: Float32Array; words?: Map<string, { who: number[]; letters: number }> }
+/** Which letters a word holds, one bit each: two words a typo apart differ by two letters at most. */
+const letters = (w: string) => {
+  let m = 0;
+  for (let i = 0; i < w.length; i++) m |= 1 << (w.charCodeAt(i) & 31);
+  return m;
+};
+function bits(n: number): number {
+  let c = 0;
+  for (; n; n &= n - 1) c++;
+  return c;
+}
 const peopleIndex = new WeakMap<FilmData, PeopleIndex>();
 /** Folded names, and how much of the catalogue rests on each person: who made well-known titles comes before
  *  who appears in many. */
@@ -96,6 +108,22 @@ function indexOf(d: FilmData): PeopleIndex {
   return ix;
 }
 
+/** Every different word of the names -> who has it: a misspelt word is compared once with each, not once per person. */
+function wordsOf(ix: PeopleIndex): NonNullable<PeopleIndex["words"]> {
+  if (!ix.words) {
+    ix.words = new Map();
+    ix.names.forEach((n, i) => {
+      if (!ix.weight[i]) return;
+      for (const w of n.split(" ")) {
+        const l = ix.words!.get(w);
+        if (l) l.who.push(i);
+        else ix.words!.set(w, { who: [i], letters: letters(w) });
+      }
+    });
+  }
+  return ix.words;
+}
+
 /**
  * People matching what you remember of a name: the first name alone, the last name alone, any order, without the
  * accents, with a typo, or with one word wrong. Whole words first, then the best-known people.
@@ -104,44 +132,53 @@ export function searchPeople(d: FilmData, q: string, limit = 12): number[] {
   const words = foldName(q).split(" ").filter(Boolean);
   const joined = words.join("");
   if (joined.length < 2) return [];
-  const { names, weight } = indexOf(d);
-  const best = (score: (tokens: string[], name: string) => number): [number, number][] => {
-    const out: [number, number][] = [];
-    for (let i = 0; i < names.length; i++) {
-      if (!weight[i]) continue;
-      const s = score(names[i].split(" "), names[i]);
-      if (s > 0) out.push([i, s * 2 + Math.log2(1 + weight[i])]);
-    }
-    return out.sort((x, y) => y[1] - x[1]);
-  };
-  const exact = (w: string, tokens: string[]) => {
+  const ix = indexOf(d);
+  const { names, weight } = ix;
+  const ranked = (score: Map<number, number>) => [...score].map(([i, s]): [number, number] => [i, s * 2 + Math.log2(1 + weight[i])]).sort((x, y) => y[1] - x[1]);
+  const exact = (w: string, name: string) => {
+    if (!name.includes(w)) return 0; // most names stop here
     let s = 0;
-    for (const t of tokens) s = Math.max(s, t === w ? 3 : t.startsWith(w) ? 2 : w.length > 2 && t.includes(w) ? 0.5 : 0);
+    for (const t of name.split(" ")) s = Math.max(s, t === w ? 3 : t.startsWith(w) ? 2 : w.length > 2 && t.includes(w) ? 0.5 : 0);
     return s;
   };
-  const close = (w: string, tokens: string[]) => {
-    const allowed = w.length >= 8 ? 2 : w.length >= 4 ? 1 : 0;
-    const e = exact(w, tokens);
-    return e || (allowed && tokens.some((t) => typos(w, t, allowed) <= allowed) ? 1 : 0);
-  };
-  const every = (by: typeof exact) => (tokens: string[]) => {
-    let sum = 0;
-    for (const w of words) {
-      const s = by(w, tokens);
-      if (!s) return 0;
-      sum += s;
+  /** Everyone with a word like this one: the word itself, its start, or a typo away. */
+  const close = (w: string, allowed: number) => {
+    const out = new Map<number, number>();
+    const mine = letters(w);
+    for (const [t, { who, letters: theirs }] of wordsOf(ix)) {
+      const near = allowed && Math.abs(t.length - w.length) <= allowed && bits(mine ^ theirs) <= 2 * allowed;
+      const s = exact(w, t) || (near && typos(w, t, allowed) <= allowed ? 1 : 0);
+      if (s) for (const i of who) out.set(i, Math.max(s, out.get(i) ?? 0));
     }
-    return sum / words.length;
+    return out;
   };
   // "deltoro" and "joonho" are typed as one word, "bong joonho" as two
-  const glued = (name: string) => (joined.length >= 5 && name.replace(/ /g, "").includes(joined) ? 1.5 : 0);
-  let hits = best((tokens, name) => every(exact)(tokens) || glued(name));
-  if (!hits.length) hits = best(every(close));
+  const glued = (name: string) => (joined.length >= 5 && name.replaceAll(" ", "").includes(joined) ? 1.5 : 0);
+  const found = new Map<number, number>();
+  names.forEach((name, i) => {
+    if (!weight[i]) return;
+    let sum = 0;
+    for (const w of words) {
+      const s = exact(w, name);
+      if (!s) {
+        sum = 0;
+        break;
+      }
+      sum += s;
+    }
+    const s = sum / words.length || glued(name);
+    if (s) found.set(i, s);
+  });
+  let hits = ranked(found);
+  if (!hits.length) {
+    const each = words.map((w) => close(w, w.length >= 8 ? 2 : w.length >= 4 ? 1 : 0));
+    hits = ranked(new Map([...each[0]].filter(([i]) => each.every((m) => m.has(i))).map(([i]) => [i, each.reduce((sum, m) => sum + m.get(i)!, 0) / words.length])));
+  }
   // "Steve Spielberg": the most telling word alone still finds him
   if (!hits.length && words.length > 1) {
     const main = [...words].sort((x, y) => y.length - x.length)[0];
     // one typo at most here: with the other words ignored, "collants noirs" would bring every Collins
-    if (main.length >= 4) hits = best((tokens) => exact(main, tokens) || (tokens.some((t) => typos(main, t, 1) <= 1) ? 1 : 0));
+    if (main.length >= 4) hits = ranked(close(main, 1));
   }
   return hits.slice(0, limit).map(([i]) => i);
 }

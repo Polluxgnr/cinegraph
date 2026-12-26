@@ -18,7 +18,7 @@ const FILMS: Film[] = [
   { id: 5, k: "movie", t: "Other A", y: 2011, d: "2011-01-01", rt: 95, vc: 20000, g: ["Drama"] },
   { id: 6, k: "movie", t: "Other B", y: 2012, d: "2012-01-01", rt: 95, vc: 100, g: ["Drama"] },
 ] as Film[];
-const entities = FILMS.map(filmEntity);
+const entities = FILMS.map((f) => filmEntity(f));
 const collections = [{ key: "a", name: "Trilogy", items: [1, 2, 3] }, { key: "b", name: "Pair", items: [5, 6] }];
 const d = {
   name: "films", label: "Films", films: FILMS, entities, index: new Map(entities.map((e, i) => [e.key, i])), emb: null, norms: new Float32Array(0), people: [],
