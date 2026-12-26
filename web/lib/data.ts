@@ -65,6 +65,16 @@ export async function json<T>(path: string): Promise<T> {
   return r.json();
 }
 
+/** A `.json.gz` file. Whatever sits in between may have unpacked it already: the first two bytes say so. */
+export async function jsonGz<T>(path: string): Promise<T> {
+  const r = await fetch(await versioned(path));
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  const buf = await r.arrayBuffer();
+  const [a, b] = new Uint8Array(buf);
+  if (a !== 0x1f || b !== 0x8b) return JSON.parse(new TextDecoder().decode(buf));
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+
 async function bytes(path: string): Promise<ArrayBuffer | null> {
   const r = await fetch(await versioned(path));
   return r.ok ? r.arrayBuffer() : null;

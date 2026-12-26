@@ -1,5 +1,6 @@
 """The wide catalogue through Postgres: discover -> promote -> details -> vectors -> files, on a made-up TMDB."""
 import datetime as dt
+import gzip
 import json
 
 import httpx
@@ -99,7 +100,7 @@ def test_from_tmdb_lists_to_files(testdb, tmp_path):  # noqa: F811
     core = db.fetchall("SELECT * FROM titles")
     info = ew.export_wide(tmp_path, core, {1: 0, 2: 1}, write, project)
     assert info["wide"] == 2 and seen["shape"][1] == 384
-    hits = json.loads((tmp_path / "search" / "s_obs.json").read_text("utf-8"))
+    hits = json.loads(gzip.decompress((tmp_path / "search" / "s_obs.json.gz").read_bytes()))
     assert hits == [[ids[50], 0, "Obscure", 0, 1975, 12, "/50.jpg", 0]]
-    made = json.loads((tmp_path / "filmo" / "1.json").read_text("utf-8"))["1"]
+    made = json.loads(gzip.decompress((tmp_path / "filmo" / "1.json.gz").read_bytes()))["1"]
     assert [(r[2], r[8]) for r in made] == [("Premier Court", "Director"), ("Obscure", "Director")]

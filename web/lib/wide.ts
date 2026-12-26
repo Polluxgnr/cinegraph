@@ -3,7 +3,7 @@
  * each title is fetched when it is needed: found by search, on a person's page, or because you answered or listed it.
  * Once loaded it is a film like any other, with its match score.
  */
-import { type FilmData, expandFilm, filmEntity, json, manifest, norms, QMatrix, updateFilms } from "./data";
+import { type FilmData, expandFilm, filmEntity, jsonGz, manifest, norms, QMatrix, updateFilms } from "./data";
 import type { State } from "./store";
 import type { Collection, Entity, Film } from "./types";
 
@@ -26,7 +26,7 @@ export function wideWords(q: string): string[] {
 const files = new Map<string, Promise<WideRow[]>>();
 function searchFile(prefix: string): Promise<WideRow[]> {
   if (!files.has(prefix)) {
-    files.set(prefix, json<WideRow[]>(`/data/films/search/s_${prefix}.json`).catch((e) => {
+    files.set(prefix, jsonGz<WideRow[]>(`/data/films/search/s_${prefix}.json.gz`).catch((e) => {
       if (!/HTTP 404/.test(String(e))) files.delete(prefix); // offline: ask again; 404: no title starts like that
       return [];
     }));
@@ -79,7 +79,7 @@ export function rowEntity(r: WideRow): Entity {
 export async function filmography(person: number): Promise<FilmoRow[]> {
   const n = (await info())?.filmo_shards;
   if (!n) return [];
-  return (await json<Record<string, FilmoRow[]>>(`/data/films/filmo/${person % n}.json`).catch(() => ({} as Record<string, FilmoRow[]>)))[String(person)] ?? [];
+  return (await jsonGz<Record<string, FilmoRow[]>>(`/data/films/filmo/${person % n}.json.gz`).catch(() => ({} as Record<string, FilmoRow[]>)))[String(person)] ?? [];
 }
 
 // ------------------------------------------------------------------ whole titles
@@ -151,7 +151,7 @@ export async function ensureWide(keys: string[]): Promise<void> {
       const ids = todo.map((k) => Number(k.slice(6))).filter(Number.isFinite);
       const found = await Promise.all(ids.map(async (id) => {
         const s = id % n;
-        if (!shards.has(s)) shards.set(s, json<Record<string, WideFilm>>(`/data/films/wide/${s}.json`));
+        if (!shards.has(s)) shards.set(s, jsonGz<Record<string, WideFilm>>(`/data/films/wide/${s}.json.gz`));
         try {
           return (await shards.get(s)!)[String(id)];
         } catch {

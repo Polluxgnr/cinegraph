@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
 
 /** Every test starts from an empty memory (fresh browser context) and records CSP violations. */
@@ -885,9 +886,9 @@ test.describe("nearly every film", () => {
       Object.assign(m.domains.films, { wide: 1, wide_shards: 4, filmo_shards: 4 });
       await r.fulfill({ json: m });
     });
-    await page.route("**/data/films/search/*.json*", (r) => (/s_(quu|nig|nui)\.json/.test(r.request().url()) ? r.fulfill({ json: [row] }) : r.fulfill({ status: 404, body: "" })));
-    await page.route("**/data/films/wide/*.json*", (r) => r.fulfill({ json: { [ID]: { ...NOLAN, pi: { 525: nolan } } } }));
-    await page.route("**/data/films/filmo/*.json*", (r) => r.fulfill({ json: { 525: [[...row, "Director", 990001]] } }));
+    await page.route("**/data/films/search/*.json.gz*", (r) => (/s_(quu|nig|nui)\.json/.test(r.request().url()) ? r.fulfill({ json: [row] }) : r.fulfill({ status: 404, body: "" })));
+    await page.route("**/data/films/wide/*.json.gz*", (r) => r.fulfill({ body: gzipSync(JSON.stringify({ [ID]: { ...NOLAN, pi: { 525: nolan } } })) }));
+    await page.route("**/data/films/filmo/*.json.gz*", (r) => r.fulfill({ json: { 525: [[...row, "Director", 990001]] } }));
     await page.route("**/data/films/upcoming.json*", (r) => r.fulfill({ json: { titles: [], seasons: [], wide: [
       { id: ID, k: "movie", t: NOLAN.t, y: NOLAN.y, d: NOLAN.d, g: NOLAN.g, p: [[nolan, "Director"]] }] } }));
   }

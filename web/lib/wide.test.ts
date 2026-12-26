@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { type FilmData, filmEntity, norms, QMatrix } from "./data";
 import { arrange, buildFeed, type Upcoming } from "./feed";
@@ -88,7 +89,7 @@ describe("matching an imported history", () => {
 
   it("asks for the exact title, and the year when there is one", async () => {
     const rows = [row(70, "Quuxville", 5), [71, 0, "Quuxville", 0, 1974, 50, 0, 0], row(72, "Quuxville Nights", 900)];
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(/manifest/.test(url) ? { domains: { films: { wide_shards: 4 } } } : rows))));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (/manifest/.test(url) ? new Response(JSON.stringify({ domains: { films: { wide_shards: 4 } } })) : new Response(gzipSync(JSON.stringify(rows))))));
     expect(await findWide("quuxville", false)).toBe("films:71"); // the best known
     expect(await findWide("Quuxville", false, 2001)).toBe("films:70");
     expect(await findWide("Quuxville", false, 1950)).toBeUndefined();

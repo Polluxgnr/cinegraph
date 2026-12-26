@@ -52,11 +52,12 @@ taste weight, capped per anchor; the strongest positive path is the explanation.
 (Beta posteriors updated by every answer), the best-drawn tags get a slot, labelled "Exploring".
 
 ### Two catalogues (`wide.py`, `export_wide.py`, `lib/wide.ts`)
-The main catalogue (`titles`) is downloaded at start and ranked. Nearly everything else on TMDB sits in `wide_titles`
-and is only fetched when needed: by the search (`search/s_<first 3 letters>.json`), a person's page
-(`filmo/<TMDB id % 2048>.json`), a title's page, or because you answered or listed it (`wide/<id % 4096>.json`). Both
-tables draw their ids from one sequence and a promoted title keeps its id, so your answers follow. Once fetched, a wide
-title is a row like any other: same content vector, same score.
+The main catalogue (`titles`) is downloaded at start and ranked. Nearly everything else on TMDB, about 240,000 films and
+series, sits in `wide_titles` and is only fetched when needed: by the search (`search/s_<first 3 letters>.json.gz`), a
+person's page (`filmo/<TMDB id % 2048>.json.gz`), a title's page, or because you answered or listed it
+(`wide/<id % 4096>.json.gz`). These files are compressed and unpacked in the browser: plain, they would bring the site
+close to the 1 GB GitHub Pages allows. Both tables draw their ids from one sequence and a promoted title keeps its id, so
+your answers follow. Once fetched, a wide title is a row like any other: same content vector, same score.
 
 `upcoming.json` feeds *Releases for you* (`lib/feed.ts`): dates from TMDB, French ones first, each title shown with its
 reason or not at all.

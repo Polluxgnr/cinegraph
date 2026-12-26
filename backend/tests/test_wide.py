@@ -1,6 +1,7 @@
 """The wide catalogue: parsing, paging past TMDB's limit, search files, release feed (no network, no database)."""
 import asyncio
 import datetime as dt
+import gzip
 import json
 
 import httpx
@@ -121,14 +122,15 @@ def test_export_writes_titles_search_filmographies_and_feed(tmp_path, monkeypatc
     assert info == {"wide": 6, "wide_shards": 4096, "filmo_shards": 2048}
 
     def read(p):
-        return json.loads((tmp_path / p).read_text("utf-8"))
+        data = (tmp_path / p).read_bytes()
+        return json.loads(gzip.decompress(data) if p.endswith(".gz") else data)
 
-    first = read("wide/0.json")["4096"]
+    first = read("wide/0.json.gz")["4096"]
     assert (first["t"], first["tf"], first["x"], first["pi"]) == ("Little Fugitive", "Le Petit Fugitif", {"tm": 1}, {"900": 7})
     assert first["e"] and len(list((tmp_path / "wide").iterdir())) == 4096
-    assert read("search/s_fug.json") == [[4096, 0, "Little Fugitive", "Le Petit Fugitif", 1953, 50, 0, 0]]
-    assert read("search/s_pet.json") == read("search/s_lit.json") == read("search/s_fug.json")
-    assert [(r[0], r[8]) for r in read(f"filmo/{900 % 2048}.json")["900"]] == [(4, "Director"), (1, "Director, Writer"), (5, ""), (4096, "Director")]
+    assert read("search/s_fug.json.gz") == [[4096, 0, "Little Fugitive", "Le Petit Fugitif", 1953, 50, 0, 0]]
+    assert read("search/s_pet.json.gz") == read("search/s_lit.json.gz") == read("search/s_fug.json.gz")
+    assert [(r[0], r[8]) for r in read(f"filmo/{900 % 2048}.json.gz")["900"]] == [(4, "Director"), (1, "Director, Writer"), (5, ""), (4096, "Director")]
     feed = read("upcoming.json")
     assert feed["titles"] == [{"id": 10, "d": "2027-02-03", "fr": 1}]
     assert feed["seasons"] == [{"id": 11, "s": 2, "d": "2027-03-01"}]

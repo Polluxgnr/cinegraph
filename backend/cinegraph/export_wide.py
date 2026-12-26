@@ -1,16 +1,18 @@
 """The wide catalogue as static files, each fetched only when needed (see ingest/wide.py for where it comes from):
 
-  films/wide/<id % WIDE_SHARDS>.json      {id: title}: everything its page shows, with FILM_KEYS' short names, plus
+  films/wide/<id % WIDE_SHARDS>.json.gz   {id: title}: everything its page shows, with FILM_KEYS' short names, plus
                                           `cast` / `crew` as [tmdb id, name, character or jobs, photo], `pi` = tmdb id -> index
                                           in people.json for the names already there, `e` = int8 content vector (base64)
-  films/search/s_<first letters>.json     rows of every title with a word starting so: [id, 0 film | 1 series, title, French
+  films/search/s_<first letters>.json.gz  rows of every title with a word starting so: [id, 0 film | 1 series, title, French
                                           title or 0, year, votes, poster, original title or 0]
-  films/filmo/<person % FILMO_SHARDS>.json  {tmdb person id: rows + [jobs or "" for an actor, tmdb id]} for the people the app knows by name
+  films/filmo/<person % FILMO_SHARDS>.json.gz  {tmdb person id: rows + [jobs or "" for an actor, tmdb id]} for the people the app knows by name
   films/upcoming.json                     what is just out, dated or announced, and new seasons of the main catalogue's series
 """
 from __future__ import annotations
 
 import datetime as dt
+import gzip
+import json
 import logging
 import re
 import shutil
@@ -82,6 +84,13 @@ def wide_title(r: dict, people: dict[int, int], vector: str | None) -> dict:
     d |= {"id": r["id"], "k": r["kind"], "x": {k: v for k, v in ids.items() if v}, "sg": subgenres.tag(facts), "blk": filters.blocked_reason(facts),
           "pi": known, "e": vector, "coll": f"tmdb:{coll}" if coll else None}
     return {k: v for k, v in d.items() if v not in (None, [], {}, "")}
+
+
+def write_gz(path: Path, obj: object) -> int:
+    """Compressed on disk: plain, a quarter of a million titles would fill the 1 GB GitHub Pages allows a site."""
+    data = gzip.compress(json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode(), 9, mtime=0)
+    path.write_bytes(data)
+    return len(data)
 
 
 def release_day(day: str | None, french: str | None) -> str | None:
@@ -157,7 +166,7 @@ def export_wide(fd: Path, core: list[dict], people: dict[int, int], write: Calla
             release = _release(r, r["data"] | d | {"coll": r["data"].get("coll")}, first, people, sagas)
             if release:
                 releases.append((r["popularity"] + 20 * bool(release.get("saga")), release))
-        write(fd / "wide" / f"{shard}.json", out)
+        write_gz(fd / "wide" / f"{shard}.json.gz", out)
 
     n, shard, rows = 0, 0, []
     for r in _titles():
@@ -173,9 +182,9 @@ def export_wide(fd: Path, core: list[dict], people: dict[int, int], write: Calla
     if not n:  # nothing crawled yet (no TMDB key): the app then doesn't look for these files
         return {}
     for p, hits in search.items():  # "s_": Windows can't hold a file named con.json or aux.json
-        write(fd / "search" / f"s_{p}.json", sorted(hits, key=lambda h: -h[5]))
+        write_gz(fd / "search" / f"s_{p}.json.gz", sorted(hits, key=lambda h: -h[5]))
     for i, by_person in enumerate(filmo):
-        write(fd / "filmo" / f"{i}.json", {p: sorted(hits, key=lambda h: -(h[4] or 9999)) for p, hits in by_person.items()})
+        write_gz(fd / "filmo" / f"{i}.json.gz", {p: sorted(hits, key=lambda h: -(h[4] or 9999)) for p, hits in by_person.items()})
     releases.sort(key=lambda x: -x[0])
     feed["wide"] = [x for _, x in releases[:UPCOMING_CAP]]
     size = write(fd / "upcoming.json", feed)
