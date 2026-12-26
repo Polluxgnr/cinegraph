@@ -11,43 +11,12 @@ import { loadSpace as loadDomain } from "./custom";
 import { filmDetails, isFilmData, loadFilms, manifest } from "./data";
 import { DOMAIN } from "./domains";
 import { actionLabel } from "./domains";
-import { getState, recordFeedback, update, type Action } from "./store";
+import { type Action, getState, recordMany, restoreState } from "./store";
+import { strip } from "./sync";
+import { parseCSV } from "./imports";
 import { normTitle, titlesOf } from "./text";
 import type { Entity } from "./types";
 import { findWide } from "./wide";
-
-function parseCSV(text: string): Record<string, string>[] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let q = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) {
-      if (c === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (c === '"') q = false;
-      else cell += c;
-    } else if (c === '"') q = true;
-    else if (c === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (c === "\n" || c === "\r") {
-      if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-    } else cell += c;
-  }
-  if (cell || row.length) {
-    row.push(cell);
-    rows.push(row);
-  }
-  const [head, ...body] = rows.filter((r) => r.some((x) => x.trim()));
-  return body.map((r) => Object.fromEntries((head ?? []).map((h, i) => [h.replace(/^﻿/, ""), r[i] ?? ""])));
-}
 
 export interface ImportReport {
   matched: number;
@@ -73,27 +42,35 @@ export async function importLetterboxd(file: File): Promise<ImportReport> {
     return f ? parseCSV(await f.async("string")) : [];
   };
   const rep: ImportReport = { matched: 0, total: 0, unmatched: [] };
-  const apply = async (rows: Record<string, string>[], action: (r: Record<string, string>) => { action: Action; rating?: number }) => {
-    for (const r of rows) {
-      rep.total++;
-      const key = find(r.Name, r.Year)?.key ?? await findWide(r.Name, false, +r.Year || undefined);
-      if (!key) {
-        rep.unmatched.push(`${r.Name} (${r.Year})`);
-        continue;
-      }
-      rep.matched++;
-      const a = action(r);
-      recordFeedback({ key, domain: "films", ...a, source: "letterboxd", at: Date.parse(r.Date) || Date.now() });
-    }
-  };
-  await apply(await read("watched.csv"), () => ({ action: "liked" }));
-  await apply(await read("ratings.csv"), (r) => {
-    const rating = parseFloat(r.Rating);
-    return { action: rating >= 4.5 ? "loved" : rating >= 3.5 ? "liked" : rating >= 2.5 ? "ok" : "disliked", rating };
-  });
-  await apply(await read("likes/films.csv"), () => ({ action: "loved" }));
-  await apply(await read("watchlist.csv"), () => ({ action: "want" }));
+  const films = letterboxdFilms({ watched: await read("watched.csv"), ratings: await read("ratings.csv"), likes: await read("likes/films.csv"), watchlist: await read("watchlist.csv") });
+  const answers: Parameters<typeof recordMany>[0] = [];
+  for (const { name, year, ...a } of films) {
+    rep.total++;
+    const key = find(name, year)?.key ?? await findWide(name, false, +year || undefined);
+    if (!key) rep.unmatched.push(`${name} (${year})`);
+    else answers.push({ key, domain: "films", source: "letterboxd", ...a });
+  }
+  rep.matched = answers.length;
+  recordMany(answers);
   return rep;
+}
+
+type Row = Record<string, string>;
+/** One answer per film: your stars, or your heart, or simply that you saw it; a film still to watch is wanted. */
+export function letterboxdFilms(files: Record<"watched" | "ratings" | "likes" | "watchlist", Row[]>): { name: string; year: string; action: Action; rating?: number; at?: number }[] {
+  const id = (r: Row) => `${r.Name}|${r.Year}`;
+  const at = (r: Row) => Date.parse(r.Date) || undefined;
+  const hearts = new Set(files.likes.map(id));
+  const out = new Map<string, ReturnType<typeof letterboxdFilms>[number]>();
+  for (const r of files.watchlist) out.set(id(r), { name: r.Name, year: r.Year, action: "want", at: at(r) });
+  for (const r of [...files.watched, ...files.likes]) out.set(id(r), { name: r.Name, year: r.Year, action: hearts.has(id(r)) ? "loved" : "seen", at: at(r) });
+  for (const r of files.ratings) {
+    const rating = parseFloat(r.Rating);
+    if (!Number.isFinite(rating)) continue;
+    const action = rating >= 4.5 || (rating >= 3.5 && hearts.has(id(r))) ? "loved" : rating >= 3.5 ? "liked" : rating >= 2.5 ? "ok" : "disliked";
+    out.set(id(r), { name: r.Name, year: r.Year, action, rating, at: at(r) });
+  }
+  return [...out.values()];
 }
 
 export function downloadBlob(name: string, blob: Blob) {
@@ -105,14 +82,13 @@ export function downloadBlob(name: string, blob: Blob) {
 }
 
 export function backupJSON() {
-  const s = { ...getState(), settings: { ...getState().settings, gistToken: undefined, anthropicKey: undefined } };
+  const s = strip(getState());
   downloadBlob(`cinegraph-memory-${new Date().toISOString().slice(0, 10)}.json`, new Blob([JSON.stringify(s)], { type: "application/json" }));
 }
 
-export async function restoreJSON(file: File) {
-  const s = JSON.parse(await file.text());
-  const keep = getState().settings;
-  update((st) => Object.assign(st, s, { settings: { ...s.settings, gistToken: keep.gistToken, anthropicKey: keep.anthropicKey } }));
+/** Adds a backup to your memory; returns how many answers it brought back. */
+export async function restoreJSON(file: File): Promise<number> {
+  return restoreState(JSON.parse(await file.text()));
 }
 
 const slug = (s: string) => s.replace(/[\\/:*?"<>|#^[\]]/g, "").trim().slice(0, 120);

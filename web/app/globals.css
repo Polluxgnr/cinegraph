@@ -114,6 +114,18 @@ body::before {
   @apply rounded-2xl border border-line bg-panel;
 }
 
+.field {
+  @apply rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm text-ink outline-none focus:border-accent;
+}
+
+/* everything that opens over the page (components/Sheet.tsx) */
+.sheet { margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 1rem; background: var(--panel); color: var(--ink); width: min(28rem, calc(100vw - 2rem)); max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; }
+.sheet::backdrop { background: rgb(0 0 0 / 0.7); }
+.sheet-bottom { margin: auto auto 0; width: 100%; max-width: 100%; max-height: 80dvh; border-width: 1px 0 0; border-radius: 1.5rem 1.5rem 0 0; background: var(--bg); }
+.sheet-full { width: 100vw; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; background: var(--bg); }
+.sheet-wide { width: min(64rem, calc(100vw - 2rem)); border: 0; background: transparent; }
+:root:has(dialog[open]) { overflow: hidden; }
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

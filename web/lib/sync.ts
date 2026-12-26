@@ -4,9 +4,8 @@
  * Every profile is a file in that Gist; each sync round merges both sides (nothing answered anywhere is lost).
  */
 import { asset } from "./data";
-import { mergeCards } from "./cards";
-import { pruneSignals } from "./interest";
-import { getProfiles, getState, mergeProfiles, migrate, readProfileState, replaceState, saveProfileState, setSettings, type Settings, type State, SYNCED_SETTINGS } from "./store";
+import { merge, same } from "./merge";
+import { getProfiles, getState, mergeProfiles, migrate, readProfileState, replaceState, saveProfileState, setSettings, type State } from "./store";
 
 const PROFILES_FILE = "cinegraph-profiles.json";
 
@@ -16,87 +15,19 @@ function headers(token: string) {
   return { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
 }
 
-/** Device settings from `local`; the taste settings (follows, swipe filters) from whichever side changed them last. */
-export function mergeSettings(local: Settings, remote?: Settings): Settings {
-  if (!remote) return local;
-  const remoteNewer = (remote.tasteAt ?? 0) > (local.tasteAt ?? 0);
-  const out: Settings = { ...local };
-  if (remoteNewer) {
-    out.tasteAt = remote.tasteAt;
-    for (const k of SYNCED_SETTINGS) (out as unknown as Record<string, unknown>)[k] = remote[k];
-  }
-  // follows merge per person, whichever device changed last: the later change wins for each name, so following
-  // someone on the phone and someone else on the laptop keeps both (a removal keeps its date and wins if later)
-  const la = local.followAt ?? {}, ra = remote.followAt ?? {};
-  const following: Record<string, 1 | -1> = {};
-  const followAt: Record<string, number> = {};
-  const names = new Set([...Object.keys(la), ...Object.keys(ra), ...Object.keys(local.following ?? {}), ...Object.keys(remote.following ?? {})]);
-  for (const n of names) {
-    const lt = la[n], rt = ra[n];
-    // dated changes win over undated ones; without dates, the side whose taste settings changed last
-    const useRemote = rt != null && lt != null ? rt > lt : rt != null ? true : lt != null ? false : remoteNewer ? n in (remote.following ?? {}) : !(n in (local.following ?? {}));
-    const v = (useRemote ? remote : local).following?.[n];
-    if (v) following[n] = v;
-    const at = Math.max(lt ?? 0, rt ?? 0);
-    if (at) followAt[n] = at;
-  }
-  out.following = following;
-  out.followAt = followAt;
-  return out;
-}
-
-export function merge(a: State, b: State): State {
-  const newer = a.updatedAt >= b.updatedAt ? a : b;
-  // deletions from either side win over anything older than them
-  const deleted: Record<string, number> = { ...(b.deleted ?? {}) };
-  for (const [k, t] of Object.entries(a.deleted ?? {})) deleted[k] = Math.max(t, deleted[k] ?? 0);
-  const gone = (k: string, at: number) => (deleted[k] ?? -1) >= at;
-  const seen = new Set<string>();
-  const history = [...a.history, ...b.history]
-    .sort((x, y) => x.at - y.at)
-    .filter((h) => {
-      if (deleted[`hist:${h.key}|${h.at}`]) return false;
-      const k = `${h.key}|${h.at}|${h.action}`;
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
-  const feedback = { ...b.feedback, ...a.feedback };
-  for (const [k, f] of Object.entries(b.feedback)) if ((a.feedback[k]?.at ?? 0) < f.at) feedback[k] = f;
-  for (const [k, f] of Object.entries(feedback)) if (deleted[`hist:${k}|${f.at}`]) delete feedback[k];
-  const vaultIds = new Set<string>();
-  const vault = [...a.vault, ...b.vault].filter((v) => !gone(`vault:${v.id}`, v.created) && !vaultIds.has(v.id) && vaultIds.add(v.id));
-  const notes = { ...(b.notes ?? {}), ...(a.notes ?? {}) };
-  for (const [k, n] of Object.entries(b.notes ?? {})) if ((a.notes?.[k]?.at ?? 0) < n.at) notes[k] = n;
-  const signals = { ...(b.signals ?? {}) };
-  for (const [k, x] of Object.entries(a.signals ?? {})) if ((signals[k]?.at ?? 0) < x.at) signals[k] = x;
-  const lists = Object.fromEntries(Object.entries({ ...b.lists, ...a.lists }).filter(([k, l]) => !gone(`list:${k}`, l.added)));
-  const customIds = new Set<string>();
-  const custom = [...a.custom, ...b.custom].filter((c) => !gone(`custom:${c.id}`, c.created) && !customIds.has(c.id) && customIds.add(c.id));
-  const trips = new Map<string, State["trips"][number]>();
-  for (const t of [...(a.trips ?? []), ...(b.trips ?? [])]) if (!gone(`trip:${t.id}`, t.updated) && (!trips.has(t.id) || trips.get(t.id)!.updated < t.updated)) trips.set(t.id, t);
-  const tips = new Map<string, State["tips"][number]>();
-  for (const t of [...(a.tips ?? []), ...(b.tips ?? [])]) if (!gone(`tip:${t.id}`, t.updated) && (!tips.has(t.id) || tips.get(t.id)!.updated < t.updated)) tips.set(t.id, t);
-  const cards = a.cards || b.cards ? mergeCards(a.cards, b.cards, (slug, at) => gone(`card:${slug}`, at)) : undefined;
-  return migrate({ ...newer, ...(cards ? { cards } : {}), history, feedback, vault, custom, deleted, trips: [...trips.values()], tips: [...tips.values()], lists, notes, signals: pruneSignals(signals), settings: mergeSettings(a.settings, b.settings) });
-}
-
 const fileFor = (id: string) => (id === "default" ? "cinegraph-memory.json" : `cinegraph-memory-${id}.json`);
-const strip = (s: State): State => ({ ...s, settings: { ...s.settings, gistToken: undefined, anthropicKey: undefined } });
-/** Does `merged` carry anything `local` didn't have (so it's worth applying)? */
-const gained = (local: State, merged: State) =>
-  merged.history.length !== local.history.length || merged.vault.length !== local.vault.length ||
-  JSON.stringify(merged.trips) !== JSON.stringify(local.trips) || JSON.stringify(merged.tips ?? []) !== JSON.stringify(local.tips ?? []) ||
-  Object.keys(merged.lists).length !== Object.keys(local.lists).length || JSON.stringify(merged.notes ?? {}) !== JSON.stringify(local.notes ?? {}) || merged.custom.length !== local.custom.length || JSON.stringify(merged.cards ?? {}) !== JSON.stringify(local.cards ?? {}) ||
-  Object.keys(merged.deleted ?? {}).length !== Object.keys(local.deleted ?? {}).length || merged.updatedAt > local.updatedAt ||
-  (merged.settings.tasteAt ?? 0) > (local.settings.tasteAt ?? 0);
+/** What leaves this device: never a token, even sealed. */
+export const strip = (s: State): State => ({ ...s, settings: { ...s.settings, gistToken: undefined, anthropicKey: undefined, sealed: undefined } });
+/** What sync compares: device settings stay home, so a change to one of them is no news. */
+const shared = (s: State) => ({ ...s, updatedAt: 0, settings: { f: s.settings.following, a: s.settings.followAt, w: s.settings.swipeFilters, t: s.settings.sportsTeams, h: s.settings.homeAirport } });
 
 let running: Promise<{ id: string; changed: boolean }> | null = null;
 
 /**
- * One sync round for every profile: read the Gist, merge each profile's remote copy with this device's
+ * One sync round for every profile: read the whole Gist, merge each profile's remote copy with this device's
  * (answers from both sides survive, the most recent answer wins per item), apply what's new here, then
- * write every profile back. Rounds never overlap.
+ * write back the profiles that changed. Rounds never overlap. This device's copy is taken at the very moment it is
+ * merged: an answer given while the network was slow is in it.
  */
 export function syncNow(): Promise<{ id: string; changed: boolean }> {
   running ??= (async () => {
@@ -120,35 +51,46 @@ export function syncNow(): Promise<{ id: string; changed: boolean }> {
       }
       const read = async (name: string) => {
         const f = files[name];
-        return !f ? null : f.truncated ? await (await fetch(f.raw_url)).text() : f.content;
+        if (!f?.truncated) return f?.content ?? null;
+        const r = await fetch(f.raw_url);
+        if (!r.ok) throw new Error(`GitHub: ${r.status}`);
+        return r.text();
       };
       const remoteProfiles = await read(PROFILES_FILE);
       if (remoteProfiles) await mergeProfiles(JSON.parse(remoteProfiles));
+      const remotes = new Map<string, State>();
+      for (const p of getProfiles().list) {
+        const text = await read(fileFor(p.id));
+        if (text) remotes.set(p.id, migrate(JSON.parse(text)));
+      }
       // 2. merge every profile
       let changed = false;
-      const out: Record<string, { content: string }> = { [PROFILES_FILE]: { content: JSON.stringify(getProfiles()) } };
+      const out: Record<string, { content: string }> = {};
+      const list = JSON.stringify(getProfiles());
+      if (list !== remoteProfiles) out[PROFILES_FILE] = { content: list };
       for (const p of getProfiles().list) {
-        const active = p.id === getProfiles().active;
-        const local = active ? getState() : await readProfileState(p.id);
-        const text = await read(fileFor(p.id));
-        let merged = local;
-        if (text) {
-          merged = merge(local, migrate(JSON.parse(text)));
-          // device settings stay with the device; follows and swipe filters travel
-          merged.settings = mergeSettings(local.settings, migrate(JSON.parse(text)).settings);
-          if (gained(local, merged)) {
-            changed = true;
-            if (active) replaceState(merged);
-            else await saveProfileState(p.id, merged);
-          }
+        const remote = remotes.get(p.id);
+        const other = p.id === getProfiles().active ? null : await readProfileState(p.id);
+        const active = p.id === getProfiles().active; // asked after the read: you may have switched meanwhile
+        const local = active || !other ? getState() : other;
+        const merged = remote ? merge(local, remote) : local;
+        if (remote && !same(shared(merged), shared(local))) {
+          changed = true;
+          if (active) replaceState(merged);
+          else await saveProfileState(p.id, merged);
         }
-        if (merged.updatedAt || merged.history.length) out[fileFor(p.id)] = { content: JSON.stringify(strip(merged)) };
+        const empty = !merged.updatedAt && !merged.history.length;
+        if (!empty && !(remote && same(shared(merged), shared(remote)))) out[fileFor(p.id)] = { content: JSON.stringify(strip(merged)) };
       }
-      // 3. write back
-      const body = JSON.stringify(gistId ? { files: out } : { description: "CineGraph memory (private)", public: false, files: out });
-      const w = await fetch(gistId ? `${API}/gists/${gistId}` : `${API}/gists`, { method: gistId ? "PATCH" : "POST", headers: headers(token), body });
-      if (!w.ok) throw new Error(`GitHub: ${w.status}`);
-      const id = gistId ?? (await w.json()).id;
+      // 3. write back what the Gist didn't have
+      let created: string | undefined;
+      if (!gistId || Object.keys(out).length) {
+        const body = JSON.stringify(gistId ? { files: out } : { description: "CineGraph memory (private)", public: false, files: { [PROFILES_FILE]: { content: list }, ...out } });
+        const w = await fetch(gistId ? `${API}/gists/${gistId}` : `${API}/gists`, { method: gistId ? "PATCH" : "POST", headers: headers(token), body });
+        if (!w.ok) throw new Error(`GitHub: ${w.status}`);
+        if (!gistId) created = (await w.json()).id;
+      }
+      const id = (gistId ?? created)!;
       if (getState().settings.gistId !== id) setSettings({ gistId: id });
       markSynced();
       return { id, changed };
@@ -191,19 +133,31 @@ export function deviceLink(): string | null {
   return `${window.location.origin}${asset("/settings/")}#sync=${btoa(JSON.stringify({ t: gistToken, g: gistId }))}`;
 }
 
-/** Called at start-up: if the address carries a device link, store its token and clean the address. */
-export function acceptDeviceLink(): boolean {
+export interface DeviceLink { token: string; gist?: string }
+
+/** At start-up: the device link the address carries, if any. The address is cleaned; nothing is stored yet. */
+export function readDeviceLink(): DeviceLink | null {
   const m = window.location.hash.match(/sync=([^&]+)/);
-  if (!m) return false;
+  if (!m) return null;
   window.history.replaceState(null, "", window.location.pathname + window.location.search);
   try {
     const { t, g } = JSON.parse(atob(decodeURIComponent(m[1])));
-    if (typeof t !== "string") return false;
-    setSettings({ gistToken: t, gistId: typeof g === "string" ? g : undefined });
-    return true;
+    return typeof t === "string" && t ? { token: t, gist: typeof g === "string" && /^[\da-f]+$/i.test(g) ? g : undefined } : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** The GitHub account a token belongs to: whoever owns it receives your memory. */
+export async function accountOf(token: string): Promise<string> {
+  const r = await fetch(`${API}/user`, { headers: headers(token) });
+  if (!r.ok) throw new Error(`GitHub: ${r.status}`);
+  return (await r.json()).login;
+}
+
+/** Only after you said yes: anyone can write a link, and yours would send your memory to their account. */
+export function linkDevice(l: DeviceLink) {
+  setSettings({ gistToken: l.token, gistId: l.gist });
 }
 
 /** Push right away (e.g. when the tab is hidden), if a change is waiting. */

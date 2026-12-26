@@ -5,6 +5,7 @@
  * else is derived state kept for speed.
  */
 import { useRef, useSyncExternalStore } from "react";
+import { listTime, MAX_HISTORY, merge, revive, SYNCED_SETTINGS } from "./merge";
 
 export type Action =
   | "fav"
@@ -63,6 +64,7 @@ export interface ListEntry {
   key: string;
   domain: string;
   added: number;
+  updated?: number; // last change (sync keeps the later one)
   status: "want" | "watching" | "done";
   note?: string;
   priority?: boolean; // "must watch soon": top of the list
@@ -188,7 +190,7 @@ export interface State {
   trips: Trip[];
   /** your map of cool finds (Destinations → Map) */
   tips: Tip[];
-  /** deletions, so they sync: "list:<key>" | "custom:<id>" | "trip:<id>" | "tip:<id>" | "vault:<id>" | "card:<slug>" | "hist:<key>|<at>" -> when */
+  /** deletions, so they sync: "list:<key>" | "custom:<id>" | "trip:<id>" | "tip:<id>" | "vault:<id>" | "card:<slug>" | "note:<key>" | "hist:<key>|<at>" -> when */
   deleted: Record<string, number>;
   spotify?: {
     connectedAt: number;
@@ -259,6 +261,39 @@ async function idbSet(key: string, value: unknown): Promise<void> {
   });
 }
 
+const revKey = (key: string) => `rev:${key}`;
+
+/**
+ * Write the memory only if nobody wrote it since we read it (another tab of the app). The check and the write are one
+ * transaction, so two tabs can't both pass. `seen`: the revision we know, null for a memory from before revisions,
+ * undefined when it couldn't be read (then only an empty place may be written).
+ */
+async function idbSwap(key: string, value: unknown, seen: string | null | undefined, rev: string): Promise<boolean> {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(STORE, "readwrite");
+    const st = tx.objectStore(STORE);
+    let done = false;
+    const put = () => {
+      st.put(value, key);
+      st.put(rev, revKey(key));
+      done = true;
+    };
+    const cur = st.get(revKey(key));
+    cur.onsuccess = () => {
+      if (seen !== undefined) {
+        if ((cur.result ?? null) === seen) put();
+        return;
+      }
+      const n = st.count(key);
+      n.onsuccess = () => n.result === 0 && put();
+    };
+    tx.oncomplete = () => res(done);
+    tx.onerror = () => rej(tx.error);
+    tx.onabort = () => rej(tx.error); // full disk
+  });
+}
+
 async function idbDelete(key: string): Promise<void> {
   const db = await idb();
   return new Promise((res, rej) => {
@@ -280,12 +315,15 @@ let cryptoKey: Promise<CryptoKey | null> | null = null;
 function secretKey(): Promise<CryptoKey | null> {
   cryptoKey ??= (async () => {
     if (!globalThis.crypto?.subtle) return null;
-    const existing = await idbGet<CryptoKey>("secret-key").catch(() => undefined);
+    const existing = await idbGet<CryptoKey>("secret-key"); // unreadable is not absent: a new key would lose the tokens
     if (existing) return existing;
     const k = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
     await idbSet("secret-key", k).catch(() => {});
     return k;
-  })().catch(() => null);
+  })().catch(() => {
+    cryptoKey = null; // ask again next time
+    return null;
+  });
   return cryptoKey;
 }
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
@@ -293,9 +331,10 @@ const unb64 = (t: string) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
 
 async function sealState(s: State): Promise<State> {
   const plain = Object.fromEntries(SECRET_KEYS.filter((k) => s.settings[k]).map((k) => [k, s.settings[k]]));
+  if (!Object.keys(plain).length) return s; // nothing to hide, or tokens this session couldn't open: they stay sealed
   const settings: Settings = { ...s.settings, gistToken: undefined, anthropicKey: undefined, sealed: undefined };
-  const key = Object.keys(plain).length ? await secretKey() : null;
-  if (!key) return { ...s, settings: Object.keys(plain).length ? s.settings : settings }; // no WebCrypto: keep as is
+  const key = await secretKey();
+  if (!key) return s; // no WebCrypto: keep as is
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(plain))));
   return { ...s, settings: { ...settings, sealed: `${b64(iv)}.${b64(ct)}` } };
@@ -315,12 +354,39 @@ async function unsealState(s: State): Promise<State> {
   }
 }
 
-async function writeState(id: string, s: State) {
-  await idbSet(stateKey(id), await sealState(s));
-}
+/** The revision of each memory as this tab last read or wrote it. */
+const revs = new Map<string, string | null>();
+const TAB = Math.random().toString(36).slice(2, 10);
+let writes = 0;
+
 async function readState(id: string): Promise<State | undefined> {
-  const s = await idbGet<State>(stateKey(id)).catch(() => undefined);
-  return s ? unsealState(s) : undefined;
+  const key = stateKey(id);
+  const rev = (await idbGet<string>(revKey(key))) ?? null; // read first: a write in between is then noticed
+  const s = await idbGet<State>(key);
+  revs.set(id, rev);
+  return s ? migrate(await unsealState(s)) : undefined;
+}
+
+/** Save a memory. If another tab saved since, its copy is merged in first; returns what is now stored. */
+async function writeState(id: string, s: State): Promise<State> {
+  const blind = !revs.has(id); // what is stored couldn't be read: its settings are the right ones
+  for (;;) {
+    const rev = `${TAB}:${++writes}`;
+    if (await idbSwap(stateKey(id), await sealState(s), revs.get(id), rev)) {
+      revs.set(id, rev);
+      tabs?.postMessage(id);
+      return s;
+    }
+    const other = await readState(id);
+    if (other) s = blind ? merge(other, s) : mergeTabs(s, other);
+  }
+}
+
+/** Two tabs of one device share their settings too (the last change wins); each tab stays in its own space. */
+function mergeTabs(mine: State, other: State): State {
+  const out = merge(mine, other);
+  if (other.updatedAt > mine.updatedAt) out.settings = { ...merge(other, mine).settings, space: mine.settings.space };
+  return out;
 }
 
 // ------------------------------------------------------------------ store
@@ -328,16 +394,19 @@ let state: State = emptyState();
 let loaded = false;
 const listeners = new Set<() => void>();
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-const MAX_HISTORY = 50_000;
 
+/** Any older or damaged copy becomes a complete state; what isn't the expected kind of thing is replaced by its default. */
 export function migrate(s: Partial<State>): State {
   const base = emptyState();
-  return {
-    ...base,
-    ...s,
-    learned: { ...base.learned, ...(s.learned ?? {}) },
-    settings: { ...base.settings, ...(s.settings ?? {}) },
-  } as State;
+  const out = { ...base, ...s } as State;
+  for (const k of Object.keys(base) as (keyof State)[]) {
+    const v = out[k];
+    if (typeof v !== typeof base[k] || v === null || Array.isArray(v) !== Array.isArray(base[k])) (out as unknown as Record<string, unknown>)[k] = base[k];
+  }
+  out.history = out.history.filter((h) => h?.key && Number.isFinite(h.at));
+  out.learned = { ranker: { ...out.learned.ranker }, arms: { ...out.learned.arms } };
+  out.settings = { ...base.settings, ...out.settings };
+  return out;
 }
 
 // ------------------------------------------------------------------ profiles
@@ -367,8 +436,7 @@ export function getProfiles(): Profiles {
 /** Another profile's memory (read-only snapshot), e.g. for "pick together". */
 export async function readProfileState(id: string): Promise<State> {
   if (id === profiles.active) return state;
-  const s = await readState(id);
-  return migrate(s ?? {});
+  return (await readState(id)) ?? emptyState();
 }
 
 /** Store a synced copy of a non-active profile as is (no timestamp bump, so it doesn't look like a new edit). */
@@ -401,14 +469,12 @@ export async function createProfile(name: string, emoji: string): Promise<string
 
 export async function switchProfile(id: string) {
   if (id === profiles.active || !profiles.list.some((p) => p.id === id)) return;
-  await writeState(profiles.active, state).catch(() => {});
-  const next = await readState(id);
+  const next = (await readState(id)) ?? emptyState(); // unreadable: stay where we are
+  while (saveTimer || saving) await flush(); // an answer given meanwhile belongs to the person who is leaving
   profiles = { ...profiles, active: id };
-  await saveProfiles();
-  const device = deviceSettings(state.settings);
-  state = migrate(next ?? {});
-  state.settings = { ...state.settings, ...device };
+  state = { ...next, settings: { ...next.settings, ...deviceSettings(state.settings) } };
   emit();
+  await saveProfiles();
 }
 
 export async function renameProfile(id: string, name: string, emoji: string) {
@@ -447,16 +513,22 @@ let loading: Promise<State> | null = null;
 /** Restore memory once; concurrent callers share the same load (a second load would clobber early edits). */
 export function loadState(): Promise<State> {
   loading ??= (async () => {
-    try {
-      const p = await idbGet<Profiles>("profiles");
-      if (p?.list?.length) profiles = p;
-      const s = await readState(profiles.active);
-      if (s) state = migrate(s);
-    } catch {
-      // private mode / blocked storage: run in memory
+    // a read that fails is not an empty memory: try again, then run in memory without ever writing over what is there
+    for (const wait of [0, 200, 1000]) {
+      try {
+        await new Promise((r) => setTimeout(r, wait));
+        const p = await idbGet<Profiles>("profiles");
+        if (p?.list?.length) profiles = p;
+        const s = await readState(profiles.active);
+        if (s) state = state.updatedAt ? merge(s, state) : s; // an answer given before the end of the read counts
+        break;
+      } catch {
+        /* private mode, blocked or busy storage */
+      }
     }
     loaded = true;
     emit();
+    if (early) persist();
     // ask the browser not to evict our storage (Safari otherwise may after a week without visits)
     navigator.storage?.persist?.().catch(() => {});
     return state;
@@ -468,18 +540,52 @@ function emit() {
   listeners.forEach((l) => l());
 }
 
-function flush() {
+let saving: Promise<void> | null = null;
+function flush(): Promise<void> {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
-  writeState(profiles.active, state)
-    .then(() => window.dispatchEvent(new CustomEvent("cinegraph:saved")))
-    .catch(() => {});
+  const id = profiles.active, sent = state;
+  const job = (saving ?? Promise.resolve()).then(() => writeState(id, sent)).then((stored) => {
+    // another tab's answers came in while saving: show them here too
+    if (stored !== sent && id === profiles.active) {
+      state = state === sent ? stored : mergeTabs(state, stored);
+      emit();
+    }
+    window.dispatchEvent(new CustomEvent("cinegraph:saved"));
+  }).catch(() => {
+    window.dispatchEvent(new CustomEvent("cinegraph:unsaved"));
+  }).finally(() => {
+    if (saving === job) saving = null;
+  });
+  saving = job;
+  return job;
 }
 
+/** Something changed before the memory was read: it is saved with it, once read. */
+let early = false;
 function persist() {
+  if (!loaded) {
+    early = true;
+    return;
+  }
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(flush, 300);
 }
+
+// another tab saved: take what it has
+const tabs = typeof window !== "undefined" && "BroadcastChannel" in window ? new BroadcastChannel("cinegraph") : null;
+if (tabs) tabs.onmessage = async (ev: MessageEvent<string>) => {
+  if (ev.data === `reset:${profiles.active}`) {
+    state = emptyState(); // erased over there: don't bring it back from here
+    window.location.reload();
+  }
+  await saving;
+  if (!loaded || ev.data !== profiles.active || saveTimer) return; // a save of ours is coming: it merges
+  const other = await readState(ev.data).catch(() => undefined);
+  if (!other || ev.data !== profiles.active) return;
+  state = mergeTabs(state, other);
+  emit();
+};
 
 // a change made just before closing or reloading the tab is written right away
 if (typeof window !== "undefined") {
@@ -505,6 +611,32 @@ export function replaceState(s: State) {
   state = migrate(s);
   emit();
   persist();
+}
+
+/** Start again from nothing, for this profile on this device; its tokens go too, so sync doesn't bring it all back. */
+export async function resetState() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = null;
+  await saving;
+  state = { ...emptyState(), updatedAt: Date.now() };
+  // written over on purpose: the usual save would merge the old copy back in
+  const rev = `${TAB}:${++writes}`;
+  await idbSet(stateKey(profiles.active), state);
+  await idbSet(revKey(stateKey(profiles.active)), rev);
+  revs.set(profiles.active, rev);
+  tabs?.postMessage(`reset:${profiles.active}`);
+  emit();
+}
+
+/** Adds a backup to your memory: what you did since is kept, and what was deleted since comes back. */
+export function restoreState(raw: unknown): number {
+  const s = raw as Partial<State> | null;
+  if (typeof s !== "object" || !s || Array.isArray(s) || typeof s.feedback !== "object" || !Array.isArray(s.history)) throw new Error("This file is not a CineGraph backup");
+  const before = Object.keys(state.feedback).length;
+  state = { ...merge(state, revive(migrate(s), state.deleted)), updatedAt: Date.now() };
+  emit();
+  persist();
+  return Object.keys(state.feedback).length - before;
 }
 
 const EMPTY = emptyState();
@@ -536,26 +668,77 @@ export function useLoaded(): boolean {
 }
 
 // ------------------------------------------------------------------ mutations
-export function recordFeedback(f: Omit<Feedback, "at"> & { at?: number }) {
+function trim(s: State) {
+  if (s.history.length > MAX_HISTORY) s.history.splice(0, s.history.length - MAX_HISTORY);
+}
+
+/** Your list follows the answer. */
+function listFollows(s: State, fb: Feedback) {
+  const cur = s.lists[fb.key];
+  const entry = (status: ListEntry["status"], extra: Partial<ListEntry> = {}) => {
+    s.lists[fb.key] = { ...(cur ?? { key: fb.key, domain: fb.domain, added: fb.at }), updated: fb.at, status, ...extra };
+  };
+  if (fb.action === "asap") entry("want", { priority: true });
+  else if (fb.action === "want" || fb.action === "maybe") {
+    if (!cur || cur.status === "done") entry("want");
+  } else if (fb.action === "watching") entry("watching");
+  else if (isDone(fb.action)) {
+    if (cur && cur.status !== "done") entry("done");
+  } else if (fb.action === "never" && cur) {
+    s.deleted[`list:${fb.key}`] = Math.max(fb.at, listTime(cur));
+    delete s.lists[fb.key];
+  }
+}
+
+/** What an answer changed in your list, so that taking it back restores it (this session only). */
+const listBefore = new Map<string, ListEntry | null>();
+
+function apply(s: State, fb: Feedback) {
+  s.history.push(fb);
+  if ((s.feedback[fb.key]?.at ?? -1) > fb.at) return; // an older answer (an import) never replaces a later one
+  listBefore.set(`${fb.key}|${fb.at}`, s.lists[fb.key] ? { ...s.lists[fb.key] } : null);
+  s.feedback[fb.key] = fb;
+  listFollows(s, fb);
+}
+
+/** Your answer; `also` changes something else at the same time (what the engine learned from it). */
+export function recordFeedback(f: Omit<Feedback, "at"> & { at?: number }, also?: (s: State) => void): Feedback {
   const fb: Feedback = { ...f, at: f.at ?? Date.now() };
   update((s) => {
-    s.feedback[fb.key] = fb;
-    s.history.push(fb);
-    if (s.history.length > MAX_HISTORY) s.history.splice(0, s.history.length - MAX_HISTORY);
-    // lists follow the answer
-    if (fb.action === "asap") {
-      s.lists[fb.key] = { ...(s.lists[fb.key] ?? { key: fb.key, domain: fb.domain, added: fb.at }), status: "want", priority: true };
-    } else if (fb.action === "want" || fb.action === "maybe") {
-      s.lists[fb.key] ??= { key: fb.key, domain: fb.domain, added: fb.at, status: "want" };
-    } else if (fb.action === "watching") {
-      s.lists[fb.key] = { ...(s.lists[fb.key] ?? { key: fb.key, domain: fb.domain, added: fb.at }), status: "watching" };
-    } else if (isDone(fb.action)) {
-      if (s.lists[fb.key]) s.lists[fb.key].status = "done";
-    } else if (fb.action === "never") {
-      if (s.lists[fb.key]) s.deleted[`list:${fb.key}`] = fb.at;
-      delete s.lists[fb.key];
-    }
+    apply(s, fb);
+    trim(s);
+    also?.(s);
   });
+  return fb;
+}
+
+const NO_OPINION: Action[] = ["seen", "unknown", "later"];
+const PLANNED: Action[] = ["want", "asap", "maybe"];
+
+/**
+ * Answers found in a file or an account (Netflix, Letterboxd, Spotify...). They never replace what you said yourself:
+ * they fill what has no answer or no opinion yet, tell that something you wanted has been seen since, and update what
+ * the same source had said. Importing the same file twice changes nothing. Returns how many answers are new.
+ */
+export function recordMany(rows: (Omit<Feedback, "at"> & { at?: number })[]): number {
+  const now = Date.now();
+  let n = 0;
+  update((s) => {
+    for (const r of rows) {
+      const cur = s.feedback[r.key];
+      let at = r.at ?? now;
+      if (cur) {
+        if (cur.action === r.action && cur.rating === r.rating) continue;
+        const later = at > cur.at;
+        if (NO_OPINION.includes(cur.action) && !NO_OPINION.includes(r.action) && !PLANNED.includes(r.action)) at = Math.max(at, cur.at + 1);
+        else if (!(later && (cur.source === r.source || (PLANNED.includes(cur.action) && isDone(r.action))))) continue;
+      }
+      apply(s, { ...r, at });
+      n++;
+    }
+    trim(s);
+  });
+  return n;
 }
 
 /**
@@ -565,39 +748,43 @@ export function recordFeedback(f: Omit<Feedback, "at"> & { at?: number }) {
 export function markSeen(keys: string[], domain: string) {
   const at = Date.now();
   update((s) => {
-    for (const key of keys) {
-      if (isDone(s.feedback[key]?.action)) continue;
-      const fb: Feedback = { key, domain, action: "seen", at, source: "library" };
-      s.feedback[key] = fb;
-      s.history.push(fb);
-      if (s.lists[key]) s.lists[key].status = "done";
-    }
-    if (s.history.length > MAX_HISTORY) s.history.splice(0, s.history.length - MAX_HISTORY);
+    for (const key of keys) if (!isDone(s.feedback[key]?.action)) apply(s, { key, domain, action: "seen", at, source: "library" });
+    trim(s);
   });
 }
 
-/** Take an answer back entirely ("I ticked the wrong one"); the removal syncs. */
+/** Removes one answer: the one before it counts again, and your list is as it was. */
+function takeBack(s: State, last: Feedback) {
+  const id = `${last.key}|${last.at}`;
+  s.deleted[`hist:${id}`] = Date.now();
+  s.history = s.history.filter((h) => !(h.key === last.key && h.at === last.at));
+  let prev: Feedback | undefined;
+  for (const h of s.history) if (h.key === last.key && (!prev || h.at >= prev.at)) prev = h;
+  if (prev) s.feedback[last.key] = prev;
+  else delete s.feedback[last.key];
+
+  const cur = s.lists[last.key];
+  const was = listBefore.get(id);
+  const now = Date.now();
+  if (was) s.lists[last.key] = { ...was, updated: now };
+  else if (cur && (was === null || cur.added === last.at)) {
+    delete s.lists[last.key];
+    s.deleted[`list:${last.key}`] = Math.max(now, listTime(cur));
+  } else if (cur?.status === "done" && !isDone(prev?.action)) s.lists[last.key] = { ...cur, status: "want", updated: now };
+  listBefore.delete(id);
+}
+
+/** Take the current answer back ("I ticked the wrong one"); the removal syncs. */
 export function forgetAnswer(key: string) {
-  update((s) => {
-    const now = Date.now();
-    for (const h of s.history) if (h.key === key) s.deleted[`hist:${key}|${h.at}`] = now;
-    const cur = s.feedback[key];
-    if (cur) s.deleted[`hist:${key}|${cur.at}`] = now;
-    s.history = s.history.filter((h) => h.key !== key);
-    delete s.feedback[key];
-  });
+  const last = state.feedback[key];
+  if (last) update((s) => takeBack(s, last));
 }
 
-export function undoLast(): Feedback | null {
-  const last = state.history.at(-1);
-  if (!last) return null;
-  update((s) => {
-    s.history.pop();
-    s.deleted[`hist:${last.key}|${last.at}`] = Date.now();
-    const prev = [...s.history].reverse().find((h) => h.key === last.key);
-    if (prev) s.feedback[last.key] = prev;
-    else delete s.feedback[last.key];
-  });
+/** Undo your last answer given in one place (a space's swipe deck), never one from another space or an import. */
+export function undoLast(domain: string, source = "swipe"): Feedback | null {
+  let last: Feedback | null = null;
+  for (const h of state.history) if (h.domain === domain && h.source === source && (!last || h.at >= last.at)) last = h;
+  if (last) update((s) => takeBack(s, last!));
   return last;
 }
 
@@ -606,17 +793,20 @@ export function setNote(key: string, domain: string, text: string) {
   update((s) => {
     s.notes ??= {};
     if (text.trim()) s.notes[key] = { text: text.trim().slice(0, 4000), at: Date.now(), domain };
-    else delete s.notes[key];
+    else if (s.notes[key]) {
+      delete s.notes[key];
+      s.deleted[`note:${key}`] = Date.now();
+    }
   });
 }
 
 export function setList(key: string, domain: string, status: ListEntry["status"] | null) {
   update((s) => {
+    const now = Date.now();
     if (status === null) {
       delete s.lists[key];
-      s.deleted[`list:${key}`] = Date.now();
-    }
-    else s.lists[key] = { ...(s.lists[key] ?? { key, domain, added: Date.now() }), status };
+      s.deleted[`list:${key}`] = now;
+    } else s.lists[key] = { ...(s.lists[key] ?? { key, domain, added: now }), status, updated: now };
   });
 }
 
@@ -631,9 +821,6 @@ export function deleteCard(slug: string) {
     s.deleted[`card:${slug}`] = Date.now();
   });
 }
-
-/** Settings that are part of your taste and sync across devices; everything else stays with the device. */
-export const SYNCED_SETTINGS = ["following", "swipeFilters", "sportsTeams", "homeAirport"] as const;
 
 export function setSettings(patch: Partial<Settings>) {
   update((s) => {
@@ -657,8 +844,9 @@ export function removeVault(id: string) {
 
 export function setProgress(key: string, season: number, episode: number) {
   update((s) => {
-    s.progress[key] = { season, episode, updated: Date.now() };
-    s.lists[key] = { ...(s.lists[key] ?? { key, domain: "films", added: Date.now() }), status: "watching" };
+    const now = Date.now();
+    s.progress[key] = { season, episode, updated: now };
+    s.lists[key] = { ...(s.lists[key] ?? { key, domain: "films", added: now }), status: "watching", updated: now };
   });
 }
 
@@ -683,10 +871,13 @@ export function addCustom(items: Omit<CustomItem, "id" | "created">[]): string[]
 
 export function removeCustom(id: string) {
   update((s) => {
+    const now = Date.now();
     s.custom = s.custom.filter((c) => c.id !== id);
+    s.history = s.history.filter((h) => h.key !== id);
     delete s.feedback[id];
     delete s.lists[id];
-    s.deleted[`custom:${id}`] = Date.now();
+    for (const k of ["custom", "list", "note"]) s.deleted[`${k}:${id}`] = now;
+    if (s.notes) delete s.notes[id];
   });
 }
 

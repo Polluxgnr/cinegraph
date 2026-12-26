@@ -9,7 +9,7 @@
 import { loadSpace } from "./custom";
 import { loadFilms } from "./data";
 import { findWide } from "./wide";
-import { type Action, addCustom, getState, recordFeedback, update } from "./store";
+import { type Action, addCustom, getState, recordMany, update } from "./store";
 import { normTitle, titlesOf } from "./text";
 import type { Entity } from "./types";
 
@@ -22,8 +22,8 @@ export interface Report {
 // ------------------------------------------------------------------ helpers
 async function filesOf(input: File): Promise<{ name: string; text: () => Promise<string> }[]> {
   if (/\.zip$/i.test(input.name)) {
-    const { default: JSZip } = await import("jszip");
-  const zip = await JSZip.loadAsync(input);
+      const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(input);
     return Object.values(zip.files).filter((f) => !f.dir).map((f) => ({ name: f.name, text: () => f.async("string") }));
   }
   return [{ name: input.name, text: () => input.text() }];
@@ -108,29 +108,21 @@ export async function importYouTube(file: File): Promise<Report> {
     items.push({ id, title: (h.title ?? "").replace(/^(Watched|Vous avez regardé)\s+/, ""), channel: h.subtitles?.[0]?.name ?? "", at: Date.parse(h.time ?? "") || Date.now() });
     if (items.length >= 600) break;
   }
-  let matched = 0;
-  const toAdd = items.filter((it) => {
-    const row = yt.index.get(`youtube:${it.id}`);
-    if (row == null) return true;
-    const n = channelCount.get(it.channel)?.count ?? 0;
-    recordFeedback({ key: `youtube:${it.id}`, domain: "youtube", action: n >= 3 ? "liked" : "ok", source: "youtube-takeout", at: it.at });
-    matched++;
-    return false;
-  });
+  const verdict = (it: { channel: string; at: number }) => ({ domain: "youtube", action: (channelCount.get(it.channel)?.count ?? 0) >= 3 ? "liked" as const : "ok" as const, source: "youtube-takeout", at: it.at });
+  const known = items.filter((it) => yt.index.has(`youtube:${it.id}`));
+  const toAdd = items.filter((it) => !yt.index.has(`youtube:${it.id}`));
+  const matched = known.length;
   const ids = addCustom(toAdd.map((it) => ({
     domain: "youtube", title: it.title, subtitle: it.channel, url: `https://www.youtube.com/watch?v=${it.id}`,
     image: `https://i.ytimg.com/vi/${it.id}/hqdefault.jpg`, tags: [it.channel.toLowerCase(), "watched"], source: "youtube-takeout",
   })));
-  ids.forEach((id, i) => {
-    const n = channelCount.get(toAdd[i].channel)?.count ?? 0;
-    recordFeedback({ key: id, domain: "youtube", action: n >= 3 ? "liked" : "ok", source: "youtube-takeout", at: toAdd[i].at });
-  });
+  recordMany([...known.map((it) => ({ key: `youtube:${it.id}`, ...verdict(it) })), ...ids.map((id, i) => ({ key: id, ...verdict(toAdd[i]) }))]);
   // watch later -> your list
   const wl = addCustom(watchLater.slice(0, 300).map((id) => ({
     domain: "youtube", title: `YouTube video ${id}`, url: `https://www.youtube.com/watch?v=${id}`,
     image: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, tags: ["watch later"], source: "youtube-takeout",
   })));
-  wl.forEach((id) => recordFeedback({ key: id, domain: "youtube", action: "want", source: "youtube-takeout" }));
+  recordMany(wl.map((id) => ({ key: id, domain: "youtube", action: "want", source: "youtube-takeout" })));
   backfillTitles(wl);
   const summary = `${watched.length} videos watched across ${channelCount.size} channels, ${subs.length} subscriptions, ${watchLater.length} in Watch later.`;
   saveImport("youtube", summary, { channels: channels.slice(0, 200) });
@@ -183,19 +175,18 @@ export async function importSpotify(file: File): Promise<Report> {
   for (const a of liked) msByArtist.set(a, (msByArtist.get(a) ?? 0) + 30 * 60_000); // a saved track ≈ 30 min of listening
   const ranked = [...msByArtist.entries()].filter(([, ms]) => ms > 10 * 60_000).sort((a, b) => b[1] - a[1]).slice(0, 400);
   const byName = new Map(music.entities.map((e) => [normTitle(e.title), e]));
-  let matched = 0;
+  const answers: { key: string; action: Action }[] = [];
   const toAdd: { name: string; action: Action }[] = [];
   ranked.forEach(([name], i) => {
     const action: Action = i < 40 ? "loved" : "liked";
     const e = byName.get(normTitle(name));
-    if (e) {
-      recordFeedback({ key: e.key, domain: "music", action, source: "spotify-export" });
-      matched++;
-    } else toAdd.push({ name, action });
+    if (e) answers.push({ key: e.key, action });
+    else toAdd.push({ name, action });
   });
+  const matched = answers.length;
   const ids = addCustom(toAdd.map((a) => ({ domain: "music", title: a.name, subtitle: "from your Spotify", tags: ["spotify"],
     url: `https://open.spotify.com/search/${encodeURIComponent(a.name)}`, source: "spotify-export" })));
-  ids.forEach((id, i) => recordFeedback({ key: id, domain: "music", action: toAdd[i].action, source: "spotify-export" }));
+  recordMany([...answers, ...ids.map((key, i) => ({ key, action: toAdd[i].action }))].map((a) => ({ ...a, domain: "music", source: "spotify-export" })));
   const hours = Math.round([...msByArtist.values()].reduce((a, b) => a + b, 0) / 3.6e6);
   const summary = `${hours} h of listening, ${ranked.length} artists you really play (${matched} matched to the catalogue), ${playlists.length} playlists.`;
   update((s) => {
@@ -207,42 +198,64 @@ export async function importSpotify(file: File): Promise<Report> {
 }
 
 // ------------------------------------------------------------------ Netflix (viewing activity CSV)
-const EPISODE = /:\s*(season|saison|temporada|staffel|limited series|mini-?série|partie|part|volume|chapter|chapitre|episode|épisode)\b/i;
+const EPISODE = /:\s*(season|saison|temporada|staffel|limited series|mini-?série|episode|épisode)\b/i;
+/** "Dune: Part Two" is a film, "Money Heist: Part 2: Episode 1" isn't: alone, these words don't tell. */
+const PART = /:\s*(partie|part|volume|vol\.?|chapter|chapitre|book|livre)\b/i;
+
+/** 25/12/2025 or 12/25/25, whichever the whole file says (the export follows your account's country). */
+export function netflixDates(raw: string[]): number[] {
+  const parts = raw.map((d) => d.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/)?.slice(1).map(Number));
+  const monthFirst = parts.some((p) => p && p[1] > 12);
+  return raw.map((d, i) => {
+    const p = parts[i];
+    if (!p) return Date.parse(d);
+    const [day, month] = monthFirst ? [p[1], p[0]] : [p[0], p[1]];
+    return Date.UTC(p[2] < 100 ? 2000 + p[2] : p[2], month - 1, day);
+  });
+}
+
+/** Films and series of a viewing history. `isFilm`: does a film of that exact name exist? */
+export function netflixTitles(rows: { title: string; at: number }[], isFilm: (title: string) => boolean) {
+  const shows = new Map<string, { episodes: number; last: number }>();
+  const films = new Map<string, number>();
+  for (const { title, at } of rows) {
+    const colons = title.match(/:/g)?.length ?? 0;
+    const series = EPISODE.test(title) || (!isFilm(title) && (colons >= 2 || PART.test(title)));
+    if (!series) {
+      films.set(title, Math.max(films.get(title) ?? 0, at));
+      continue;
+    }
+    const name = title.split(":")[0].trim();
+    const cur = shows.get(name) ?? { episodes: 0, last: 0 };
+    shows.set(name, { episodes: cur.episodes + 1, last: Math.max(cur.last, at) });
+  }
+  return { shows, films };
+}
 
 export async function importNetflix(file: File): Promise<Report> {
   const rows = parseCSV(await file.text());
   const films = await loadFilms();
   const byTitle = new Map<string, Entity[]>();
   for (const e of films.entities) for (const k of titlesOf(e)) byTitle.set(k, [...(byTitle.get(k) ?? []), e]);
-  const shows = new Map<string, { episodes: number; last: number }>();
-  const movies = new Map<string, number>();
-  for (const r of rows) {
-    const title = r.Title ?? r.Titre ?? Object.values(r)[0] ?? "";
-    const at = Date.parse((r.Date ?? Object.values(r)[1] ?? "").split("/").reverse().join("-")) || Date.now();
-    if (EPISODE.test(title) || (title.match(/:/g)?.length ?? 0) >= 2) {
-      const name = title.split(":")[0].trim();
-      const cur = shows.get(name) ?? { episodes: 0, last: 0 };
-      cur.episodes++;
-      cur.last = Math.max(cur.last, at);
-      shows.set(name, cur);
-    } else movies.set(title.trim(), at);
-  }
-  let matched = 0;
+  const dates = netflixDates(rows.map((r) => (r.Date ?? Object.values(r)[1] ?? "").trim()));
+  const seen = rows.map((r, i) => ({ title: (r.Title ?? r.Titre ?? Object.values(r)[0] ?? "").trim(), at: dates[i] || Date.now() })).filter((r) => r.title);
+  const { shows, films: movies } = netflixTitles(seen, (t) => (byTitle.get(normTitle(t)) ?? []).some((e) => e.film?.k === "movie"));
+  const answers: Parameters<typeof recordMany>[0] = [];
   const missing: string[] = [];
   for (const [name, v] of shows) {
     const e = (byTitle.get(normTitle(name)) ?? []).sort((a, b) => (b.film?.k === "tv" ? 1 : 0) - (a.film?.k === "tv" ? 1 : 0))[0];
     const key = e?.key ?? await findWide(name, true);
     if (!key) { missing.push(name); continue; }
-    recordFeedback({ key, domain: "films", action: v.episodes >= 4 ? "liked" : "ok", source: "netflix", at: v.last });
-    matched++;
+    answers.push({ key, domain: "films", action: v.episodes >= 4 ? "liked" : "ok", source: "netflix", at: v.last });
   }
   for (const [name, at] of movies) {
     const e = (byTitle.get(normTitle(name)) ?? []).sort((a, b) => (b.film?.k === "movie" ? 1 : 0) - (a.film?.k === "movie" ? 1 : 0))[0];
     const key = e?.key ?? await findWide(name, false);
     if (!key) { missing.push(name); continue; }
-    recordFeedback({ key, domain: "films", action: "ok", source: "netflix", at });
-    matched++;
+    answers.push({ key, domain: "films", action: "ok", source: "netflix", at });
   }
+  recordMany(answers);
+  const matched = answers.length;
   const summary = `${shows.size} series and ${movies.size} films in your Netflix history; ${matched} matched (series with 4+ episodes count as liked, the rest as seen; rate them to refine).`;
   saveImport("netflix", summary);
   return { summary: missing.length ? `${summary} Not in the catalogue yet: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? "…" : ""}` : summary, matched, added: 0 };
@@ -275,7 +288,7 @@ export async function importPinterest(url: string, space: string): Promise<Repor
   const ids = addCustom(items.map((it) => ({ domain: space, title: it.title, subtitle: `Pinterest · ${board}`, url: it.url, image: it.image,
     tags: ["pinterest", board.toLowerCase()], note: it.note, source: "pinterest" })));
   const fresh = ids.filter((id) => !getState().feedback[id]);
-  fresh.forEach((id) => recordFeedback({ key: id, domain: space, action: "want", source: "pinterest" }));
+  recordMany(fresh.map((id) => ({ key: id, domain: space, action: "want", source: "pinterest" })));
   update((s) => {
     const prev = s.imports.pinterest?.channels ?? [];
     const boards = [...prev.filter((b) => b.url !== url), { name: `${board} → ${space}`, url, count: items.length }];
@@ -293,15 +306,12 @@ export async function importPack(file: File): Promise<Report> {
   const pack = JSON.parse(await file.text()) as Pack;
   const all = (pack.items ?? []).filter((i) => i.space && i.title);
   const known = all.filter((i) => i.key?.startsWith(`${i.space}:`));
-  for (const i of known) {
-    if (!getState().feedback[i.key!]) recordFeedback({ key: i.key!, domain: i.space, action: i.action ?? "want", source: pack.name ?? "pack" });
-  }
   const items = all.filter((i) => !known.includes(i));
   const ids = addCustom(items.map((i) => ({ domain: i.space, title: i.title, subtitle: i.subtitle, url: i.url, image: i.image,
     tags: i.tags ?? [], note: i.note, source: pack.name ?? "pack" })));
-  ids.forEach((id, k) => {
-    if (!getState().feedback[id]) recordFeedback({ key: id, domain: items[k].space, action: items[k].action ?? "want", source: pack.name ?? "pack" });
-  });
+  const answered = getState().feedback;
+  recordMany([...known.map((i) => ({ key: i.key!, i })), ...ids.map((key, k) => ({ key, i: items[k] }))].filter(({ key }) => !answered[key])
+    .map(({ key, i }) => ({ key, domain: i.space, action: i.action ?? "want", source: pack.name ?? "pack" })));
   const vault = pack.vault ?? [];
   update((s) => {
     const known = new Set(s.vault.map((v) => v.url ?? v.title));

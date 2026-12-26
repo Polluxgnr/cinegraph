@@ -6,7 +6,7 @@
  */
 import { asset, loadDomain } from "./data";
 import { normTitle } from "./text";
-import { getState, recordFeedback, update } from "./store";
+import { getState, recordMany, update } from "./store";
 
 const SCOPES = "user-top-read playlist-read-private playlist-read-collaborative user-library-read";
 
@@ -114,13 +114,10 @@ export async function finishLogin(code: string): Promise<string> {
   let matched = 0;
   if (music) {
     const byName = new Map(music.entities.map((e) => [normTitle(e.title), e]));
-    artists.forEach((a, i) => {
+    matched = recordMany(artists.flatMap((a, i) => {
       const e = byName.get(normTitle(a.name));
-      if (e && !getState().feedback[e.key]) {
-        recordFeedback({ key: e.key, domain: "music", action: i < 15 ? "loved" : "liked", source: "spotify" });
-        matched++;
-      }
-    });
+      return e && !getState().feedback[e.key] ? [{ key: e.key, domain: "music", action: i < 15 ? "loved" as const : "liked" as const, source: "spotify" }] : [];
+    }));
   }
   return `${artists.length} favourite artists (top + liked songs), ${saved.length} liked songs, ${tracks.items.length} top tracks, ${playlists.items.length} playlists; ${matched} artists matched to the catalogue.`;
 }

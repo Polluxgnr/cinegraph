@@ -149,7 +149,7 @@ export default function ImportPage() {
       <Card title={T("💾 Backup")} done={undefined}>
         <div className="flex flex-wrap gap-2">
           <button className="btn-ghost text-sm" onClick={backupJSON}>{T("Download my memory (.json)")}</button>
-          <label className="btn-ghost cursor-pointer text-sm">{T("Restore a backup")}<input type="file" accept=".json" className="hidden" onChange={(e) => e.target.files?.[0] && run("restore", async () => { await restoreJSON(e.target.files![0]); return "Backup restored"; })} />
+          <label className="btn-ghost cursor-pointer text-sm">{T("Restore a backup")}<input type="file" accept=".json" className="hidden" onChange={(e) => e.target.files?.[0] && run("restore", async () => T("{n} answers brought back", { n: await restoreJSON(e.target.files![0]) }))} />
           </label>
         </div>
       </Card>

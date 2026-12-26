@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyState } from "./store";
-import { merge } from "./sync";
+import { merge } from "./merge";
 import {
   canShare, cardsForDossier, cardsForVault, fileName, type Cards, cookCard, editCard, findCards, importCards, infoOf, ingredientLines, kindOf, linkedCards, mergeCards, nextVersion, readDoc, restoreVersion, writeDoc,
 } from "./cards";

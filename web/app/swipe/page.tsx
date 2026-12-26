@@ -100,7 +100,7 @@ function Deck({ domain }: { domain: string }) {
   });
 
   function undo() {
-    const last = undoLast();
+    const last = undoLast(domain);
     if (last) setSkip(new Set());
   }
 

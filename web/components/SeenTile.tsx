@@ -40,21 +40,29 @@ export default function SeenTile({ e, note, current = false, verdicts = true, on
         {seen && <span aria-hidden className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-like text-sm font-bold text-black">✓</span>}
       </button>
       {seen && verdicts ? (
-        <div className="mt-1.5 grid grid-cols-4 gap-1" role="group" aria-label={T("How was it?")}>
-          {VERDICTS.map(([a, icon, label]) => {
-            const on = action === a || (a === "loved" && action === "fav") || (a === "disliked" && action === "dropped");
-            return (
-              <button key={a} aria-pressed={on} aria-label={T(label)} title={T(label)}
-                      onClick={() => void answer(e.key, e.domain, a, { source: "library" })}
-                      className={`h-8 rounded-md text-sm leading-none transition ${on ? "bg-accent font-bold text-bg" : "bg-panel-2 text-muted hover:text-ink"}`}>{icon}</button>
-            );
-          })}
-        </div>
+        <div className="mt-1.5"><Verdicts k={e.key} domain={e.domain} action={action} /></div>
       ) : (
         <p className="mt-1.5 h-8 text-xs leading-4 text-muted">
           <Link href={detailHref(e.key)} className="line-clamp-2 hover:text-ink">{e.title}{note ?? e.film?.y ? ` (${note ?? e.film?.y})` : ""}</Link>
         </p>
       )}
+    </div>
+  );
+}
+
+/** Four faces: how was it? */
+export function Verdicts({ k, domain, action, onPick }: { k: string; domain: string; action?: string; onPick?: () => void }) {
+  const T = useT();
+  return (
+    <div className="grid grid-cols-4 gap-1" role="group" aria-label={T("How was it?")}>
+      {VERDICTS.map(([a, icon, label]) => {
+        const on = action === a || (a === "loved" && action === "fav") || (a === "disliked" && action === "dropped");
+        return (
+          <button key={a} aria-pressed={on} aria-label={T(label)} title={T(label)}
+                  onClick={() => { void answer(k, domain, a, { source: "library" }); onPick?.(); }}
+                  className={`h-8 min-w-8 rounded-md text-sm leading-none transition pointer-coarse:h-10 ${on ? "bg-accent font-bold text-bg" : "bg-panel-2 text-muted hover:text-ink"}`}>{icon}</button>
+        );
+      })}
     </div>
   );
 }

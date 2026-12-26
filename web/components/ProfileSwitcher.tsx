@@ -3,6 +3,7 @@
 import { useT } from "@/lib/i18n";
 
 import { useState } from "react";
+import { askText, askYes } from "@/lib/dialog";
 import { pullGist } from "@/lib/sync";
 import { createProfile, deleteProfile, renameProfile, switchProfile, useProfiles } from "@/lib/store";
 
@@ -30,12 +31,14 @@ export default function ProfileSwitcher({ compact = false }: { compact?: boolean
                 <span>{x.emoji}</span>
                 <span className="truncate">{x.name}</span>
               </button>
-              <button className="text-xs text-muted hover:text-ink" title="Rename" onClick={() => {
-                const n = prompt("Profile name", x.name);
-                if (n) renameProfile(x.id, n, EMOJIS[(EMOJIS.indexOf(x.emoji) + 1) % EMOJIS.length]);
+              <button className="text-xs text-muted hover:text-ink" aria-label={t("Rename {name}", { name: x.name })} onClick={async () => {
+                const n = await askText({ title: t("Profile name"), value: x.name, yes: t("Save") });
+                if (n) renameProfile(x.id, n, x.emoji);
               }}>✎</button>
               {x.id !== "default" && x.id !== p.active && (
-                <button className="text-xs text-muted hover:text-nope" title="Delete profile" onClick={() => confirm(`Delete ${x.name}'s profile and memory?`) && deleteProfile(x.id)}>✕</button>
+                <button className="text-xs text-muted hover:text-nope" aria-label={t("Delete {name}", { name: x.name })} onClick={async () => {
+                  if (await askYes({ title: t("Delete {name}'s profile?", { name: x.name }), text: t("Their answers, lists and notes are erased on every device."), yes: t("Delete"), danger: true })) deleteProfile(x.id);
+                }}>✕</button>
               )}
             </div>
           ))}

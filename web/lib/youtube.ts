@@ -6,7 +6,7 @@
  * or Watch later any more: those still come from Google Takeout.
  */
 import { loadSpace } from "./custom";
-import { addCustom, getState, recordFeedback, update } from "./store";
+import { addCustom, getState, recordMany, update } from "./store";
 
 const SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
 const API = "https://www.googleapis.com/youtube/v3";
@@ -84,12 +84,8 @@ export async function connectYouTube(): Promise<string> {
 
   // liked videos: known ones get a "liked", the rest become your own items with their numbers
   const yt = await loadSpace("youtube");
-  const fresh = liked.filter((v) => {
-    const key = `youtube:${v.id}`;
-    if (yt.index.get(key) == null) return true;
-    if (!getState().feedback[key]) recordFeedback({ key, domain: "youtube", action: "liked", source: "youtube-api" });
-    return false;
-  });
+  const known = liked.map((v) => `youtube:${v.id}`).filter((key) => yt.index.has(key));
+  const fresh = liked.filter((v) => !yt.index.has(`youtube:${v.id}`));
   const ids = addCustom(fresh.map((v) => ({
     domain: "youtube", title: v.snippet.title, subtitle: v.snippet.channelTitle, url: `https://www.youtube.com/watch?v=${v.id}`,
     image: v.snippet.thumbnails?.high?.url ?? `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`,
@@ -97,7 +93,8 @@ export async function connectYouTube(): Promise<string> {
     meta: { embed: v.id, minutes: minutes(v.contentDetails?.duration), views: Number(v.statistics?.viewCount ?? 0), likes: Number(v.statistics?.likeCount ?? 0), comments: Number(v.statistics?.commentCount ?? 0) },
     source: "youtube-api",
   })));
-  ids.forEach((id) => !getState().feedback[id] && recordFeedback({ key: id, domain: "youtube", action: "liked", source: "youtube-api" }));
+  const answered = getState().feedback;
+  recordMany([...known, ...ids].filter((key) => !answered[key]).map((key) => ({ key, domain: "youtube", action: "liked", source: "youtube-api" })));
 
   const channels = subs.map((s) => ({ name: s.snippet.title, url: `https://www.youtube.com/channel/${s.snippet.resourceId.channelId}`, count: 0 }));
   const summary = `Connected: ${liked.length} liked videos, ${subs.length} subscriptions, ${playlists.length} playlists.`;

@@ -1,5 +1,6 @@
 "use client";
 
+import { askYes } from "@/lib/dialog";
 import { useT } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -179,7 +180,7 @@ function Planner({ trip }: { trip: Trip }) {
         </section>
       )}
 
-      <button className="text-xs text-nope" onClick={() => confirm(`Delete the ${trip.title} trip?`) && deleteTrip(trip.id)}>{T("Delete this trip")}</button>
+      <button className="text-xs text-nope" onClick={async () => { if (await askYes({ title: T("Delete this trip?"), text: trip.title, yes: T("Delete"), danger: true })) deleteTrip(trip.id); }}>{T("Delete this trip")}</button>
     </div>
   );
 }

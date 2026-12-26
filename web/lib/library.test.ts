@@ -7,7 +7,7 @@ import { clearPassed, countShown, fatigue, notePassed, passed, pruneSignals } fr
 import { isOut, libraryCsv, libraryStats, likelySeen, matchTitles, owned, sagaRows, sortOwned, unrated } from "./library";
 import { type Action, emptyState, type State } from "./store";
 import { subGenreCounts } from "./subgenres";
-import { merge } from "./sync";
+import { merge } from "./merge";
 import type { Film } from "./types";
 
 const FILMS: Film[] = [

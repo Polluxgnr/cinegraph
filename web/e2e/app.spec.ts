@@ -480,6 +480,7 @@ test("my list: a real title, spaces with counts, comments", async ({ page, isMob
   await expect(page.getByTestId("list-spaces")).toContainText("Films");
   await expect(page.locator("main")).toContainText("Seen the trailer with Lea", { timeout: 60_000 }); // the films catalogue loads first
   await page.getByTestId("list-seen").first().click();
+  await page.getByTestId("list-verdict").getByRole("button", { name: "Liked it" }).click(); // seen says nothing about taste: it asks
   await expect(page.locator("main")).not.toContainText("Seen the trailer with Lea");
 });
 
@@ -960,4 +961,44 @@ test("Agora: the page says how to start it, then notices it is up", async ({ pag
   up = true;
   await expect(panel).toContainText("Agora is running");
   await expect(panel).toContainText("claude auth login");
+});
+
+test("a device link is never followed without a yes, and names the account", async ({ page }) => {
+  const calls: string[] = [];
+  await page.route("https://api.github.com/**", (r) => {
+    calls.push(`${r.request().method()} ${new URL(r.request().url()).pathname}`);
+    return r.fulfill({ json: r.request().url().endsWith("/user") ? { login: "someone-else" } : { files: {} } });
+  });
+  const link = `/settings/#sync=${Buffer.from(JSON.stringify({ t: "ghp_test", g: "abc123" })).toString("base64")}`;
+  await open(page, link);
+  const box = page.getByTestId("question");
+  await expect(box).toContainText("someone-else");
+  expect(page.url()).not.toContain("sync=");
+  await box.getByRole("button", { name: "Cancel" }).click();
+  await expect(box).toBeHidden();
+  await page.waitForTimeout(500);
+  expect(calls).toEqual(["GET /user"]);
+});
+
+test("two tabs keep each other's answers", async ({ page, context }) => {
+  const other = await context.newPage();
+  await open(page, "/swipe/?d=films");
+  await open(other, "/swipe/?d=films");
+  const tick = async (p: Page, n: number) => {
+    const tile = p.getByTestId("seen-tile").nth(n);
+    await expect(tile).toBeVisible({ timeout: 30_000 });
+    await tile.getByRole("button").first().click();
+    await expect(tile).toHaveAttribute("data-seen", "true");
+  };
+  await tick(page, 0);
+  await tick(other, 1);
+  await tick(page, 2);
+  const answers = () => page.evaluate(() => new Promise<number>((res) => {
+    const r = indexedDB.open("cinegraph");
+    r.onsuccess = () => {
+      const g = r.result.transaction("kv").objectStore("kv").get("state");
+      g.onsuccess = () => res(Object.keys(g.result?.feedback ?? {}).length);
+    };
+  }));
+  await expect.poll(answers).toBeGreaterThanOrEqual(3);
 });

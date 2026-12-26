@@ -12,7 +12,8 @@ import { relearn } from "@/lib/engine/learn";
 import { useManifest } from "@/lib/hooks";
 import { asset } from "@/lib/data";
 import { backupJSON, exportObsidian, restoreJSON } from "@/lib/io";
-import { DEFAULT_PLATFORMS, emptyState, replaceState, setSettings, useStore } from "@/lib/store";
+import { askYes } from "@/lib/dialog";
+import { DEFAULT_PLATFORMS, resetState, setSettings, useStore } from "@/lib/store";
 import { pullGist, pushGist } from "@/lib/sync";
 
 const ALL_PLATFORMS = [...DEFAULT_PLATFORMS, "arte.tv", "france.tv"];
@@ -100,7 +101,7 @@ export default function Settings() {
           <button className="btn-ghost text-sm" disabled={!s.gistToken || busy} onClick={() => run("Push", async () => `Saved to Gist ${await pushGist()}`)}>{T("Push now")}</button>
           <button className="btn-ghost text-sm" disabled={!s.gistToken || busy} onClick={() => run("Pull", async () => ((await pullGist()) ? "Merged from your Gist" : "No Gist found yet"))}>{T("Pull now")}</button>
           <button className="btn-ghost text-sm" onClick={backupJSON}>{T("Download backup (.json)")}</button>
-          <label className="btn-ghost cursor-pointer text-sm">{T("Restore backup")}<input type="file" accept=".json" className="hidden" onChange={(e) => e.target.files?.[0] && run("Restore", async () => { await restoreJSON(e.target.files![0]); })} />
+          <label className="btn-ghost cursor-pointer text-sm">{T("Restore backup")}<input type="file" accept=".json" className="hidden" onChange={(e) => e.target.files?.[0] && run("Restore", async () => T("{n} answers brought back", { n: await restoreJSON(e.target.files![0]) }))} />
           </label>
           <button className="btn-ghost text-sm" onClick={() => run("Obsidian export", async () => { await exportObsidian(); })}>{T("Export to Obsidian")}</button>
         </div>
@@ -132,7 +133,11 @@ export default function Settings() {
             {Object.entries(m.domains).map(([k, v]) => <li key={k}>{v.label}: {v.count.toLocaleString()}{v.images != null ? ` (${v.images.toLocaleString()} with images)` : ""}</li>)}
           </ul>
         )}
-        <button className="text-xs text-nope" onClick={() => confirm("Erase all your answers, lists and vault in this browser?") && replaceState(emptyState())}>{T("Reset everything")}</button>
+        <button className="text-xs text-nope" onClick={async () => {
+          if (!(await askYes({ title: T("Erase everything?"), text: T("Your answers, lists and notes are erased from this browser, for this profile. A backup file is downloaded first, and what is in your Gist stays there."), yes: T("Erase"), danger: true }))) return;
+          backupJSON();
+          await resetState();
+        }}>{T("Reset everything")}</button>
       </Section>
 
       {msg && <p className="fixed bottom-24 left-1/2 z-40 max-w-[90vw] -translate-x-1/2 rounded-xl bg-panel-2 px-4 py-2 text-sm shadow-xl md:bottom-6">{msg}</p>}
