@@ -133,7 +133,9 @@ export function same(a: unknown, b: unknown): boolean {
  * deleted here gets a new date, so it counts as added today.
  */
 export function revive(backup: State, deleted: Record<string, number>, now = Date.now()): State {
-  const back = (k: string, at: number) => (deleted[k] ?? -1) >= at;
+  // after its own deletion, even within the same millisecond
+  const back = (k: string, at: number) => ((deleted[k] ?? -1) >= at ? Math.max(now, deleted[k] + 1) : 0);
+  const dated = <T, K extends keyof T>(x: T, field: K, at: number): T => (at ? { ...x, [field]: at } : x);
   const answer = (f: Feedback): Feedback => {
     let at = f.at;
     while (deleted[`hist:${f.key}|${at}`]) at++;
@@ -145,12 +147,12 @@ export function revive(backup: State, deleted: Record<string, number>, now = Dat
     deleted: {},
     history: backup.history.map(answer),
     feedback: map(backup.feedback, answer),
-    lists: map(backup.lists, (l, k) => (back(`list:${k}`, listTime(l)) ? { ...l, updated: now } : l)),
-    notes: map(backup.notes, (n, k) => (back(`note:${k}`, n.at) ? { ...n, at: now } : n)),
-    vault: backup.vault.map((v) => (back(`vault:${v.id}`, v.created) ? { ...v, created: now } : v)),
-    custom: backup.custom.map((c) => (back(`custom:${c.id}`, c.created) ? { ...c, created: now } : c)),
-    trips: backup.trips.map((t) => (back(`trip:${t.id}`, t.updated) ? { ...t, updated: now } : t)),
-    tips: backup.tips.map((t) => (back(`tip:${t.id}`, t.updated) ? { ...t, updated: now } : t)),
-    ...(backup.cards ? { cards: map(backup.cards, (c, slug) => (back(`card:${slug}`, c.at) ? { ...c, at: now } : c)) } : {}),
+    lists: map(backup.lists, (l, k) => dated(l, "updated", back(`list:${k}`, listTime(l)))),
+    notes: map(backup.notes, (n, k) => dated(n, "at", back(`note:${k}`, n.at))),
+    vault: backup.vault.map((v) => dated(v, "created", back(`vault:${v.id}`, v.created))),
+    custom: backup.custom.map((c) => dated(c, "created", back(`custom:${c.id}`, c.created))),
+    trips: backup.trips.map((t) => dated(t, "updated", back(`trip:${t.id}`, t.updated))),
+    tips: backup.tips.map((t) => dated(t, "updated", back(`tip:${t.id}`, t.updated))),
+    ...(backup.cards ? { cards: map(backup.cards, (c, slug) => dated(c, "at", back(`card:${slug}`, c.at))) } : {}),
   };
 }
