@@ -20,6 +20,7 @@ def to_item(m: dict) -> Item:
         if ing:
             ingredients.append(f"{(m.get(f'strMeasure{i}') or '').strip()} {ing}".strip())
     tags = [t.strip().lower() for t in (m.get("strTags") or "").split(",") if t.strip()]
+    tags = ["dessert" if t == "desert" else t for t in tags]  # TheMealDB's own typo
     tags += [x.lower() for x in (m.get("strCategory"), m.get("strArea")) if x]
     title = m["strMeal"]
     return Item(
