@@ -1,7 +1,8 @@
 """Export everything the static web app needs into `<out>/` (default web/public/data):
 
   manifest.json                         build info, domains, counts
-  films/catalog.json                    films + series, compact keys (see FILM_KEYS)
+  films/catalog.core.json               films + series by column, compact keys (see FILM_KEYS): what the first screen needs
+  films/catalog.extra.json              backdrops, trailers and external ids, loaded after
   films/people.json                     person index -> name
   films/collections.json                franchises / sagas (Harry Potter, Star Wars...) in viewing order
   films/emb.i8 + films/emb.scale.f32    content embeddings, int8 + one float32 scale per row
@@ -9,7 +10,6 @@
   films/wide, search, filmo, upcoming   nearly everything else TMDB knows (export_wide.py)
   films/taste.i8 + films/taste.scale.f32  collaborative factors, rows aligned with taste.json `ids`: the first `real`
                                         come from MovieLens ratings (ALS), the others are predicted from content
-  films/cf.i8  + films/cf.scale.f32     the rated ones only, for app versions from before `taste`
   <domain>/items.json + emb.i8 + emb.scale.f32   every other taste domain
 
 int8 quantisation keeps 384-d vectors at 384 bytes each (cosine error < 1%), so ~5k titles cost
@@ -413,15 +413,11 @@ def export_films(out: Path) -> dict:
 
     fd = out / "films"
     fd.mkdir(parents=True, exist_ok=True)
-    size = write_json(fd / "catalog.json", catalog)
-    # the same catalogue by column: ~27% smaller compressed (repeated keys go away), what the app loads first;
-    # catalog.json stays for app versions still cached on phones
     keys = sorted({k for t in catalog for k in t})
-    write_json(fd / "catalog.cols.json", {"n": len(catalog), "cols": {k: [t.get(k) for t in catalog] for k in keys}})
     # what the first screen needs (core, lists of words stored as numbers into a dictionary), and what only a
     # title's page or the hero shows (extra: backdrops, trailers, external ids), loaded after: ~0.8 MB less up front
     core, extra = split_catalog(catalog, keys)
-    write_json(fd / "catalog.core.json", core)
+    size = write_json(fd / "catalog.core.json", core)
     write_json(fd / "catalog.extra.json", extra)
     write_json(fd / "people.json", names[:n_core])
     # photos and ids per person, sharded like the details (loaded when a cast list or person page is shown)
@@ -447,8 +443,6 @@ def export_films(out: Path) -> dict:
     if model is not None:
         keep = [i for i, t in enumerate(model.item_ids) if int(t) in {c["id"] for c in catalog}]
         cf_ids = [int(model.item_ids[i]) for i in keep]
-        write_matrix(fd / "cf", model.Y[keep])
-        write_json(fd / "cf_ids.json", cf_ids)
         write_taste(fd, catalog, emb, model.Y[keep], cf_ids)
     wide = export_wide(fd, rows, {pinfo[pid][1]: i for pid, i in people.items() if i < n_core and pinfo[pid][1]}, write_json, project)
     with_img = sum(1 for c in catalog if c.get("img"))

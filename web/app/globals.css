@@ -188,7 +188,7 @@ body::before {
 .deck-ghost { position: absolute; inset: 0; border-radius: 1.5rem; border: 1px solid var(--color-line, #2a2a35); background: var(--color-panel, #16161d); }
 
 @media (prefers-reduced-motion: reduce) {
-  .aurora::before, .aurora::after, .stagger > * { animation: none !important; }
+  .rise, .aurora::before, .aurora::after, .stagger > * { animation: none !important; }
   .tilt { transform: none !important; }
 }
 

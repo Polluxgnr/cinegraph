@@ -4,7 +4,7 @@ import { useT } from "@/lib/i18n";
 
 import Link from "next/link";
 import { motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useStore } from "@/lib/store";
 
 const KEY = "cinegraph:welcomed";
@@ -14,17 +14,14 @@ export default function Welcome() {
   const T = useT();
   const answers = useStore((s) => Object.keys(s.feedback).length);
   const synced = useStore((s) => !!s.settings.gistToken);
-  const [hidden, setHidden] = useState(true);
-  useEffect(() => {
-    let v = false;
+  // read at once (this shows after your memory is loaded, never in the pre-rendered page): nothing moves afterwards
+  const [hidden, setHidden] = useState(() => {
     try {
-      v = localStorage.getItem(KEY) === "1";
+      return typeof window === "undefined" || localStorage.getItem(KEY) === "1";
     } catch {
-      /* private mode */
+      return false; // private mode
     }
-    const t = setTimeout(() => setHidden(v), 0);
-    return () => clearTimeout(t);
-  }, []);
+  });
   if (hidden || answers >= 20) return null;
   const close = () => {
     try {

@@ -8,7 +8,7 @@ import EntityImage from "@/components/EntityImage";
 import Match from "@/components/Match";
 import { DOMAIN } from "@/lib/domains";
 import { answer } from "@/lib/engine/learn";
-import type { Rec } from "@/lib/engine/recommend";
+import type { Pick } from "@/lib/lastPicks";
 import { type Action, setList, useStore } from "@/lib/store";
 import { fmtRuntime, itemFacts } from "@/lib/text";
 import { tilt } from "@/lib/tilt";
@@ -18,7 +18,7 @@ export function detailHref(key: string) {
   return `/item/?k=${encodeURIComponent(key)}`;
 }
 
-export default function RecCard({ r, showWhy = true }: { r: Rec; showWhy?: boolean }) {
+export default function RecCard({ r, showWhy = true }: { r: Pick; showWhy?: boolean }) {
   const T = useT();
   const e = r.entity;
   const cfg = DOMAIN[e.domain];

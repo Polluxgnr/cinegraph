@@ -23,13 +23,15 @@ export default function Me() {
   const version = useStore((s) => s.updatedAt);
   const spotify = useStore((s) => s.spotify);
   const [data, setData] = useState<DomainData[]>([]);
+  // only the areas you answered in: opening this page no longer reads the whole catalogue
+  const areas = useStore((s) => [...new Set(Object.keys(s.feedback).map((k) => k.slice(0, k.indexOf(":"))))].sort().join());
   const [portrait, setPortrait] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!m) return;
-    Promise.all([...new Set(["films", ...Object.keys(m.domains)])].map((d) => loadDomain(d).catch(() => null))).then((x) => setData(x.filter((d): d is DomainData => !!d)));
-  }, [m]);
+    if (!m || !loaded) return;
+    Promise.all(areas.split(",").filter((d) => m.domains[d]).map((d) => loadDomain(d).catch(() => null))).then((x) => setData(x.filter((d): d is DomainData => !!d)));
+  }, [m, areas, loaded]);
 
   const sums = useMemo(
     () => (loaded ? data.map((d) => summarise(d, getState())).filter((s) => s.answers > 0) : []),

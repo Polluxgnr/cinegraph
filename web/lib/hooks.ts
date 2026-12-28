@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { withCustom } from "./custom";
 import { DOMAIN } from "./domains";
 import { relearnIfOutdated } from "./engine/learn";
@@ -8,23 +8,34 @@ import { type DomainData, type FilmData, filmExtras, filmsUpdates, loadDomain, l
 import type { Manifest } from "./types";
 import { useMyWideTitles } from "./useWide";
 
-type Loadable<T> = { data: T | null; error: string | null };
+export type Loadable<T> = { data: T | null; error: string | null; retry: () => void };
 
 /** `version`: loads again when it changes, keeping what is shown until the new data is there. */
 function useLoad<T>(fn: () => Promise<T>, dep: string, version = 0): Loadable<T> {
-  const [state, setState] = useState<{ dep: string } & Loadable<T>>({ dep, data: null, error: null });
+  const [state, setState] = useState<{ dep: string; data: T | null; error: string | null }>({ dep, data: null, error: null });
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setState((s) => ({ ...s, error: null }));
+    setAttempt((n) => n + 1);
+  }, []);
+  const failed = state.dep === dep && !!state.error;
+  useEffect(() => {
+    if (!failed) return;
+    window.addEventListener("online", retry); // back on the network: no need to ask
+    return () => window.removeEventListener("online", retry);
+  }, [failed, retry]);
   useEffect(() => {
     if (!dep) return; // nothing to load yet (see useDomain)
     let live = true;
     fn()
       .then((data) => live && setState({ dep, data, error: null }))
-      .catch((e) => live && setState({ dep, data: null, error: String(e?.message ?? e) }));
+      .catch((e) => live && setState((s) => ({ dep, data: s.dep === dep ? s.data : null, error: String(e?.message ?? e) })));
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dep, version]);
-  return state.dep === dep ? state : { data: null, error: null };
+  }, [dep, version, attempt]);
+  return state.dep === dep ? { data: state.data, error: state.error, retry } : { data: null, error: null, retry };
 }
 
 /** Changes when titles beyond the main catalogue join it. */
@@ -48,7 +59,7 @@ export function useDomain(name: string): Loadable<DomainData> {
     const t = setTimeout(() => void relearnIfOutdated(name), 1500);
     return () => clearTimeout(t);
   }, [data, loaded, name]);
-  return { data, error: base.error };
+  return { data, error: base.error, retry: base.retry };
 }
 /** Re-renders once backdrops, trailers and external ids (loaded after the first screen) have arrived. */
 export const useFilmExtras = () => useSyncExternalStore(filmExtras.subscribe, filmExtras.version, () => 0);

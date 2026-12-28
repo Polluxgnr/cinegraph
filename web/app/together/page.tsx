@@ -1,5 +1,6 @@
 "use client";
 
+import Waiting from "@/components/Waiting";
 import { useT } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -26,7 +27,8 @@ export default function Together() {
   const loaded = useLoaded();
   const profiles = useProfiles();
   const version = useStore((s) => s.updatedAt);
-  const { data: d } = useDomain(space);
+  const load = useDomain(space);
+  const d = load.data;
   const others = profiles.list.filter((p) => p.id !== profiles.active);
   const [partnerId, setPartnerId] = useState<string | null>(null);
   const partner = others.find((p) => p.id === partnerId) ?? others[0];
@@ -107,7 +109,9 @@ export default function Together() {
         </div>
       </header>
 
-      {!pairs.length && <div className="card h-64 animate-pulse" />}
+      {!pairs.length && (d && loaded && partnerState?.id === partner.id
+        ? <p className="card p-5 text-sm text-muted">{T("Nothing you would both like yet. A few more answers from each of you, and this list fills up.")}</p>
+        : <Waiting load={load} className="card h-64" />)}
 
       {mode === "list" && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">

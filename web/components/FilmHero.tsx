@@ -9,7 +9,7 @@ import { useState } from "react";
 import Match from "@/components/Match";
 import { trailerSearch, VideoModal } from "@/components/MediaPreview";
 import { detailHref } from "@/components/RecCard";
-import type { Rec } from "@/lib/engine/recommend";
+import type { Pick } from "@/lib/lastPicks";
 import { noteInterest } from "@/lib/interest";
 import { setList, useStore } from "@/lib/store";
 import { fmtRuntime } from "@/lib/text";
@@ -18,7 +18,7 @@ import { fmtRuntime } from "@/lib/text";
  * The opening frame of Films & series: your best pick on its backdrop, full bleed, like the first shot of a
  * film. The only orchestrated motion on the page: the image settles, then the title and actions arrive.
  */
-export default function FilmHero({ r, label }: { r: Rec; label: string }) {
+export default function FilmHero({ r, label }: { r: Pick; label: string }) {
   useFilmExtras(); // backdrop, trailer and links arrive after the first screen
   const T = useT();
   const e = r.entity;
@@ -33,7 +33,7 @@ export default function FilmHero({ r, label }: { r: Rec; label: string }) {
       <div className="relative min-h-[62vh] md:min-h-[70vh]">
         {(f.bd || e.image) && (
           // eslint-disable-next-line @next/next/no-img-element -- TMDB backdrop
-          <img src={f.bd ?? e.image} alt="" aria-hidden className="hero-backdrop absolute inset-0 h-full w-full object-cover object-top" />
+          <img src={f.bd ?? e.image} alt="" aria-hidden fetchPriority="high" className="hero-backdrop absolute inset-0 h-full w-full object-cover object-top" />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/55 to-bg/10" />
         <div className="absolute inset-0 bg-gradient-to-r from-bg/90 via-bg/30 to-transparent" />

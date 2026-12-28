@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetPicks } from "@/lib/lastPicks";
 import { useT } from "@/lib/i18n";
 
 import { useState } from "react";
@@ -37,7 +38,7 @@ export default function ProfileSwitcher({ compact = false }: { compact?: boolean
               }}>✎</button>
               {x.id !== "default" && x.id !== p.active && (
                 <button className="text-xs text-muted hover:text-nope" aria-label={t("Delete {name}", { name: x.name })} onClick={async () => {
-                  if (await askYes({ title: t("Delete {name}'s profile?", { name: x.name }), text: t("Their answers, lists and notes are erased on every device."), yes: t("Delete"), danger: true })) deleteProfile(x.id);
+                  if (await askYes({ title: t("Delete {name}'s profile?", { name: x.name }), text: t("Their answers, lists and notes are erased on every device."), yes: t("Delete"), danger: true })) { deleteProfile(x.id); forgetPicks(); }
                 }}>✕</button>
               )}
             </div>

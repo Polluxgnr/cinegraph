@@ -3,7 +3,7 @@
  * each title is fetched when it is needed: found by search, on a person's page, or because you answered or listed it.
  * Once loaded it is a film like any other, with its match score.
  */
-import { type FilmData, expandFilm, filmEntity, jsonGz, manifest, norms, QMatrix, updateFilms } from "./data";
+import { type FilmData, expandFilm, filmEntity, growVectors, jsonGz, manifest, updateFilms } from "./data";
 import type { State } from "./store";
 import type { Collection, Entity, Film } from "./types";
 
@@ -102,25 +102,8 @@ export function withWide(d: FilmData, add: WideFilm[]): FilmData {
   if (!fresh.length) return d;
   const films = fresh.map(toFilm);
   const entities = [...d.entities, ...films.map((f) => filmEntity(f))];
-  let emb = d.emb;
-  if (emb) {
-    const { dim } = emb;
-    const q = new Int8Array((emb.rows + fresh.length) * dim);
-    const scale = new Float32Array(emb.rows + fresh.length);
-    q.set(emb.q);
-    scale.set(emb.scale);
-    fresh.forEach((w, i) => {
-      const v = w.e ? Uint8Array.from(atob(w.e), (c) => c.charCodeAt(0)) : null;
-      const row = d.emb!.rows + i;
-      if (v?.length === dim) q.set(new Int8Array(v.buffer), row * dim);
-      scale[row] = v?.length === dim ? 1 : 1e-6; // no vector yet: neutral, its people and genres still count
-    });
-    emb = new QMatrix(q, scale, dim);
-    const all = new Float32Array(emb.rows);
-    all.set(d.norms);
-    all.set(norms(new QMatrix(q.subarray(d.emb!.rows * dim), scale.subarray(d.emb!.rows), dim)), d.emb!.rows);
-    d = { ...d, norms: all };
-  }
+  const vectors = fresh.map((w) => w.e);
+  d = d.emb ? { ...d, ...growVectors(d.emb, d.norms, vectors) } : { ...d, waiting: [...(d.waiting ?? []), ...vectors] };
   // a saga's lesser-known entry takes its place among the others
   const allFilms = [...d.films, ...films];
   const year = new Map(allFilms.map((f) => [f.id, f.d ?? String(f.y ?? 9999)]));
@@ -130,24 +113,26 @@ export function withWide(d: FilmData, add: WideFilm[]): FilmData {
     if (c) grown.set(c.key, { ...c, items: [...c.items, f.id].sort((a, b) => (year.get(a) ?? "9").localeCompare(year.get(b) ?? "9")) });
   }
   const collections = grown.size ? d.collections.map((c) => grown.get(c.key) ?? c) : d.collections;
-  return { ...d, films: allFilms, entities, index: new Map(entities.map((e, i) => [e.key, i])), emb, collections, collectionOf: grown.size ? new Map(collections.map((c) => [c.key, c])) : d.collectionOf };
+  return { ...d, films: allFilms, entities, index: new Map(entities.map((e, i) => [e.key, i])), collections, collectionOf: grown.size ? new Map(collections.map((c) => [c.key, c])) : d.collectionOf };
 }
 
 const shards = new Map<number, Promise<Record<string, WideFilm>>>();
-const asked = new Map<string, Promise<unknown>>();
+const asked = new Map<string, Promise<boolean>>();
 
 /** What you answered or listed. A title of yours beyond the main catalogue is loaded with it. */
 export const mine = (s: Pick<State, "feedback" | "lists">): string[] => [...new Set([
   ...Object.values(s.feedback).filter((f) => f.domain === "films" && f.action !== "unknown"),
   ...Object.values(s.lists).filter((l) => l.domain === "films")].map((x) => x.key))];
 
-/** Loads these titles into the catalogue; the ones already there, or known nowhere, are left alone. */
-export async function ensureWide(keys: string[]): Promise<void> {
+/** Loads these titles into the catalogue; the ones already there, or known nowhere, are left alone. False when a file
+ * couldn't be read: those titles may be asked for again. */
+export async function ensureWide(keys: string[]): Promise<boolean> {
   const todo = keys.filter((k) => k.startsWith("films:") && !asked.has(k));
   if (todo.length) {
     const load = (async () => {
-      const n = (await info())?.wide_shards;
-      if (!n) return;
+      const n = (await manifest()).domains.films?.wide_shards;
+      if (!n) return true;
+      let whole = true;
       const ids = todo.map((k) => Number(k.slice(6))).filter(Number.isFinite);
       const found = await Promise.all(ids.map(async (id) => {
         const s = id % n;
@@ -155,15 +140,19 @@ export async function ensureWide(keys: string[]): Promise<void> {
         try {
           return (await shards.get(s)!)[String(id)];
         } catch {
-          shards.delete(s); // offline: may be asked again
-          asked.delete(`films:${id}`);
+          shards.delete(s);
+          whole = false;
           return undefined;
         }
       }));
       const add = found.filter((w): w is WideFilm => !!w);
       if (add.length) await updateFilms((d) => withWide(d, add));
-    })();
+      return whole;
+    })().catch(() => false).then((whole) => {
+      if (!whole) todo.forEach((k) => asked.delete(k));
+      return whole;
+    });
     todo.forEach((k) => asked.set(k, load));
   }
-  await Promise.all(keys.map((k) => asked.get(k)));
+  return (await Promise.all(keys.map((k) => asked.get(k) ?? true))).every(Boolean);
 }

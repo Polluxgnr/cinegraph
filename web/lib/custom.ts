@@ -6,7 +6,7 @@
  * Good enough for "a deep-house track" to land near deep-house artists, which is all the
  * profile needs; the item keeps its own tags for tag affinity.
  */
-import { type DomainData, loadDomain, QMatrix } from "./data";
+import { type DomainData, loadDomain, QMatrix, wholeFilms } from "./data";
 import { getState } from "./store";
 import type { CustomItem } from "./store";
 import type { Entity } from "./types";
@@ -133,6 +133,12 @@ export function withCustom(d: DomainData, all: CustomItem[]): DomainData {
 }
 
 /** Engine-facing loader: catalogue + your custom items; for films, also your titles beyond the main catalogue (and `also`). */
+export async function loadWhole(name: string, also: string[] = []): Promise<DomainData> {
+  if (name === "films") await wholeFilms();
+  return loadSpace(name, also);
+}
+
+/** The same without waiting for the vectors on a first visit (see loadFilms). */
 export async function loadSpace(name: string, also: string[] = []): Promise<DomainData> {
   if (name === "films") {
     const d = await loadDomain(name);

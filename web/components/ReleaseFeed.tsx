@@ -8,6 +8,7 @@ import type { FilmData } from "@/lib/data";
 import { arrange, buildFeed, type FeedItem, loadUpcoming, type Reason, type Upcoming } from "@/lib/feed";
 import { useT } from "@/lib/i18n";
 import { getState, setList, useStore } from "@/lib/store";
+import { useTaste } from "@/lib/useRecs";
 
 type Tr = ReturnType<typeof useT>;
 
@@ -24,18 +25,19 @@ function because(r: Reason, T: Tr): string {
 /** Releases that concern you: who you follow, sagas and series you've seen, strong matches. Each says why it is there. */
 export default function ReleaseFeed({ d }: { d: FilmData }) {
   const T = useT();
-  const [up, setUp] = useState<Upcoming | null>(null);
+  const [up, setUp] = useState<Upcoming | null | "none">(null);
   const [now] = useState(() => Date.now());
-  const version = useStore((s) => s.updatedAt);
+  const version = useTaste();
   useEffect(() => {
     let live = true;
-    const t = setTimeout(() => void loadUpcoming().then((u) => live && setUp(u)).catch(() => {}), 300); // after the first screen
+    const t = setTimeout(() => void loadUpcoming().then((u) => live && setUp(u)).catch(() => live && setUp("none")), 0);
     return () => {
       live = false;
       clearTimeout(t);
     };
   }, []);
-  const all = useMemo(() => (up ? arrange(buildFeed(d, getState(), up, now), now) : []), [d, up, now, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const all = useMemo(() => (up && up !== "none" ? arrange(buildFeed(d, getState(), up, now), now) : []), [d, up, now, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!up) return <div className="h-72 animate-pulse rounded-2xl bg-panel/40" aria-busy="true" />;
   if (!all.length) return null;
   return (
     <section className="space-y-3" data-testid="feed">

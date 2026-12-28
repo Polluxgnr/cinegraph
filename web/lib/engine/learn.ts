@@ -2,7 +2,7 @@
  * Answering = remembering + learning. The ranker sees the item's features as they were when you
  * answered, takes one SGD step towards your answer, and the tag bandit updates its arms.
  */
-import { loadSpace as loadDomain } from "../custom";
+import { loadWhole as loadDomain } from "../custom"; // learning from half-loaded features would teach the wrong lesson
 import type { DomainData } from "../data";
 import { ACTION_VALUE, type Action, emptyState, type Feedback, getState, recordFeedback, type State, update } from "../store";
 import { scoreOne } from "./recommend";

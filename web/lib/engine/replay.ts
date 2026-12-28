@@ -8,7 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expandFilm, type FilmData, filmEntity, QMatrix } from "../data";
+import { decodeCols, expandFilm, type FilmData, filmEntity, fromColumns, mergeExtras, QMatrix } from "../data";
 import { emptyState, type Feedback, ACTION_VALUE, type State } from "../store";
 import type { Collection, Film } from "../types";
 import { knownScores } from "./known";
@@ -27,13 +27,15 @@ export function loadFilmsFromDisk(dir: string): FilmData {
       return null;
     }
   };
-  const films = read<Film[]>("catalog.json").map(expandFilm);
+  const films = fromColumns(decodeCols(read("catalog.core.json")));
+  mergeExtras(films, read<{ cols: Record<string, unknown[]> }>("catalog.extra.json").cols);
+  films.forEach(expandFilm);
   const collections = read<Collection[]>("collections.json");
   const emb = mat("emb");
   const opt = <T,>(f: string, fallback: T) => { try { return read<T>(f); } catch { return fallback; } };
   const taste = opt<{ ids: number[]; real: number } | null>("taste.json", null);
-  const cf = taste ? mat("taste") : mat("cf");
-  const cfIds = taste?.ids ?? opt<number[]>("cf_ids.json", []);
+  const cf = mat("taste");
+  const cfIds = taste?.ids ?? [];
   const entities = films.map((f) => filmEntity(f));
   const norms = new Float32Array(emb ? emb.rows : 0);
   for (let i = 0; i < norms.length; i++) norms[i] = emb!.norm(i) || 1;

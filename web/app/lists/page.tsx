@@ -1,5 +1,6 @@
 "use client";
 
+import Waiting from "@/components/Waiting";
 import { useT } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -60,9 +61,11 @@ export default function Lists() {
     : t === "loved" ? Object.values(feedback).filter((f) => f.action === "fav" || f.action === "loved" || (f.rating ?? 0) >= 4.5).length
       : t === "history" ? Object.keys(feedback).length : 0);
 
+  const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
-    domains.filter((d) => !data[d]).forEach((d) => loadDomain(d).then((dd) => setData((x) => ({ ...x, [d]: dd }))).catch(() => {}));
-  }, [domains, data]);
+    if (failed) return;
+    domains.filter((d) => !data[d]).forEach((d) => loadDomain(d).then((dd) => setData((x) => (x[d] === dd ? x : { ...x, [d]: dd }))).catch(() => setFailed(d)));
+  }, [domains, data, failed]);
   const version = useFilmsVersion(true);
   useEffect(() => {
     if (version) void loadDomain("films").then((films) => setData((x) => (x.films ? { ...x, films } : x))).catch(() => {});
@@ -128,6 +131,12 @@ export default function Lists() {
         </div>
       )}
       {loaded && !rows.length && !PANELS.has(tab) && <p className="card p-4 text-sm text-muted">{T("Nothing here yet. Swipe, or tap “+ My list” on any card.")}</p>}
+      {!PANELS.has(tab) && (failed || (!loaded || (rows.length > 0 && domains.some((d) => !data[d])))) && (
+        <Waiting load={{ error: failed, retry: () => setFailed(null) }} className="card h-28" />
+      )}
+      {loaded && rows.length > 0 && !items.length && !PANELS.has(tab) && domains.every((d) => data[d]) && (
+        <p className="card p-4 text-sm text-muted">{q.trim() ? T("Nothing on this list matches “{q}”.", { q: q.trim() }) : T("Nothing in this space yet.")}</p>
+      )}
       <ul className="grid gap-2 md:grid-cols-2">
         {items.map(({ r, e, rec, at }) => (
           <li key={e.key} className="card flex gap-3 overflow-hidden p-2">

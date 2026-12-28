@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Waiting from "@/components/Waiting";
 import SeenTile from "@/components/SeenTile";
 import { Progress } from "@/components/RecCard";
 import { useFilms } from "@/lib/hooks";
@@ -15,7 +16,8 @@ const PAGE = 20;
 /** Franchises in release order: tick what you've seen, one by one or the whole saga at once. */
 export default function SagasPanel({ embedded = false }: { embedded?: boolean }) {
   const T = useT();
-  const films = useFilms().data;
+  const load = useFilms();
+  const films = load.data;
   const loaded = useLoaded();
   const [q, setQ] = useState("");
   const [state, setState] = useState<SagaState>("all");
@@ -32,7 +34,7 @@ export default function SagasPanel({ embedded = false }: { embedded?: boolean })
       </div>
       <p className="text-sm text-muted">{T("Tap a poster to say you've seen it, then how it was.")}</p>
       {films && loaded && !rows.length && <p className="card p-4 text-sm text-muted">{q ? T("No saga by that name.") : T("No saga here yet.")}</p>}
-      {!films && <div className="h-64 animate-pulse rounded-2xl bg-panel" />}
+      {!films && <Waiting load={load} />}
       <div className="space-y-8">
         {rows.slice(0, n).map(({ c, items }) => <SagaStrip key={c.key} c={c} items={items} />)}
       </div>

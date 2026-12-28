@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
+import Waiting from "@/components/Waiting";
 import EntityImage from "@/components/EntityImage";
 import { detailHref } from "@/components/RecCard";
 import { COMPARE_ROWS, MAX_COMPARE, setCompare, toggleCompare, useCompare } from "@/lib/compare";
@@ -25,7 +26,8 @@ const num = (e: Entity, k: string): number | undefined => {
  * the best of each row lit, and what each one is for. */
 export default function ComparePage() {
   const T = useT();
-  const { data: d } = useDomain("cars");
+  const load = useDomain("cars");
+  const d = load.data;
   const keys = useCompare();
   const [q, setQ] = useState("");
   const all = useMemo(() => (d ? keys.map((k) => d.entities[d.index.get(k) ?? -1]).filter(Boolean) : []), [d, keys]);
@@ -56,6 +58,7 @@ export default function ComparePage() {
         {cars.length > 0 && <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => setCompare(keys.filter((k) => !cars.some((c) => c.key === k)))}>{T("Clear")}</button>}
       </header>
 
+      {load.error && !d && <Waiting load={load} />}
       {families.length > 1 && (
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={T("Vehicle family")} data-testid="compare-families">
           {families.map((f) => (

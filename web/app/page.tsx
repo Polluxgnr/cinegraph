@@ -10,6 +10,8 @@ import EntityImage from "@/components/EntityImage";
 import ExtraRow from "@/components/ExtraRow";
 import FilmHero from "@/components/FilmHero";
 import ReleaseFeed from "@/components/ReleaseFeed";
+import Lazy from "@/components/Lazy";
+import Waiting from "@/components/Waiting";
 import Welcome from "@/components/Welcome";
 import TonightPanel from "@/components/TonightPanel";
 import RecCard, { detailHref, Progress, Row } from "@/components/RecCard";
@@ -21,11 +23,11 @@ import { fatigue, noteShown } from "@/lib/interest";
 import { isFilmData } from "@/lib/data";
 import { DOMAIN } from "@/lib/domains";
 import { calibration } from "@/lib/engine/active";
-import { buildProfile } from "@/lib/engine/profile";
-import { type Rec, recommend } from "@/lib/engine/recommend";
+import { context, type Rec, recommend } from "@/lib/engine/recommend";
 import { useDomain, useSpace } from "@/lib/hooks";
 import { getState, isDone, useLoaded, useStore } from "@/lib/store";
-import { useRecs } from "@/lib/useRecs";
+import { keepPicks, lastPicks, type Pick, sameLead } from "@/lib/lastPicks";
+import { useRecs, useTaste } from "@/lib/useRecs";
 import { groupTest } from "@/lib/groups";
 import { careerInCatalog, personHref, personIndex } from "@/lib/people";
 import { Channels, SubscriptionsRow, VideoCategories } from "@/components/VideoHub";
@@ -46,9 +48,11 @@ export default function Home() {
   const T = useT();
   const space = useSpace();
   const loaded = useLoaded();
-  const { data: d } = useDomain(space);
-  if (!loaded || !d) return <Skeleton />;
-  if (isFilmData(d)) return <FilmHome d={d} />;
+  const load = useDomain(space);
+  const d = load.data;
+  if (load.error && !d) return <Waiting load={load} />;
+  if (loaded && (d ? isFilmData(d) : space === "films")) return <FilmHome d={d && isFilmData(d) ? d : null} />;
+  if (!loaded || !d) return <Skeleton films={!loaded} />;
   return (
     <div key={space} className="rise space-y-10">
       <Welcome />
@@ -59,10 +63,10 @@ export default function Home() {
       {space === "cars" && <GarageFamilies d={d} />}
       {d.name === "recipes" && <MyCards />}
       <ForYou d={d} />
-      <BecauseYouLiked d={d} />
-      {space === "youtube" && <Fresh d={d} />}
-      {space === "youtube" && <VideoCategories d={d} />}
-      {space === "youtube" && <Channels d={d} />}
+      <Lazy><BecauseYouLiked d={d} /></Lazy>
+      {space === "youtube" && <Lazy><Fresh d={d} /></Lazy>}
+      {space === "youtube" && <Lazy height={600}><VideoCategories d={d} /></Lazy>}
+      {space === "youtube" && <Lazy><Channels d={d} /></Lazy>}
       {space === "music" && <ExtraRow d={d} name="releases" title={T("New releases")} hint="out in the last weeks, artists you like first" />}
       {space === "brands" && <PieceFromLink d={d} />}
       {space === "brands" && <Catalogue d={d} />}
@@ -87,7 +91,7 @@ function GarageFamilies({ d }: { d: DomainData }) {
           </Link>
         ))}
       </nav>
-      {fams.filter((f) => f.id !== "car" && counts.get(f.id)! >= 4).map((f) => <FamilyRow key={f.id} d={d} family={f.id} label={`${f.icon} ${T(f.label)}`} />)}
+      {fams.filter((f) => f.id !== "car" && counts.get(f.id)! >= 4).map((f) => <Lazy key={f.id}><FamilyRow d={d} family={f.id} label={`${f.icon} ${T(f.label)}`} /></Lazy>)}
     </div>
   );
 }
@@ -133,16 +137,22 @@ function ConnectStrip({ space }: { space: string }) {
 }
 
 /** Films & series: one big pick, then rows of posters (streaming-app layout). */
-function FilmHome({ d }: { d: FilmData }) {
+function FilmHome({ d }: { d: FilmData | null }) {
   const T = useT();
   const [tired] = useState(fatigue); // titles you keep scrolling past leave room for others
-  const recs = useRecs(d, { n: 16, explore: 0.12, tired }, "films-home");
-  useEffect(() => { if (recs?.length) noteShown(recs.map((r) => r.entity.key)); }, [recs]);
-  const version = useStore((s) => s.updatedAt);
-  const cal = useMemo(() => calibration(d, getState()), [d, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [last] = useState(() => lastPicks(T.lang)); // on screen while the catalogue loads
+  const fresh = useRecs(d, { n: 16, explore: 0.12, tired }, "films-home");
+  const version = useTaste();
+  const cal = useMemo(() => (d ? calibration(d, getState()) : last?.cal ?? 1), [d, version, last]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!fresh?.length) return;
+    noteShown(fresh.map((r) => r.entity.key));
+    keepPicks(fresh, cal, T.lang);
+  }, [fresh, cal, T.lang]);
+  const recs: Pick[] | null = useMemo(() => (fresh ? sameLead(fresh, last?.recs[0]) : last?.recs ?? null), [fresh, last]);
   return (
     <div className="space-y-10">
-      {recs?.[0] ? <FilmHero r={recs[0]} label={T(cal < 0.3 ? "A good place to start" : "Tonight's pick for you")} /> : <div className="-mx-4 -mt-4 h-[62vh] animate-pulse bg-panel md:-mx-8" />}
+      {recs?.[0] ? <FilmHero r={recs[0]} label={T(cal < 0.3 ? "A good place to start" : "Tonight's pick for you")} /> : <HeroSpace />}
       <Welcome />
       <SyncNudge />
       {cal < 1 && (
@@ -155,15 +165,20 @@ function FilmHome({ d }: { d: FilmData }) {
         </Link>
       )}
       <TonightPanel compact />
-      <ContinueRow films={d} />
+      {d && <ContinueRow films={d} />}
+      {!recs && <div className="h-72 animate-pulse rounded-2xl bg-panel/40" aria-busy="true" />}
       {recs && recs.length > 1 && (
         <Row title={T("For you")} href="/discover/">{recs.slice(1).map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}</Row>
       )}
-      <ReleaseFeed d={d} />
-      <NewForYou d={d} />
-      <FollowedRows d={d} />
-      <SubGenreRows d={d} />
-      <BecauseYouLiked d={d} />
+      {d && (
+        <>
+          <Lazy><ReleaseFeed d={d} /></Lazy>
+          <Lazy height={400}><NewForYou d={d} /></Lazy>
+          <Lazy><FollowedRows d={d} /></Lazy>
+          <Lazy><SubGenreRows d={d} /></Lazy>
+          <Lazy><BecauseYouLiked d={d} /></Lazy>
+        </>
+      )}
     </div>
   );
 }
@@ -263,7 +278,11 @@ function FollowedRow({ d, name, T }: { d: FilmData; name: string; T: ReturnType<
   return <Row title={T("Because you follow {name}", { name })} href={personHref(idx, name)}>{recs.map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}</Row>;
 }
 
-function Skeleton() {
+/** The place the opening picture takes: what follows doesn't jump when it arrives. */
+const HeroSpace = () => <div className="-mx-4 -mt-4 h-[62vh] animate-pulse bg-panel/40 md:-mx-8 md:-mt-6 md:h-[70vh]" />;
+
+function Skeleton({ films }: { films: boolean }) {
+  if (films) return <HeroSpace />;
   return (
     <div className="space-y-6">
       <div className="h-14 w-2/3 animate-pulse rounded-xl bg-panel" />
@@ -275,7 +294,7 @@ function Skeleton() {
 function Hero({ space, d }: { space: string; d: DomainData }) {
   const T = useT();
   const cfg = DOMAIN[space];
-  const version = useStore((s) => s.updatedAt);
+  const version = useTaste();
   const cal = useMemo(() => calibration(d, getState()), [d, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const hero = HERO[space] ?? { title: cfg.label, sub: "" };
   return (
@@ -321,7 +340,7 @@ function ForYou({ d }: { d: DomainData }) {
 /** One row per thing you loved most recently: "Because you loved X". */
 /** The sub-genres you rate best, one row each: more telling than "Drama" or "Thriller". */
 function SubGenreRows({ d }: { d: FilmData }) {
-  const version = useStore((s) => s.updatedAt);
+  const version = useTaste();
   const top = useMemo(() => favouriteSubGenres(d, getState(), 3), [d, version]); // eslint-disable-line react-hooks/exhaustive-deps
   return top.map((s) => <SubGenreRow key={s.id} d={d} s={s} />);
 }
@@ -335,11 +354,11 @@ function SubGenreRow({ d, s }: { d: FilmData; s: SubGenre }) {
 
 function BecauseYouLiked({ d }: { d: DomainData }) {
   const T = useT();
-  const version = useStore((s) => s.updatedAt);
+  const version = useTaste();
   const rows = useMemo(() => {
     if (!d.emb) return [];
     const s = getState();
-    const p = buildProfile(d, s);
+    const p = context(d, s).p;
     const top = [...p.pos].sort((a, b) => (s.feedback[b.key]?.at ?? 0) - (s.feedback[a.key]?.at ?? 0)).slice(0, 3);
     return top.map((a) => {
       const v = d.emb!.row(a.row);

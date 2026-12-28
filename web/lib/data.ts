@@ -59,15 +59,30 @@ async function versioned(path: string): Promise<string> {
   return `${asset(path)}${v ? `?v=${encodeURIComponent(v)}` : ""}`;
 }
 
-export async function json<T>(path: string): Promise<T> {
-  const r = await fetch(await versioned(path));
+/**
+ * One file of the site. A connection that hangs is given up, and a call that failed on the way is made once more.
+ * `patience`: a title's own details should answer in seconds, the catalogue may take a minute on a slow line.
+ */
+async function get(path: string, patience = 90_000): Promise<Response> {
+  const url = await versioned(path);
+  const ask = () => fetch(url, { signal: AbortSignal.timeout(patience) });
+  return ask().catch(async (e) => {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) throw e;
+    await new Promise((r) => setTimeout(r, 600));
+    return ask();
+  });
+}
+const PIECE = 20_000;
+
+export async function json<T>(path: string, patience?: number): Promise<T> {
+  const r = await get(path, patience);
   if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
   return r.json();
 }
 
 /** A `.json.gz` file. Whatever sits in between may have unpacked it already: the first two bytes say so. */
 export async function jsonGz<T>(path: string): Promise<T> {
-  const r = await fetch(await versioned(path));
+  const r = await get(path, PIECE);
   if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
   const buf = await r.arrayBuffer();
   const [a, b] = new Uint8Array(buf);
@@ -76,8 +91,10 @@ export async function jsonGz<T>(path: string): Promise<T> {
 }
 
 async function bytes(path: string): Promise<ArrayBuffer | null> {
-  const r = await fetch(await versioned(path));
-  return r.ok ? r.arrayBuffer() : null;
+  const r = await get(path);
+  if (r.status === 404) return null; // this area has none
+  if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
+  return r.arrayBuffer();
 }
 
 async function qmatrix(prefix: string): Promise<QMatrix | null> {
@@ -107,6 +124,8 @@ export interface FilmData extends DomainData {
   /** rows from here on are factors *predicted* from content (series, recent films): no MovieLens ratings behind them */
   cfReal: number;
   subgenres: SubGenre[];
+  /** vectors of titles that joined (lib/wide.ts) before the catalogue's own were there */
+  waiting?: (string | undefined)[];
 }
 
 export interface SubGenre { id: string; family: string; label: string }
@@ -177,8 +196,14 @@ export async function filmDetails(f: Film): Promise<Film> {
     return f;
   }
   const n = f.id % shards;
-  if (!detailShards.has(n)) detailShards.set(n, json<Record<string, Partial<Film>>>(`/data/films/details/${n}.json`).catch(() => ({})));
-  const d = (await detailShards.get(n)!)[String(f.id)] ?? {};
+  if (!detailShards.has(n)) detailShards.set(n, json<Record<string, Partial<Film>>>(`/data/films/details/${n}.json`, PIECE));
+  let d: Partial<Film>;
+  try {
+    d = (await detailShards.get(n)!)[String(f.id)] ?? {};
+  } catch {
+    detailShards.delete(n); // the page shows what it has; the next opening asks again
+    return f;
+  }
   Object.assign(f, d, { full: true });
   // link ids that only the title page needs (IMDb, AlloCiné, Letterboxd…) arrive with the details
   const xl = (d as { xl?: Film["x"] }).xl;
@@ -252,22 +277,6 @@ export function decodeCols(c: Cols): { n: number; cols: Record<string, unknown[]
   return { n: c.n, cols };
 }
 
-/**
- * What the first screen needs (core file); then the full column file, then the row file, for data built before
- * each existed. `full` says whether backdrops, trailers and external ids are already in.
- */
-async function loadCatalog(): Promise<{ films: Film[]; full: boolean }> {
-  try {
-    return { films: fromColumns(decodeCols(await json<Cols>("/data/films/catalog.core.json"))), full: false };
-  } catch {
-    try {
-      return { films: fromColumns(await json<{ n: number; cols: Record<string, unknown[]> }>("/data/films/catalog.cols.json")), full: true };
-    } catch {
-      return { films: await json<Film[]>("/data/films/catalog.json"), full: true };
-    }
-  }
-}
-
 /* Backdrops, trailers and external ids arrive after the first screen: pages showing them listen to this. */
 let extrasVersion = 0;
 const extrasListeners = new Set<() => void>();
@@ -284,23 +293,17 @@ async function loadExtras(films: Film[]) {
     if (x.n !== films.length) return; // a different export: the next load gets them whole
     mergeExtras(films, x.cols);
   } catch {
-    return; // offline or older data: the pages fall back to posters and search links
+    window.addEventListener("online", () => void loadExtras(films), { once: true });
+    return; // meanwhile the pages use posters and search links
   }
   extrasVersion++;
   extrasListeners.forEach((fn) => fn());
 }
 
-/** Collaborative factors: every title (`taste`, real then predicted ones), or films only in data built before it. */
+/** Collaborative factors of every title: the first `real` come from ratings, the others are predicted. */
 async function loadTaste(): Promise<{ cf: QMatrix | null; ids: number[]; real: number }> {
-  try {
-    const { ids, real } = await json<{ ids: number[]; real: number }>("/data/films/taste.json");
-    const cf = await qmatrix("/data/films/taste");
-    if (cf) return { cf, ids, real };
-  } catch {
-    /* older data */
-  }
-  const [cf, ids] = await Promise.all([qmatrix("/data/films/cf"), json<number[]>("/data/films/cf_ids.json").catch(() => [] as number[])]);
-  return { cf, ids, real: ids.length };
+  const cf = await qmatrix("/data/films/taste");
+  return cf ? { cf, ...(await json<{ ids: number[]; real: number }>("/data/films/taste.json")) } : { cf, ids: [], real: 0 };
 }
 
 /** A load that failed (network blip) is forgotten, so the next page tries again instead of replaying the error. */
@@ -310,40 +313,95 @@ function retriable(name: string): Promise<DomainData> {
   return p;
 }
 
+interface Vectors { emb: QMatrix | null; taste: Awaited<ReturnType<typeof loadTaste>> }
+async function loadVectors(): Promise<Vectors> {
+  const [emb, taste] = await Promise.all([qmatrix("/data/films/emb"), loadTaste()]);
+  return { emb, taste };
+}
+
+/** A catalogue's vectors with those of the titles that joined it at the end (base64; none yet: neutral). */
+export function growVectors(emb: QMatrix, known: Float32Array, add: (string | undefined)[]): { emb: QMatrix; norms: Float32Array } {
+  if (!add.length) return { emb, norms: known };
+  const { dim, rows } = emb;
+  const q = new Int8Array((rows + add.length) * dim);
+  const scale = new Float32Array(rows + add.length);
+  q.set(emb.q);
+  scale.set(emb.scale);
+  add.forEach((e, i) => {
+    const v = e ? Uint8Array.from(atob(e), (c) => c.charCodeAt(0)) : null;
+    if (v?.length === dim) q.set(new Int8Array(v.buffer), (rows + i) * dim);
+    scale[rows + i] = v?.length === dim ? 1 : 1e-6; // no vector yet: its people and genres still count
+  });
+  const all = new Float32Array(rows + add.length);
+  all.set(known);
+  all.set(norms(new QMatrix(q.subarray(rows * dim), scale.subarray(rows), dim)), rows);
+  return { emb: new QMatrix(q, scale, dim), norms: all };
+}
+
+export function withVectors(d: FilmData, { emb, taste }: Vectors): FilmData {
+  return {
+    ...d,
+    ...(emb ? growVectors(emb, norms(emb), d.waiting ?? []) : {}),
+    waiting: undefined,
+    cf: taste.cf,
+    cfIndex: new Map(taste.ids.map((id, i) => [id, i])),
+    cfReal: taste.real,
+  };
+}
+
+/**
+ * The film catalogue. The first visit doesn't wait for the vectors (half of the download): titles, people and genres
+ * are enough for a first screen, and the rest joins a few seconds later (`filmsUpdates`). `wholeFilms` waits for it.
+ */
+let joining: Promise<unknown> | null = null;
+export async function wholeFilms(): Promise<FilmData> {
+  await loadFilms();
+  await joining;
+  return loadFilms();
+}
+
 export function loadFilms(): Promise<FilmData> {
   if (!cache.has("films")) {
     cache.set(
       "films",
       (async () => {
-        const [{ films, full }, people, collections, emb, taste, subgenres] = await Promise.all([
-          loadCatalog(),
+        const late = loadVectors();
+        const [films, people, collections, subgenres] = await Promise.all([
+          json<Cols>("/data/films/catalog.core.json").then((core) => fromColumns(decodeCols(core))),
           json<string[]>("/data/films/people.json"),
           json<Collection[]>("/data/films/collections.json"),
-          qmatrix("/data/films/emb"),
-          loadTaste(),
           json<SubGenre[]>("/data/films/subgenres.json").catch(() => [] as SubGenre[]),
         ]);
         films.forEach(expandFilm);
-        if (!full) setTimeout(() => void loadExtras(films), 0); // after the first screen's own work
+        setTimeout(() => void loadExtras(films), 0); // after the first screen's own work
         const lang = currentLang();
         const entities = films.map((f) => filmEntity(f, lang));
         const collectionOf = new Map(collections.map((c) => [c.key, c]));
-        return {
+        const first: FilmData = {
           name: "films",
           label: "Films & series",
           entities,
           index: new Map(entities.map((e, i) => [e.key, i])),
-          emb,
-          norms: norms(emb),
+          emb: null,
+          norms: norms(null),
           films,
           people,
           collections,
           collectionOf,
-          cf: taste.cf,
-          cfIndex: new Map(taste.ids.map((id, i) => [id, i])),
-          cfReal: taste.real,
+          cf: null,
+          cfIndex: new Map(),
+          cfReal: 0,
           subgenres,
-        } satisfies FilmData;
+        };
+        // on a repeat visit they are already here, read from the cache: one catalogue, complete at once
+        const here = await Promise.race([late.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 40))]);
+        if (here) return withVectors(first, here);
+        const join = (v: Vectors) => updateFilms((d) => withVectors(d, v));
+        joining = late.then(join).catch(() => {
+          // the picks work without them; they are asked for again once back online
+          window.addEventListener("online", () => { joining = loadVectors().then(join).catch(() => undefined); }, { once: true });
+        });
+        return first;
       })(),
     );
   }

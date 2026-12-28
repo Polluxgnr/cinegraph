@@ -1002,3 +1002,42 @@ test("two tabs keep each other's answers", async ({ page, context }) => {
   }));
   await expect.poll(answers).toBeGreaterThanOrEqual(3);
 });
+
+test("a second visit shows your last picks while the catalogue is still loading", async ({ page }) => {
+  await page.goto("/");
+  const lead = page.locator("main h1").first();
+  await expect(lead).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => page.evaluate(() => !!localStorage.getItem("cinegraph:picks"))).toBe(true);
+  const title = await lead.textContent();
+  await page.context().route("**/catalog.core.json*", async (r) => { await new Promise((ok) => setTimeout(ok, 6000)); await r.continue(); });
+  await page.evaluate(async () => { for (const k of await caches.keys()) await caches.delete(k); });
+  await page.goto("/");
+  await expect(page.locator("main article").first()).toBeVisible({ timeout: 5000 });
+  await expect(page.locator("main h1").first()).toHaveText(title!);
+});
+
+test.describe("without the service worker, which would fetch the missing file itself", () => {
+  test.use({ serviceWorkers: "block" });
+  test("a page that couldn't load says so and starts again", async ({ page }) => {
+    let down = true;
+    await page.route("**/data/films/catalog.core.json*", (r) => (down ? r.abort() : r.continue()));
+    await page.goto("/discover/?d=films");
+    await expect(page.getByTestId("load-error")).toBeVisible();
+    down = false;
+    await page.getByTestId("load-error").getByRole("button").click();
+    await expect(page.locator("main article").first()).toBeVisible();
+  });
+});
+
+test("the app opens without a connection once visited", async ({ page, context }) => {
+  await page.goto("/");
+  await expect(page.locator("main article").first()).toBeVisible({ timeout: 20_000 });
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => page.evaluate(async () => !!(await caches.match("/discover/"))), { timeout: 30_000 }).toBe(true);
+  await page.goto("/discover/?d=films"); // this time through the worker, which keeps the catalogue
+  await expect(page.locator("main article").first()).toBeVisible({ timeout: 20_000 });
+  await context.setOffline(true);
+  await page.goto("/discover/?d=films");
+  await expect(page.locator("main article").first()).toBeVisible({ timeout: 20_000 });
+  await context.setOffline(false);
+});

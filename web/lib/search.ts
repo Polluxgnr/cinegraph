@@ -2,9 +2,10 @@
  * The search box's index: every text a title can be found by, folded once ("Amélie" -> "amelie") and kept. Folding the
  * whole catalogue again on every letter took longer than ranking it.
  */
-import type { DomainData } from "./data";
+import { type DomainData, isFilmData } from "./data";
 import { ingredientText } from "./facets";
 import { garageNames, makerOf } from "./garage";
+import { warmPeople } from "./people";
 import { normTitle } from "./text";
 import type { Entity } from "./types";
 
@@ -45,7 +46,9 @@ export function warmSearch(d: DomainData): () => void {
   const slice = () => {
     const until = performance.now() + 8;
     while (at < d.entities.length && performance.now() < until) searchText(d, d.entities[at++]);
-    if (at < d.entities.length) timer = setTimeout(slice, 16);
+    let left = at < d.entities.length;
+    if (!left && isFilmData(d)) do left = warmPeople(d); while (left && performance.now() < until);
+    if (left) timer = setTimeout(slice, 16);
   };
   timer = setTimeout(slice, 200);
   return () => clearTimeout(timer);

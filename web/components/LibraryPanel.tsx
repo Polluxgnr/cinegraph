@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Waiting from "@/components/Waiting";
 import FilmWall from "@/components/FilmWall";
 import SeenTile, { TILE_GRID } from "@/components/SeenTile";
 import SubGenrePicker from "@/components/SubGenrePicker";
@@ -18,9 +19,10 @@ const DECADES = [2020, 2010, 2000, 1990, 1980, 1970];
 
 /** What you've seen, and the quickest way to add the rest. */
 export default function LibraryPanel() {
-  const d = useFilms().data;
+  const load = useFilms();
+  const d = load.data;
   const loaded = useLoaded();
-  return d && loaded ? <Library d={d} /> : <div className="h-96 animate-pulse rounded-2xl bg-panel" />;
+  return d && loaded ? <Library d={d} /> : <Waiting load={load} />;
 }
 
 function Library({ d }: { d: FilmData }) {

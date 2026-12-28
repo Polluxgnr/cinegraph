@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
+import Waiting from "@/components/Waiting";
 import { Face } from "@/components/CastStrip";
 import RecCard, { detailHref } from "@/components/RecCard";
 import { TITLE_GRID, TitleTile } from "@/components/WideTitles";
@@ -24,8 +25,9 @@ export default function PersonPage() {
   const [from] = useQueryParam("f");
   const [tm] = useQueryParam("tm");
   const [img] = useQueryParam("i");
-  const { data } = useDomain("films");
-  if (!data) return <div className="card h-96 animate-pulse" />;
+  const load = useDomain("films");
+  const { data } = load;
+  if (!data) return <Waiting load={load} />;
   if (!isFilmData(data)) return null;
   // the index changes when the catalogue is rebuilt: trust the name when they disagree
   let idx = p != null ? Number(p) : undefined;

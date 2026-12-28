@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import Waiting from "@/components/Waiting";
 import { Face } from "@/components/CastStrip";
 import RecCard from "@/components/RecCard";
 import { type FilmData, isFilmData } from "@/lib/data";
@@ -16,8 +17,9 @@ interface Row { name: string; i?: number; role?: Role; titles: number[] }
 
 /** Everyone you follow (directors, writers, actors...), what of theirs you haven't seen, and who to add. */
 export default function PeoplePage() {
-  const { data } = useDomain("films");
-  if (!data) return <div className="card h-96 animate-pulse" />;
+  const load = useDomain("films");
+  const { data } = load;
+  if (!data) return <Waiting load={load} />;
   return isFilmData(data) ? <People d={data} /> : null;
 }
 

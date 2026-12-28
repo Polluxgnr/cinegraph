@@ -1,5 +1,6 @@
 "use client";
 
+import Waiting from "@/components/Waiting";
 import { countryName, dateLocale, filmOverview, itemDescription, languageName, useT } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -14,6 +15,7 @@ import { actionLabel, DOMAIN } from "@/lib/domains";
 import { answer } from "@/lib/engine/learn";
 import { recommend, scoreOne } from "@/lib/engine/recommend";
 import { useDomain, useQueryParam, useFilmExtras } from "@/lib/hooks";
+import { useTaste } from "@/lib/useRecs";
 import { useMissing } from "@/lib/useWide";
 import { addVault, getState, setList, setProgress, useLoaded, useStore } from "@/lib/store";
 import { crowdRating, exploreLinks, fmtRuntime, itemFacts } from "@/lib/text";
@@ -51,12 +53,13 @@ export default function ItemPage() {
   const T = useT();
   const [k] = useQueryParam("k");
   const domain = k?.split(":")[0] ?? "films";
-  const { data: d } = useDomain(domain);
+  const load = useDomain(domain);
+  const d = load.data;
   const missing = useMissing(d, k);
   if (!k) return null;
-  if (!d) return <div className="card h-96 animate-pulse" />;
+  if (!d) return <Waiting load={load} />;
   const row = d.index.get(k);
-  if (row == null) return missing ? <p className="card p-4">{T("Not found in the catalogue.")}</p> : <div className="card h-96 animate-pulse" />;
+  if (row == null) return missing.absent ? <p className="card p-4">{T("Not found in the catalogue.")}</p> : <Waiting load={missing} />;
   return <Detail key={k} d={d} row={row} />;
 }
 
@@ -67,7 +70,7 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
   useFilmDetails(e.film);
   const cfg = DOMAIN[e.domain];
   const loaded = useLoaded();
-  const version = useStore((s) => s.updatedAt);
+  const version = useTaste();
   const fb = useStore((s) => s.feedback[e.key]);
   const listed = useStore((s) => s.lists[e.key]);
   // staying a while on a page says something about what you're into; noted on the way out, so nothing moves meanwhile
@@ -103,17 +106,18 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
 
   const f = e.film;
   const backdrop = f?.bd;
+  const still = f && (backdrop ?? e.image); // the poster, blurred, until the picture arrives: nothing moves then
   return (
     <div className="space-y-10">
-      {backdrop && (
+      {still && (
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[75vh] overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element -- TMDB backdrop */}
-          <img src={backdrop} alt="" className="hero-backdrop h-full w-full object-cover object-top opacity-60" />
+          <img src={still} alt="" className={`h-full w-full object-cover object-top opacity-60 ${backdrop ? "hero-backdrop" : "scale-110 blur-2xl"}`} />
           <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/70 to-bg/20" />
           <div className="absolute inset-0 bg-gradient-to-r from-bg/80 to-transparent" />
         </div>
       )}
-      <div className={`relative grid gap-6 md:grid-cols-[280px_1fr] ${backdrop ? "pt-[22vh] md:pt-[28vh]" : ""}`}>
+      <div className={`relative grid gap-6 md:grid-cols-[280px_1fr] ${still ? "pt-[22vh] md:pt-[28vh]" : ""}`}>
         <Poster3D className="mx-auto w-52 self-start md:w-full">
           <EntityImage e={e} aspect={cfg?.aspect ?? "2/3"} big />
         </Poster3D>

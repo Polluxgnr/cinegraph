@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetPicks } from "@/lib/lastPicks";
 import { useT } from "@/lib/i18n";
 
 import { useState } from "react";
@@ -137,6 +138,7 @@ export default function Settings() {
           if (!(await askYes({ title: T("Erase everything?"), text: T("Your answers, lists and notes are erased from this browser, for this profile. A backup file is downloaded first, and what is in your Gist stays there."), yes: T("Erase"), danger: true }))) return;
           backupJSON();
           await resetState();
+          forgetPicks();
         }}>{T("Reset everything")}</button>
       </Section>
 

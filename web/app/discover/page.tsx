@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Waiting from "@/components/Waiting";
 import { dateLocale, languageName, useT } from "@/lib/i18n";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -31,7 +32,8 @@ import { ALLERGEN_ICON, type Allergen, allergensOf, type Effort, effortOf, fridg
 export default function Discover() {
   const T = useT();
   const domain = useSpace();
-  const { data: d } = useDomain(domain);
+  const load = useDomain(domain);
+  const d = load.data;
   const [kind, setKind] = useState<"any" | "movie" | "tv">("any");
   const [tag, setTag] = useState<string | null>(null);
   const [lang, setLang] = useState<string | null>(null);
@@ -264,14 +266,14 @@ export default function Discover() {
       {domain === "brands" && !words.length && <PieceFromLink d={d} />}
       {found && found.total > 0 && <p className="text-sm text-muted" role="status" data-testid="results">{T(found.total === 1 ? "{n} result" : "{n} results", { n: found.total.toLocaleString(dateLocale()) })}</p>}
       {isFilm && d && found && found.total < 3 && describes(typed) && <Described d={d as FilmData} q={typed} />}
-      <div className={`grid grid-cols-2 gap-3 transition-opacity sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 ${busy && recs ? "opacity-60" : ""}`}>
+      {load.error && !d ? <Waiting load={load} /> : <div className={`grid grid-cols-2 gap-3 transition-opacity sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 ${busy && recs ? "opacity-60" : ""}`}>
         {recs ? recs.map((r) => terms.length ? (
           <div key={r.entity.key} className="space-y-1">
             <RecCard r={r} />
             <FridgeLine e={r.entity} terms={terms} />
           </div>
         ) : <RecCard key={r.entity.key} r={r} />) : Array.from({ length: 12 }).map((_, i) => <div key={i} className="card aspect-[2/3] animate-pulse" />)}
-      </div>
+      </div>}
       {found && found.total > found.recs.length && <button className="btn-ghost w-full" onClick={showMore}>{T("Show more ({n} left)", { n: (found.total - found.recs.length).toLocaleString(dateLocale()) })}</button>}
       {recs && !recs.length && <p className="text-muted">{T(isFilm && words.length ? "Nothing in the main catalogue." : "Nothing matches these filters.")}</p>}
       {isFilm && words.length > 0 && <WideResults d={d} q={typed} kind={kind} />}

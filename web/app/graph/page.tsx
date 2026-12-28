@@ -1,5 +1,6 @@
 "use client";
 
+import Waiting from "@/components/Waiting";
 import { useT } from "@/lib/i18n";
 
 import dynamic from "next/dynamic";
@@ -80,7 +81,8 @@ function buildGraph(d: FilmData, feedback: Record<string, Feedback>, center: str
 
 export default function GraphPage() {
   const T = useT();
-  const films = useFilms().data;
+  const load = useFilms();
+  const films = load.data;
   const feedback = useStore((s) => s.feedback);
   const [center, setCenter] = useQueryParam("k");
   const router = useRouter();
@@ -113,6 +115,7 @@ export default function GraphPage() {
         {center && <button className="text-sm text-muted hover:text-ink" onClick={() => setCenter(null)}>{T("← my taste graph")}</button>}
       </header>
       <div ref={wrap} className="card relative overflow-hidden">
+        {load.error && !films && <Waiting load={load} />}
         {graph && !graph.nodes.length && <p className="p-6 text-sm text-muted">{T("Like a few films that share people or a saga, and the graph will draw itself.")}</p>}
         {graph && graph.nodes.length > 0 && (
           <ForceGraph2D

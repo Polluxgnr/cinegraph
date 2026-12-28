@@ -15,8 +15,12 @@ const shards = new Map<number, Promise<Record<string, [number | null, string | n
 
 export async function personMeta(idx: number): Promise<PersonMeta> {
   const n = idx % SHARDS;
-  if (!shards.has(n)) shards.set(n, json<Record<string, [number | null, string | null, string | null, string?]>>(`/data/films/people/${n}.json`).catch(() => ({})));
-  const m = (await shards.get(n)!)[String(idx)];
+  if (!shards.has(n)) shards.set(n, json<Record<string, [number | null, string | null, string | null, string?]>>(`/data/films/people/${n}.json`, 20_000));
+  const all = await shards.get(n)!.catch(() => {
+    shards.delete(n); // asked again next time
+    return {} as Record<string, [number | null, string | null, string | null, string?]>;
+  });
+  const m = all[String(idx)];
   return m ? { tm: m[0] ?? undefined, img: m[1] ?? undefined, wd: m[2] ?? undefined, name: m[3] } : {};
 }
 
@@ -27,28 +31,32 @@ export type Role = "Director" | "Creator" | "Writer" | "Actor" | "Music";
 
 type Career = { row: number; roles: Role[] }[];
 const careers = new WeakMap<FilmData, Map<number, Career>>();
-/** Every title of the catalogue this person worked on, with their role(s). Read once for everybody. */
-export function careerInCatalog(d: FilmData, idx: number): Career {
-  let all = careers.get(d);
-  if (!all) {
-    careers.set(d, (all = new Map()));
-    const add = (ids: number[] | undefined, row: number, role: Role) => ids?.forEach((i) => {
-      const c = all!.get(i);
-      if (!c) return void all!.set(i, [{ row, roles: [role] }]);
-      const last = c[c.length - 1];
-      if (last.row !== row) c.push({ row, roles: [role] });
-      else if (!last.roles.includes(role)) last.roles.push(role);
-    });
+const JOBS: [keyof Pick<FilmData["films"][number], "dir" | "cre" | "wri" | "cast" | "mus">, Role][] =
+  [["dir", "Director"], ["cre", "Creator"], ["wri", "Writer"], ["cast", "Actor"], ["mus", "Music"]];
+/** Every title of the catalogue these people worked on, with their role(s): one pass over the catalogue for all of them. */
+export function careersOf(d: FilmData, ids: number[]): Map<number, Career> {
+  let known = careers.get(d);
+  if (!known) careers.set(d, (known = new Map()));
+  const wanted = new Map<number, Career>();
+  for (const i of ids) if (!known.has(i)) wanted.set(i, []);
+  if (wanted.size) {
     d.films.forEach((f, row) => {
-      add(f.dir, row, "Director");
-      add(f.cre, row, "Creator");
-      add(f.wri, row, "Writer");
-      add(f.cast, row, "Actor");
-      add(f.mus, row, "Music");
+      for (const [field, role] of JOBS) {
+        const who = f[field];
+        if (who) for (const i of who) {
+          const career = wanted.get(i);
+          if (!career) continue;
+          const last = career[career.length - 1];
+          if (last?.row !== row) career.push({ row, roles: [role] });
+          else if (!last.roles.includes(role)) last.roles.push(role);
+        }
+      }
     });
+    for (const [i, career] of wanted) known.set(i, career);
   }
-  return all.get(idx) ?? [];
+  return known;
 }
+export const careerInCatalog = (d: FilmData, idx: number): Career => careersOf(d, [idx]).get(idx)!;
 
 /** A person's name: the catalogue's list holds people on cards; deeper cast names come with their shard. */
 export const personName = (d: FilmData, idx: number, meta?: PersonMeta) => d.people[idx] ?? meta?.name ?? "";
@@ -84,7 +92,9 @@ export function typos(a: string, b: string, max: number): number {
   return prev[b.length];
 }
 
-interface PeopleIndex { names: string[]; weight: Float32Array; words?: Map<string, { who: number[]; letters: number }> }
+/** Folded names of the people who have titles here, one per line, with and without their spaces: looking for letters in one
+ *  long text is far quicker than in 150,000 short ones. */
+interface PeopleIndex { who: number[]; names: string[]; weight: Float32Array; text: string; starts: Int32Array; glued: string; gluedStarts: Int32Array; words?: Map<string, { who: number[]; letters: number }> }
 /** Which letters a word holds, one bit each: two words a typo apart differ by two letters at most. */
 const letters = (w: string) => {
   let m = 0;
@@ -96,34 +106,84 @@ function bits(n: number): number {
   for (; n; n &= n - 1) c++;
   return c;
 }
-const peopleIndex = new WeakMap<FilmData, PeopleIndex>();
-/** Folded names, and how much of the catalogue rests on each person: who made well-known titles comes before
- *  who appears in many. */
-function indexOf(d: FilmData): PeopleIndex {
-  let ix = peopleIndex.get(d);
-  if (!ix) {
-    const weight = new Float32Array(d.people.length);
-    for (const f of d.films) {
-      const known = Math.log10(1 + (f.vc ?? 0)) ** 2; // one film everybody saw outweighs ten nobody did
-      const add = (ids: number[] | undefined, w: number) => ids?.forEach((i) => { weight[i] += w * known; });
-      add(f.dir, 3);
-      add(f.cre, 3);
-      add(f.wri, 1.5);
-      add(f.mus, 1);
-      f.cast?.forEach((i, k) => { weight[i] += (k < 3 ? 1.5 : 0.7) * known; });
-    }
-    ix = { names: d.people.map(foldName), weight };
-    peopleIndex.set(d, ix);
+const peopleIndex = new WeakMap<FilmData, { made?: PeopleIndex; steps: Generator<void, PeopleIndex> }>();
+/** How much of the catalogue rests on each person (who made well-known titles comes before who appears in many), then the
+ *  names; it stops every so often so the page can breathe. */
+function* readPeople(d: FilmData): Generator<void, PeopleIndex> {
+  const weight = new Float32Array(d.people.length);
+  for (let row = 0; row < d.films.length; row++) {
+    if (row % 2000 === 1999) yield;
+    const f = d.films[row];
+    const known = Math.log10(1 + (f.vc ?? 0)) ** 2; // one film everybody saw outweighs ten nobody did
+    const add = (ids: number[] | undefined, w: number) => ids?.forEach((i) => { weight[i] += w * known; });
+    add(f.dir, 3);
+    add(f.cre, 3);
+    add(f.wri, 1.5);
+    add(f.mus, 1);
+    f.cast?.forEach((i, k) => { weight[i] += (k < 3 ? 1.5 : 0.7) * known; });
   }
+  const who: number[] = [];
+  const names: string[] = [];
+  for (let i = 0; i < d.people.length; i++) {
+    if (i % 4000 === 3999) yield;
+    if (!weight[i]) continue;
+    who.push(i);
+    names.push(foldName(d.people[i]));
+  }
+  yield;
+  const lines = (all: string[]) => {
+    const starts = new Int32Array(all.length);
+    let at = 0;
+    all.forEach((n, k) => { starts[k] = at; at += n.length + 1; });
+    return [all.join("\n"), starts] as const;
+  };
+  const [text, starts] = lines(names);
+  yield;
+  const [glued, gluedStarts] = lines(names.map((n) => n.replaceAll(" ", "")));
+  return { who, names, weight, text, starts, glued, gluedStarts };
+}
+/** One more step of reading the names; the index once it is whole. */
+function peopleStep(d: FilmData): PeopleIndex | undefined {
+  let p = peopleIndex.get(d);
+  if (!p) peopleIndex.set(d, (p = { steps: readPeople(d) }));
+  if (!p.made) {
+    const s = p.steps.next();
+    if (s.done) p.made = s.value;
+  }
+  return p.made;
+}
+function indexOf(d: FilmData): PeopleIndex {
+  let ix: PeopleIndex | undefined;
+  while (!ix) ix = peopleStep(d);
   return ix;
+}
+/** Reads the names in small slices while nothing else happens. */
+export const warmPeople = (d: FilmData): boolean => !peopleStep(d);
+
+/** Lines of this text holding the letters, by their number. */
+function linesWith(text: string, starts: Int32Array, letters: string): number[] {
+  const out: number[] = [];
+  let line = 0;
+  for (let at = text.indexOf(letters); at >= 0; ) {
+    let hi = starts.length - 1;
+    while (line < hi) { // the last line starting at or before `at`
+      const mid = (line + hi + 1) >> 1;
+      if (starts[mid] <= at) line = mid;
+      else hi = mid - 1;
+    }
+    out.push(line);
+    if (line + 1 >= starts.length) break;
+    at = text.indexOf(letters, starts[line + 1]);
+  }
+  return out;
 }
 
 /** Every different word of the names -> who has it: a misspelt word is compared once with each, not once per person. */
 function wordsOf(ix: PeopleIndex): NonNullable<PeopleIndex["words"]> {
   if (!ix.words) {
     ix.words = new Map();
-    ix.names.forEach((n, i) => {
-      if (!ix.weight[i]) return;
+    ix.names.forEach((n, k) => {
+      const i = ix.who[k];
       for (const w of n.split(" ")) {
         const l = ix.words!.get(w);
         if (l) l.who.push(i);
@@ -143,7 +203,7 @@ export function searchPeople(d: FilmData, q: string, limit = 12): number[] {
   const joined = words.join("");
   if (joined.length < 2) return [];
   const ix = indexOf(d);
-  const { names, weight } = ix;
+  const { names, weight, who } = ix;
   const ranked = (score: Map<number, number>) => [...score].map(([i, s]): [number, number] => [i, s * 2 + Math.log2(1 + weight[i])]).sort((x, y) => y[1] - x[1]);
   const exact = (w: string, name: string) => {
     if (!name.includes(w)) return 0; // most names stop here
@@ -155,30 +215,21 @@ export function searchPeople(d: FilmData, q: string, limit = 12): number[] {
   const close = (w: string, allowed: number) => {
     const out = new Map<number, number>();
     const mine = letters(w);
-    for (const [t, { who, letters: theirs }] of wordsOf(ix)) {
+    for (const [t, { who: these, letters: theirs }] of wordsOf(ix)) {
       const near = allowed && Math.abs(t.length - w.length) <= allowed && bits(mine ^ theirs) <= 2 * allowed;
       const s = exact(w, t) || (near && typos(w, t, allowed) <= allowed ? 1 : 0);
-      if (s) for (const i of who) out.set(i, Math.max(s, out.get(i) ?? 0));
+      if (s) for (const i of these) out.set(i, Math.max(s, out.get(i) ?? 0));
     }
     return out;
   };
-  // "deltoro" and "joonho" are typed as one word, "bong joonho" as two
-  const glued = (name: string) => (joined.length >= 5 && name.replaceAll(" ", "").includes(joined) ? 1.5 : 0);
   const found = new Map<number, number>();
-  names.forEach((name, i) => {
-    if (!weight[i]) return;
-    let sum = 0;
-    for (const w of words) {
-      const s = exact(w, name);
-      if (!s) {
-        sum = 0;
-        break;
-      }
-      sum += s;
-    }
-    const s = sum / words.length || glued(name);
-    if (s) found.set(i, s);
-  });
+  const longest = [...words].sort((x, y) => y.length - x.length)[0];
+  for (const k of linesWith(ix.text, ix.starts, longest)) {
+    const each = words.map((w) => exact(w, names[k]));
+    if (each.every(Boolean)) found.set(who[k], each.reduce((x, y) => x + y, 0) / words.length);
+  }
+  // "deltoro" and "joonho" are typed as one word, "bong joonho" as two
+  if (joined.length >= 5) for (const k of linesWith(ix.glued, ix.gluedStarts, joined)) if (!found.has(who[k])) found.set(who[k], 1.5);
   let hits = ranked(found);
   if (!hits.length) {
     const each = words.map((w) => close(w, w.length >= 8 ? 2 : w.length >= 4 ? 1 : 0));

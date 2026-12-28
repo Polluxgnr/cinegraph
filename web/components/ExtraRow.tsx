@@ -7,6 +7,7 @@ import { Row } from "@/components/RecCard";
 import { type DomainData, loadExtra } from "@/lib/data";
 import { context, scoreOne } from "@/lib/engine/recommend";
 import { addCustom, getState, recordFeedback, useStore } from "@/lib/store";
+import { useTaste } from "@/lib/useRecs";
 import { fmtPrice } from "@/lib/text";
 
 /** A music release or a clothing piece: something outside the catalogue that belongs to an item in it. */
@@ -36,7 +37,7 @@ export default function ExtraRow({ d, name, title, hint }: { d: DomainData; name
   const T = useT();
   const [rows, setRows] = useState<Extra[] | null>(null);
   const [now, setNow] = useState(0);
-  const version = useStore((s) => s.updatedAt);
+  const version = useTaste();
   const kept = useStore((s) => new Set(s.custom.filter((c) => c.domain === d.name).map((c) => c.url)));
 
   useEffect(() => {

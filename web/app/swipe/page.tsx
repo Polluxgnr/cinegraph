@@ -1,5 +1,6 @@
 "use client";
 
+import Waiting from "@/components/Waiting";
 import { useT, itemDescription } from "@/lib/i18n";
 
 import { animate, motion, useMotionValue, useTransform } from "motion/react";
@@ -29,15 +30,14 @@ export default function SwipePage() {
 
 /** Most films one hasn't seen, so a card at a time wastes answers: films get a wall of posters instead. */
 function Wall() {
-  const T = useT();
-  const { data, error } = useDomain("films");
-  if (error) return <p className="card p-4 text-sm text-nope">{T("Couldn't load")} {T("Films & series")}: {error}</p>;
-  return data && isFilmData(data) ? <FilmWall d={data} /> : <div className="h-96 animate-pulse rounded-2xl bg-panel" />;
+  const load = useDomain("films");
+  return load.data && isFilmData(load.data) ? <FilmWall d={load.data} /> : <Waiting load={load} />;
 }
 
 function Deck({ domain }: { domain: string }) {
   const T = useT();
-  const { data: d, error } = useDomain(domain);
+  const load = useDomain(domain);
+  const d = load.data;
   const loaded = useLoaded();
   const version = useStore((s) => s.updatedAt);
   const [skip, setSkip] = useState<Set<string>>(new Set());
@@ -86,7 +86,7 @@ function Deck({ domain }: { domain: string }) {
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
-      if ((ev.target as HTMLElement)?.tagName === "INPUT") return;
+      if (ev.ctrlKey || ev.metaKey || ev.altKey || (ev.target as HTMLElement)?.closest?.("input, textarea, select, dialog, [contenteditable]")) return;
       if (ev.key === "ArrowRight") decide("liked", {}, [1, 0]);
       else if (ev.key === "ArrowLeft") decide("disliked", {}, [-1, 0]);
       else if (ev.key === "ArrowUp") decide("loved", {}, [0, -1]);
@@ -104,7 +104,7 @@ function Deck({ domain }: { domain: string }) {
     if (last) setSkip(new Set());
   }
 
-  if (error) return <p className="card p-4 text-sm text-nope">{T("Couldn't load")}{" "}{T(cfg?.label ?? "")}: {error}</p>;
+  if (load.error && !d) return <Waiting load={load} />;
   const e = card?.rec.entity;
   return (
     <div className="flex flex-col items-center max-md:h-[calc(100dvh-9.5rem-env(safe-area-inset-bottom))]">
@@ -163,7 +163,13 @@ function Deck({ domain }: { domain: string }) {
             <Stamp o={unseenO} text={cfg?.unseen?.toUpperCase() || "SKIP"} color="var(--unseen)" className="left-1/2 top-10 -translate-x-1/2" />
           </motion.div>
         ) : (
-          <div className="absolute inset-0 animate-pulse rounded-3xl bg-panel-2" />
+          !d || !loaded ? <div className="absolute inset-0 animate-pulse rounded-3xl bg-panel-2" /> : (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-3xl border border-line bg-panel p-6 text-center" data-testid="swipe-end">
+              <p className="font-display text-2xl">{T("You've been through every card.")}</p>
+              {skip.size > 0 && <button className="btn text-sm" onClick={() => setSkip(new Set())}>{T("See the skipped ones again")}</button>}
+              <Link href="/" className="btn-ghost text-sm">{T("See your picks")}</Link>
+            </div>
+          )
         )}
       </div>
       </div>
@@ -192,11 +198,6 @@ function Deck({ domain }: { domain: string }) {
           {e && <Link href={detailHref(e.key)} className="hover:text-ink">{T("Details")}</Link>}
         </div>
       </div>
-      {card && (
-        <p className="mt-3 hidden w-full text-[11px] leading-relaxed text-muted md:block">
-          {T("Why this card: uncertainty")}{" "}{card.info.uncertainty}{T(", novelty")}{" "}{card.info.coverage}{T(", likely known")}{" "}{Math.round(card.info.pSeen * 100)}%.
-        </p>
-      )}
     </div>
   );
 }

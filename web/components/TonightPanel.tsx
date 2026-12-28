@@ -1,5 +1,6 @@
 "use client";
 
+import Waiting from "@/components/Waiting";
 import { useT } from "@/lib/i18n";
 
 import { useState } from "react";
@@ -15,7 +16,8 @@ const HINT: Record<string, string> = { tense: "gripping", laugh: "dark, sharp hu
 /** Tonight: mood x length x your platforms, on the films Home (/tonight/ leads there). */
 export default function TonightPanel({ compact = false }: { compact?: boolean }) {
   const T = useT();
-  const films = useFilms().data;
+  const load = useFilms();
+  const films = load.data;
   const platforms = useStore((s) => s.settings.platforms);
   const [mood, setMood] = useState<string | null>(null);
   const [kind, setKind] = useState<"any" | "movie" | "tv">("any");
@@ -65,9 +67,17 @@ export default function TonightPanel({ compact = false }: { compact?: boolean })
       {mine && !hasProviders && films && (
         <p className="card p-4 text-sm text-muted">{T("Streaming availability arrives with the TMDB crawl (add the TMDB key as a GitHub secret, see README). Showing everything meanwhile.")}</p>
       )}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {recs ? recs.map((r) => <RecCard key={r.entity.key} r={r} />) : Array.from({ length: 6 }).map((_, i) => <div key={i} className="card aspect-[2/3] animate-pulse" />)}
-      </div>
+      {load.error && !films ? <Waiting load={load} /> : compact ? (
+        <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+          {recs ? recs.map((r) => <div key={r.entity.key} className="w-36 shrink-0 md:w-44"><RecCard r={r} showWhy={false} /></div>)
+            : Array.from({ length: 6 }).map((_, i) => <div key={i} className="card aspect-[2/3] w-36 shrink-0 animate-pulse md:w-44" />)}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {recs ? recs.map((r) => <RecCard key={r.entity.key} r={r} />) : Array.from({ length: 6 }).map((_, i) => <div key={i} className="card aspect-[2/3] animate-pulse" />)}
+        </div>
+      )}
+      {recs && !recs.length && <p className="text-sm text-muted">{T("Nothing fits all of this at once: try another mood, a longer film or every platform.")}</p>}
     </section>
   );
 }

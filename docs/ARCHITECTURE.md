@@ -15,7 +15,7 @@ static assets, and an **on-device engine** (TypeScript, browser) that personalis
 | Embeddings | `recsys/embeddings.py` | `BAAI/bge-small-en-v1.5` via fastembed (ONNX, 384-d) on title + genres + keywords + people + overview; pgvector HNSW. LSA fallback offline. |
 | CF | `recsys/cf.py` | Implicit ALS (Hu, Koren & Volinsky) on MovieLens; item factors exported. |
 | Other domains | `domains/*.py` | YouTube RSS, TheMealDB, Deezer (+ related artists), Wikidata places / cars / brands. One `Item` shape for all. |
-| Export | `export_static.py` | `catalog.json` with compact keys (documented in `manifest.film_keys`), people index, sagas, embeddings and CF factors as **int8 + per-row float32 scale** (384 B/title, cosine error < 1 %), reaction chips per title. |
+| Export | `export_static.py` | `catalog.core.json` and `catalog.extra.json`, by column with compact keys (documented in `manifest.film_keys`), people index, sagas, embeddings and CF factors as **int8 + per-row float32 scale** (384 B/title, cosine error < 1 %), reaction chips per title. |
 
 The DB is carried between CI runs as a `pg_dump` in the private Actions cache (never published), so each weekly run is incremental. If a source
 times out, that domain keeps last week's export.
@@ -150,11 +150,10 @@ half. Results go into `manifest.json` (`eval`), the README badge and the Taste p
 starts from weights scaled by the measured CF/content ratio (`tunePrior`).
 
 ## Catalogue format 3
-`films/catalog.json` keeps what ranking and cards need: link ids (`x`: tmdb, imdb, wikidata, allociné,
+`films/catalog.core.json` keeps what ranking and cards need: link ids (`x`: tmdb, imdb, wikidata, allociné,
 senscritique, letterboxd, wikipedia) instead of URLs, TMDB poster/backdrop paths, 8 keywords, 8 cast. Synopsis,
 full keywords and cast, rent offers, nominations and JustWatch links are in `films/details/<id % 64>.json`,
-fetched when a film is displayed (`filmDetails`). Embeddings are PCA-reduced to 192 dimensions. The loader still
-reads older catalogues.
+fetched when a film is displayed (`filmDetails`). Embeddings are PCA-reduced to 192 dimensions.
 
 ## Security model
 Static site, no backend, so the threats are a malicious script on the page and someone reading the browser's
