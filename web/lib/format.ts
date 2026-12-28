@@ -27,6 +27,13 @@ export function fmtPrice(eur?: number | null, approx = false): string {
   return approx ? `≈ ${v}` : v;
 }
 
+/** Days on the calendar from today to a date ("2026-12-30" is tomorrow all day long on the 29th, whatever the hour). */
+export function daysUntil(date: string, now = Date.now()): number {
+  const [y, m, d] = date.slice(0, 10).split("-").map(Number);
+  const today = new Date(now);
+  return Math.round((new Date(y, m - 1, d).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 864e5);
+}
+
 type When = string | number | Date;
 export const fmtDate = (at: When, o: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) => new Date(at).toLocaleDateString(dateLocale(), o);
 export const fmtTime = (at: When) => new Date(at).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });

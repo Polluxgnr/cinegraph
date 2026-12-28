@@ -91,9 +91,9 @@ export default function Vault() {
       </form>
       <div className="flex flex-wrap items-center gap-1.5">
         <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label={T("Search…")} placeholder={T("Search…")} className="mr-2 rounded-lg border border-line bg-panel px-3 py-1.5 text-sm outline-none focus:border-accent" />
-        <button className="chip" data-on={!filter} onClick={() => setFilter(null)}>{T("All (")}{vault.length})</button>
-        {DOMAINS.filter((d) => vault.some((v) => v.domain === d.name)).map((d) => <button key={d.name} className="chip" data-on={filter === d.name} onClick={() => setFilter(d.name)}>{d.emoji} {T(d.short)}</button>)}
-        {allTags.map((t) => <button key={t} className="chip text-xs" data-on={filter === t} onClick={() => setFilter(filter === t ? null : t)}>#{t}</button>)}
+        <button className="chip" data-on={!filter} aria-pressed={!filter} onClick={() => setFilter(null)}>{T("All (")}{vault.length})</button>
+        {DOMAINS.filter((d) => vault.some((v) => v.domain === d.name)).map((d) => <button key={d.name} className="chip" data-on={filter === d.name} aria-pressed={filter === d.name} onClick={() => setFilter(d.name)}>{d.emoji} {T(d.short)}</button>)}
+        {allTags.map((t) => <button key={t} className="chip text-xs" data-on={filter === t} aria-pressed={filter === t} onClick={() => setFilter(filter === t ? null : t)}>#{t}</button>)}
       </div>
       {loaded && !vault.length && <p className="text-sm text-muted">{T("Empty. Paste a link above, or use “Save to vault” on any card.")}</p>}
       <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">

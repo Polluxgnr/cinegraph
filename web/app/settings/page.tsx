@@ -2,6 +2,7 @@
 
 import { forgetPicks } from "@/lib/lastPicks";
 import { useT } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
 
 import { useState } from "react";
 import Connectors from "@/components/Connectors";
@@ -26,16 +27,15 @@ export default function Settings() {
   const s = useStore((x) => x.settings);
   const counts = useStore((x) => ({ answers: Object.keys(x.feedback).length, history: x.history.length, vault: x.vault.length, updated: x.updatedAt }));
   const m = useManifest().data;
-  const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function run(label: string, fn: () => Promise<string | void>) {
     setBusy(true);
-    setMsg(`${label}…`);
+    toast(`${label}…`);
     try {
-      setMsg((await fn()) || T("{what}: done", { what: label }));
+      toast((await fn()) || T("{what}: done", { what: label }));
     } catch (e) {
-      setMsg(`${label}: ${(e as Error).message}`);
+      toast(`${label}: ${(e as Error).message}`);
     } finally {
       setBusy(false);
     }
@@ -51,7 +51,7 @@ export default function Settings() {
       <Section id="appearance" title={T("Appearance and language")}>
         <div className="flex flex-wrap gap-1.5">
           {([["", T("Same as my browser")], ["en", "English"], ["fr", "Français"]] as const).map(([l, label]) => (
-            <button key={l} className="chip" data-on={(s.uiLang ?? "") === l} onClick={() => {
+            <button key={l} className="chip" data-on={(s.uiLang ?? "") === l} aria-pressed={(s.uiLang ?? "") === l} onClick={() => {
               setSettings({ uiLang: (l || undefined) as "en" | "fr" | undefined });
               setTimeout(() => window.location.reload(), 350); // titles and explanations are rebuilt in the new language
             }}>{label}</button>
@@ -59,7 +59,7 @@ export default function Settings() {
         </div>
         <div className="flex flex-wrap gap-1.5">
           {(["dark", "light"] as const).map((t) => (
-            <button key={t} className="chip" data-on={(s.theme ?? "dark") === t} onClick={() => setSettings({ theme: t })}>{t === "dark" ? T("Dark (cinema)") : T("Light")}</button>
+            <button key={t} className="chip" data-on={(s.theme ?? "dark") === t} aria-pressed={(s.theme ?? "dark") === t} onClick={() => setSettings({ theme: t })}>{t === "dark" ? T("Dark (cinema)") : T("Light")}</button>
           ))}
         </div>
       </Section>
@@ -68,7 +68,7 @@ export default function Settings() {
       <Section title={T("My streaming services")} hint={T("Used by Tonight and the ▶ links (France). Free broadcasters are always included.")}>
         <div className="flex flex-wrap gap-1.5">
           {ALL_PLATFORMS.map((p) => (
-            <button key={p} className="chip" data-on={s.platforms.includes(p)}
+            <button key={p} className="chip" data-on={s.platforms.includes(p)} aria-pressed={s.platforms.includes(p)}
                     onClick={() => setSettings({ platforms: s.platforms.includes(p) ? s.platforms.filter((x) => x !== p) : [...s.platforms, p] })}>{p}</button>
           ))}
         </div>
@@ -77,7 +77,7 @@ export default function Settings() {
       <Section title={T("Hard filters")} hint={T("Never recommended (your own lists are untouched).")}>
         <div className="flex flex-wrap gap-1.5">
           {FILTERS.map(([k, l]) => (
-            <button key={k} className="chip" data-on={s.blocked.includes(k)}
+            <button key={k} className="chip" data-on={s.blocked.includes(k)} aria-pressed={s.blocked.includes(k)}
                     onClick={() => setSettings({ blocked: s.blocked.includes(k) ? s.blocked.filter((x) => x !== k) : [...s.blocked, k] })}>{T(l)}</button>
           ))}
         </div>
@@ -103,7 +103,7 @@ export default function Settings() {
           <button className="btn-ghost text-sm" disabled={!s.gistToken || busy} onClick={() => run(T("Sending"), async () => { await pushGist(); return T("Saved to your Gist"); })}>{T("Push now")}</button>
           <button className="btn-ghost text-sm" disabled={!s.gistToken || busy} onClick={() => run(T("Receiving"), async () => ((await pullGist()) ? T("Merged from your Gist") : T("Nothing new in your Gist")))}>{T("Pull now")}</button>
           <button className="btn-ghost text-sm" onClick={backupJSON}>{T("Download backup (.json)")}</button>
-          <label className="btn-ghost cursor-pointer text-sm">{T("Restore backup")}<input type="file" accept=".json" className="hidden" onChange={(e) => e.target.files?.[0] && run(T("Restore backup"), async () => T("{n} answers brought back", { n: await restoreJSON(e.target.files![0]) }))} />
+          <label className="btn-ghost cursor-pointer text-sm">{T("Restore backup")}<input type="file" accept=".json" className="sr-only" onChange={(e) => e.target.files?.[0] && run(T("Restore backup"), async () => T("{n} answers brought back", { n: await restoreJSON(e.target.files![0]) }))} />
           </label>
           <button className="btn-ghost text-sm" onClick={() => run(T("Export to Obsidian"), async () => { await exportObsidian(); })}>{T("Export to Obsidian")}</button>
         </div>
@@ -143,7 +143,6 @@ export default function Settings() {
         }}>{T("Reset everything")}</button>
       </Section>
 
-      {msg && <p className="fixed bottom-24 left-1/2 z-40 max-w-[90vw] -translate-x-1/2 rounded-xl bg-panel-2 px-4 py-2 text-sm shadow-xl md:bottom-6">{msg}</p>}
       <p className="text-xs text-muted">
         {T("Data: TMDB (this product uses the TMDB API but is not endorsed or certified by TMDB), Wikidata & Wikimedia Commons (CC0 / CC BY-SA), Wikipedia (CC BY-SA), GeoNames (CC BY 4.0), Open-Meteo (CC BY 4.0), MovieLens (GroupLens), TheMealDB, Deezer API, YouTube RSS, ESPN's public scores feed. Streaming availability: TMDB / JustWatch.")}</p>
     </div>

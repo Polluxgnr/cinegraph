@@ -52,7 +52,7 @@ export default function ImportPage() {
 
   const drop = (key: string, accept: string, fn: (f: File) => Promise<string>) => (
     <label className="flex cursor-pointer items-center justify-center rounded-xl border border-dashed border-line p-4 text-sm text-muted hover:border-accent">
-      <input type="file" accept={accept} className="hidden" data-testid={`upload-${key}`} onChange={(e) => e.target.files?.[0] && run(key, () => fn(e.target.files![0]))} />
+      <input type="file" accept={accept} className="sr-only" data-testid={`upload-${key}`} onChange={(e) => e.target.files?.[0] && run(key, () => fn(e.target.files![0]))} />
       {busy === key ? T("Reading…") : T("Choose the file ({kind})", { kind: accept })}
     </label>
   );
@@ -149,7 +149,7 @@ export default function ImportPage() {
       <Card title={T("💾 Backup")} done={undefined}>
         <div className="flex flex-wrap gap-2">
           <button className="btn-ghost text-sm" onClick={backupJSON}>{T("Download my memory (.json)")}</button>
-          <label className="btn-ghost cursor-pointer text-sm">{T("Restore a backup")}<input type="file" accept=".json" className="hidden" onChange={(e) => e.target.files?.[0] && run("restore", async () => T("{n} answers brought back", { n: await restoreJSON(e.target.files![0]) }))} />
+          <label className="btn-ghost cursor-pointer text-sm">{T("Restore a backup")}<input type="file" accept=".json" className="sr-only" onChange={(e) => e.target.files?.[0] && run("restore", async () => T("{n} answers brought back", { n: await restoreJSON(e.target.files![0]) }))} />
           </label>
         </div>
       </Card>

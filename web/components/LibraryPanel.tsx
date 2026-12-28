@@ -67,10 +67,10 @@ function Filters({ d, x, placeholder }: { d: FilmData; x: ReturnType<typeof useF
       <input value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder={placeholder} aria-label={placeholder}
              className="w-full rounded-xl border border-line bg-panel px-4 py-2.5 outline-none placeholder:text-muted/70 focus:border-accent" />
       <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
-        {([["movie", "Films"], ["tv", "Series"]] as const).map(([k, l]) => <button key={k} className="chip shrink-0 text-xs" data-on={f.kind === k} onClick={() => set({ kind: f.kind === k ? undefined : k })}>{T(l)}</button>)}
+        {([["movie", "Films"], ["tv", "TV series"]] as const).map(([k, l]) => <button key={k} className="chip shrink-0 text-xs" data-on={f.kind === k} aria-pressed={f.kind === k} onClick={() => set({ kind: f.kind === k ? undefined : k })}>{T(l)}</button>)}
         <span className="mx-1 w-px shrink-0 self-stretch bg-line" />
         {DECADES.map((y) => (
-          <button key={y} className="chip shrink-0 text-xs" data-on={!!f.decades?.includes(y)} onClick={() => set({ decades: f.decades?.includes(y) ? f.decades.filter((z) => z !== y) : [...(f.decades ?? []), y] })}>
+          <button key={y} className="chip shrink-0 text-xs" data-on={!!f.decades?.includes(y)} aria-pressed={!!f.decades?.includes(y)} onClick={() => set({ decades: f.decades?.includes(y) ? f.decades.filter((z) => z !== y) : [...(f.decades ?? []), y] })}>
             {y === 1970 ? T("Before 1980") : T("{n}s", { n: y })}
           </button>
         ))}
@@ -127,7 +127,7 @@ function Mine({ d, onAdd }: { d: FilmData; onAdd: () => void }) {
         </div>
       </div>
       <Filters d={d} x={x} placeholder={T("Find a title, a director, an actor…")} />
-      {(stats.unrated > 0 || unrated) && <button className="chip" data-on={unrated} onClick={() => setUnrated(!unrated)}>{T("To rate")} <span className="text-muted">{stats.unrated}</span></button>}
+      {(stats.unrated > 0 || unrated) && <button className="chip" data-on={unrated} aria-pressed={unrated} onClick={() => setUnrated(!unrated)}>{T("To rate")} <span className="text-muted">{stats.unrated}</span></button>}
       {keys.length ? <div className={TILE_GRID}>{keys.slice(0, n).map((e) => <SeenTile key={e.key} e={e} />)}</div> : <p className="text-sm text-muted">{T("Nothing in your library matches.")}</p>}
       {keys.length > n && <button className="btn-ghost w-full" onClick={() => setN(n + PAGE)}>{T("Show more ({n} left)", { n: keys.length - n })}</button>}
     </div>

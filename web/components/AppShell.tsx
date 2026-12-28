@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { asset } from "@/lib/data";
 import { getState, loadState } from "@/lib/store";
 import { askYes } from "@/lib/dialog";
+import { closeToast, toast, useToast } from "@/lib/toast";
 import { accountOf, type DeviceLink, flushSync, linkDevice, pullGist, readDeviceLink, scheduleSync } from "@/lib/sync";
 import QuestionBox from "@/components/QuestionBox";
 
@@ -14,7 +15,7 @@ import QuestionBox from "@/components/QuestionBox";
  * back to the foreground, push a few seconds after a change and right away when you leave it.
  */
 export default function AppShell() {
-  const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const note = useToast();
   const [offline, setOffline] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const t = useT();
@@ -38,11 +39,7 @@ export default function AppShell() {
     let cancelled = false;
     let lastPull = 0;
     let warm: ReturnType<typeof setTimeout> | undefined;
-    const flash = (m: string) => {
-      if (cancelled) return;
-      setSyncMsg(m);
-      setTimeout(() => !cancelled && setSyncMsg(null), 2500);
-    };
+    const flash = (m: string) => void (!cancelled && toast(m));
     const pull = async (announce: boolean) => {
       if (!getState().settings.gistToken || Date.now() - lastPull < 30_000) return;
       lastPull = Date.now();
@@ -110,9 +107,14 @@ export default function AppShell() {
       {banner && (
         <div role="status" className={`fixed left-1/2 top-3 z-50 w-max max-w-[92vw] -translate-x-1/2 rounded-2xl border bg-panel-2 px-4 py-1.5 text-center text-xs text-ink shadow-xl md:top-4 ${unsaved ? "border-nope" : "border-line"}`}>{banner}</div>
       )}
-      {syncMsg && !banner && (
-        <div role="status" className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-panel-2 px-4 py-1.5 text-xs text-muted shadow-xl md:bottom-6">{syncMsg}</div>
-      )}
+      <div role="status" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4 md:bottom-6">
+        {note && (
+          <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-line bg-panel-2 px-4 py-2 text-sm text-ink shadow-xl" data-testid="toast">
+            {note.text}
+            {note.action && <button className="min-h-8 font-medium text-accent hover:underline" onClick={() => { note.action!.run(); closeToast(); }}>{note.action.label}</button>}
+          </div>
+        )}
+      </div>
     </>
   );
 }

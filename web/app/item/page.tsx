@@ -1,5 +1,7 @@
 "use client";
 
+import BackLink from "@/components/BackLink";
+import NotFound from "@/components/NotFound";
 import Waiting from "@/components/Waiting";
 import { countryName, dateLocale, filmOverview, itemDescription, languageName, useT, tagName } from "@/lib/i18n";
 
@@ -51,7 +53,6 @@ const LINK_LABEL: Record<string, string> = {
 };
 
 export default function ItemPage() {
-  const T = useT();
   const [k] = useQueryParam("k");
   const domain = k?.split(":")[0] ?? "films";
   const load = useDomain(domain);
@@ -60,7 +61,7 @@ export default function ItemPage() {
   if (!k) return null;
   if (!d) return <Waiting load={load} />;
   const row = d.index.get(k);
-  if (row == null) return missing.absent ? <p className="card p-4">{T("Not found in the catalogue.")}</p> : <Waiting load={missing} />;
+  if (row == null) return missing.absent ? <NotFound /> : <Waiting load={missing} />;
   return <Detail key={k} d={d} row={row} />;
 }
 
@@ -110,6 +111,7 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
   const still = f && (backdrop ?? e.image); // the poster, blurred, until the picture arrives: nothing moves then
   return (
     <div className="space-y-10">
+      <div className="-mb-8"><BackLink /></div>
       {still && (
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[75vh] overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element -- TMDB backdrop */}
@@ -371,7 +373,7 @@ function CompareButton({ k }: { k: string }) {
   const on = list.includes(k);
   return (
     <div className="flex items-center gap-2">
-      <button className="chip text-xs" data-on={on} onClick={() => toggleCompare(k)} data-testid="compare-toggle">{on ? T("✓ In comparison") : T("+ Compare")}</button>
+      <button className="chip text-xs" data-on={on} aria-pressed={on} onClick={() => toggleCompare(k)} data-testid="compare-toggle">{on ? T("✓ In comparison") : T("+ Compare")}</button>
       {list.length > 0 && <Link className="text-xs text-accent hover:underline" href="/compare/">{T("Open comparison ({n})", { n: list.length })} →</Link>}
     </div>
   );

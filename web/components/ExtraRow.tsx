@@ -88,7 +88,7 @@ export default function ExtraRow({ d, name, title, hint }: { d: DomainData; name
           <a href={r.url} target="_blank" rel="noreferrer" className="relative block aspect-square overflow-hidden bg-panel-2">
             {/* eslint-disable-next-line @next/next/no-img-element -- static export, remote images */}
             {r.image && <img src={r.image} alt={r.title} loading="lazy" className="h-full w-full object-cover transition duration-500 hover:scale-[1.03]" />}
-            {fit >= 0.7 && <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] uppercase tracking-wider text-accent">{T("for you")}</span>}
+            {fit >= 0.7 && <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] text-white">{T("for you")}</span>}
           </a>
           <div className="flex flex-1 flex-col gap-1 p-3">
             <a href={r.url} target="_blank" rel="noreferrer" className="line-clamp-2 text-sm font-semibold leading-snug hover:text-accent">{r.title}</a>

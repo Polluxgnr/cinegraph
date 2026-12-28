@@ -50,7 +50,7 @@ export default function TonightPanel({ compact = false }: { compact?: boolean })
       </header>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {Object.entries(MOODS).map(([id, m]) => (
-          <button key={id} onClick={() => setMood(mood === id ? null : id)} data-on={mood === id}
+          <button key={id} onClick={() => setMood(mood === id ? null : id)} data-on={mood === id} aria-pressed={mood === id}
                   className="card p-3 text-left transition hover:border-accent data-[on=true]:border-accent data-[on=true]:bg-accent/10">
             <span className="block font-display text-2xl">{T(m.label)}</span>
             <span className="text-xs text-muted">{T(HINT[id])}</span>
@@ -58,11 +58,11 @@ export default function TonightPanel({ compact = false }: { compact?: boolean })
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {(["any", "movie", "tv"] as const).map((k) => <button key={k} className="chip" data-on={kind === k} onClick={() => setKind(k)}>{k === "any" ? T("Film or series") : k === "movie" ? T("Film") : T("Series")}</button>)}
+        {(["any", "movie", "tv"] as const).map((k) => <button key={k} className="chip" data-on={kind === k} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "any" ? T("Film or series") : k === "movie" ? T("Film") : T("TV series")}</button>)}
         <span className="mx-1 h-5 w-px bg-line" />
-        {[null, 100, 120, 150].map((r) => <button key={String(r)} className="chip" data-on={maxRt === r} onClick={() => setMaxRt(r)}>{r ? `≤ ${Math.floor(r / 60)}h${r % 60 ? String(r % 60).padStart(2, "0") : ""}` : T("Any length")}</button>)}
+        {[null, 100, 120, 150].map((r) => <button key={String(r)} className="chip" data-on={maxRt === r} aria-pressed={maxRt === r} onClick={() => setMaxRt(r)}>{r ? `≤ ${Math.floor(r / 60)}h${r % 60 ? String(r % 60).padStart(2, "0") : ""}` : T("Any length")}</button>)}
         <span className="mx-1 h-5 w-px bg-line" />
-        <button className="chip" data-on={mine} onClick={() => setMine(!mine)}>{mine ? T("My platforms only") : T("Anywhere")}</button>
+        <button className="chip" data-on={mine} aria-pressed={mine} onClick={() => setMine(!mine)}>{mine ? T("My platforms only") : T("Anywhere")}</button>
       </div>
       {mine && !hasProviders && films && (
         <p className="card p-4 text-sm text-muted">{T("Streaming availability arrives with the TMDB crawl (add the TMDB key as a GitHub secret, see README). Showing everything meanwhile.")}</p>

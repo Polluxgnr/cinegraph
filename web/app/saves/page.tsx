@@ -74,7 +74,7 @@ export default function SavesPage() {
           <span className="text-3xl">🔖</span>
           <span className="font-medium">{T("Drop data.json here, or click to choose it")}</span>
           <span className="text-xs text-muted">Documents/insta-saved/data.json</span>
-          <input type="file" accept=".json,application/json" className="hidden" onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
+          <input type="file" accept=".json,application/json" className="sr-only" onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
         </label>
         {err && <p className="card p-3 text-sm text-nope">{err}</p>}
       </div>
@@ -90,7 +90,7 @@ export default function SavesPage() {
         </div>
         <label className="btn-ghost cursor-pointer px-3 py-1.5 text-xs">
           {T("Update the library")}
-          <input type="file" accept=".json,application/json" className="hidden" onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
+          <input type="file" accept=".json,application/json" className="sr-only" onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
         </label>
       </header>
 
@@ -99,11 +99,11 @@ export default function SavesPage() {
 
       <div className="space-y-2">
         <div className="flex flex-wrap gap-1.5">
-          <button className="chip" data-on={!group} onClick={() => { setGroup(null); setCat(null); }}>{T("All")} · {lib.posts.length}</button>
-          {groups.map((g) => <button key={g} className="chip" data-on={group === g} onClick={() => { setGroup(group === g ? null : g); setCat(null); }}>{T(GROUP_LABEL[g] ?? g)}</button>)}
+          <button className="chip" data-on={!group} aria-pressed={!group} onClick={() => { setGroup(null); setCat(null); }}>{T("All")} · {lib.posts.length}</button>
+          {groups.map((g) => <button key={g} className="chip" data-on={group === g} aria-pressed={group === g} onClick={() => { setGroup(group === g ? null : g); setCat(null); }}>{T(GROUP_LABEL[g] ?? g)}</button>)}
           <span className="mx-1 w-px bg-line" />
           {([["tools", "🧰 With tools"], ["places", "📍 With a place"], ["new", "✨ Saved recently"]] as const).map(([k, l]) => (
-            <button key={k} className="chip" data-on={only === k} onClick={() => setOnly(only === k ? null : k)}>{T(l)}</button>
+            <button key={k} className="chip" data-on={only === k} aria-pressed={only === k} onClick={() => setOnly(only === k ? null : k)}>{T(l)}</button>
           ))}
           <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="chip bg-transparent" aria-label={T("Sort")}>
             <option value="saved">{T("Order saved")}</option>
@@ -111,7 +111,7 @@ export default function SavesPage() {
           </select>
         </div>
         <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
-          {cats.map((c) => <button key={c.id} className="chip shrink-0 text-xs" data-on={cat === c.id} onClick={() => setCat(cat === c.id ? null : c.id)}>{c.name} · {c.n}</button>)}
+          {cats.map((c) => <button key={c.id} className="chip shrink-0 text-xs" data-on={cat === c.id} aria-pressed={cat === c.id} onClick={() => setCat(cat === c.id ? null : c.id)}>{c.name} · {c.n}</button>)}
         </div>
       </div>
 

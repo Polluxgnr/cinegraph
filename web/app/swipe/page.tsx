@@ -181,7 +181,7 @@ function Deck({ domain }: { domain: string }) {
               {cfg.unseenActions.map(([a, l]) => (
                 <button key={a} className="rounded-xl border border-unseen/40 bg-panel py-2 text-[13px] text-unseen hover:bg-panel-2 md:py-2.5 md:text-sm" onClick={() => decide(a, {}, [0, 1])}>{T(l)}</button>
               ))}
-              <button className="col-span-2 text-xs text-muted" onClick={() => setUnseenMode(false)}>{T("← back")}</button>
+              <button className="col-span-2 min-h-10 text-xs text-muted" onClick={() => setUnseenMode(false)}>{T("← back")}</button>
             </div>
           ) : (
             <AnswerPanel key={e.key} e={e} dense onAnswer={(a, extra) => decide(a, extra, a === "loved" || a === "fav" ? [0, -1] : ["disliked", "dropped", "never"].includes(a) ? [-1, 0] : [1, 0])} />
@@ -189,13 +189,13 @@ function Deck({ domain }: { domain: string }) {
         </div>
       )}
 
-      <div className="mt-2 flex w-full shrink-0 items-center justify-between text-xs text-muted md:mt-4">
+      <div className="mt-1 flex w-full shrink-0 items-center justify-between text-xs text-muted md:mt-4">
         <span className="hidden md:inline">{count} {T("this session · ← → ↑ ↓ keys")}</span>
         <span className="md:hidden">{count} {T("this session")}</span>
-        <div className="flex gap-3">
-          {e && <button onClick={() => setSkip((s) => new Set(s).add(e.key))} className="hover:text-ink">{T("Skip")}</button>}
-          <button onClick={undo} className="hover:text-ink">{T("↶ Undo")}</button>
-          {e && <Link href={detailHref(e.key)} className="hover:text-ink">{T("Details")}</Link>}
+        <div className="-mr-2 flex">
+          {e && <button onClick={() => setSkip((s) => new Set(s).add(e.key))} className="min-h-10 px-3 hover:text-ink">{T("Skip")}</button>}
+          <button onClick={undo} className="min-h-10 px-3 hover:text-ink">{T("↶ Undo")}</button>
+          {e && <Link href={detailHref(e.key)} className="inline-flex min-h-10 items-center px-3 hover:text-ink">{T("Details")}</Link>}
         </div>
       </div>
     </div>

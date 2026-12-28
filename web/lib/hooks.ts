@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { withCustom } from "./custom";
 import { DOMAIN } from "./domains";
 import { relearnIfOutdated } from "./engine/learn";
@@ -119,4 +119,38 @@ export function useSpace(): string {
     if (d && DOMAIN[d]) setSpace(d);
   }, [loaded]);
   return DOMAIN[space] ? space : "films";
+}
+
+/** A menu that opens over the page closes with Escape or a click elsewhere. Give the returned ref to its container. */
+export function useDismiss(open: boolean, close: () => void) {
+  const box = useRef<HTMLDivElement>(null);
+  const latest = useRef(close);
+  useEffect(() => {
+    latest.current = close;
+  });
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && latest.current();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && latest.current();
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  return box;
+}
+
+const kept = new Map<string, unknown>();
+let wentBack = -Infinity;
+if (typeof window !== "undefined") window.addEventListener("popstate", () => { wentBack = performance.now(); });
+
+/** Like useState, but coming back to the page (from a title, with Back) finds the value where you left it. */
+export function useKept<T>(name: string, initial: T): [T, (v: T | ((old: T) => T)) => void] {
+  const [value, set] = useState<T>(() => (performance.now() - wentBack < 5000 && kept.has(name) ? (kept.get(name) as T) : initial));
+  useEffect(() => {
+    kept.set(name, value);
+  }, [name, value]);
+  return [value, set];
 }

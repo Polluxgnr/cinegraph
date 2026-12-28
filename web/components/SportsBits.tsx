@@ -115,7 +115,7 @@ export function MatchDetail({ league, id, full = false }: { league: League; id: 
         </div>
       )}
       {tabs.length > 1 && (
-        <div className="flex gap-1">{tabs.map(([k, l]) => <button key={k} className="chip px-2 py-0.5 text-[11px]" data-on={cur === k} onClick={() => setTab(k)}>{T(l)}</button>)}</div>
+        <div className="flex gap-1">{tabs.map(([k, l]) => <button key={k} className="chip px-2 py-0.5 text-[11px]" data-on={cur === k} aria-pressed={cur === k} onClick={() => setTab(k)}>{T(l)}</button>)}</div>
       )}
       {cur === "events" && (
         <ol className="space-y-1">

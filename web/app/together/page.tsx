@@ -104,8 +104,8 @@ export default function Together() {
               {others.map((o) => <option key={o.id} value={o.id}>{o.emoji} {o.name}</option>)}
             </select>
           )}
-          <button className="chip" data-on={mode === "list"} onClick={() => setMode("list")}>{T("Best matches")}</button>
-          <button className="chip" data-on={mode === "swipe"} onClick={() => setMode("swipe")}>{T("Swipe to agree")}</button>
+          <button className="chip" data-on={mode === "list"} aria-pressed={mode === "list"} onClick={() => setMode("list")}>{T("Best matches")}</button>
+          <button className="chip" data-on={mode === "swipe"} aria-pressed={mode === "swipe"} onClick={() => setMode("swipe")}>{T("Swipe to agree")}</button>
         </div>
       </header>
 

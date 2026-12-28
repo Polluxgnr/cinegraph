@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
+import BackLink from "@/components/BackLink";
+import NotFound from "@/components/NotFound";
 import Waiting from "@/components/Waiting";
 import { Face } from "@/components/CastStrip";
 import RecCard, { detailHref } from "@/components/RecCard";
@@ -19,7 +21,6 @@ import { useRecs } from "@/lib/useRecs";
 
 /** An actor's or director's page: photo, biography, what of theirs is in the catalogue (ranked for you), whole career. */
 export default function PersonPage() {
-  const T = useT();
   const [p] = useQueryParam("p");
   const [n] = useQueryParam("n");
   const [from] = useQueryParam("f");
@@ -34,7 +35,7 @@ export default function PersonPage() {
   // people beyond the first list (deeper cast) have no name there: the link's name stands in
   if (n && (idx == null || (data.people[idx] != null && data.people[idx] !== n))) idx = personIndex(data, n) ?? (data.people[idx ?? -1] == null ? idx : undefined);
   const name = (idx != null ? data.people[idx] : undefined) ?? n;
-  if (!name || (idx == null && !tm)) return <p className="card p-4">{T("Not found in the catalogue.")}</p>;
+  if (!name || (idx == null && !tm)) return <NotFound />;
   return <Person key={idx ?? tm} d={data} idx={idx} name={name} from={from ?? undefined} tm={tm ? Number(tm) : undefined} img={img ?? undefined} />;
 }
 
@@ -105,6 +106,7 @@ function Person({ d, idx, name, from, tm, img }: { d: FilmData; idx?: number; na
 
   return (
     <div className="space-y-10">
+      <div className="-mb-8"><BackLink /></div>
       <motion.header initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-6 text-center md:flex-row md:items-end md:text-left">
         <motion.div initial={{ scale: 0.9, rotate: -2 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 140, damping: 14 }}>
           <Face name={name} meta={photo} size={176} />
@@ -139,10 +141,10 @@ function Person({ d, idx, name, from, tm, img }: { d: FilmData; idx?: number; na
         <div className="flex flex-wrap items-end justify-between gap-2">
           <h2 className="font-display text-2xl md:text-3xl">{T("In the catalogue")} <span className="text-muted">· {keys.size}</span></h2>
           <div className="flex flex-wrap gap-1.5">
-            {roles.length > 1 && (["All", ...roles] as const).map((r) => <button key={r} className="chip text-xs" data-on={role === r} onClick={() => setRole(r)}>{T(r)}</button>)}
+            {roles.length > 1 && (["All", ...roles] as const).map((r) => <button key={r} className="chip text-xs" data-on={role === r} aria-pressed={role === r} onClick={() => setRole(r)}>{T(r)}</button>)}
             <span className="mx-1 hidden w-px bg-line sm:block" />
             {(["match", "newest", "rating"] as Sort[]).map((s) => (
-              <button key={s} className="chip text-xs" data-on={sort === s} onClick={() => setSort(s)}>{T(s === "match" ? "Best match" : s === "newest" ? "Newest first" : "Rating")}</button>
+              <button key={s} className="chip text-xs" data-on={sort === s} aria-pressed={sort === s} onClick={() => setSort(s)}>{T(s === "match" ? "Best match" : s === "newest" ? "Newest first" : "Rating")}</button>
             ))}
           </div>
         </div>

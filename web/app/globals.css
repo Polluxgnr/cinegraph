@@ -12,7 +12,9 @@
   --like: #3ddc97;
   --nope: #ff6b5a;
   --unseen: #7aa2ff;
+  --on-accent: #000000; /* text on a button of the accent colour */
   --space-accent: var(--accent);
+  color-scheme: dark;
 }
 
 /* every space has its own accent so switching area feels like switching app */
@@ -33,9 +35,15 @@
   --panel-2: #efe8e3;
   --line: #ddd2cc;
   --ink: #1c1418;
-  --muted: #6e6066;
+  --muted: #665860;
+  --accent: #855000;
+  --on-accent: #ffffff;
+  --love: #a81a4a;
+  --like: #0a633a;
+  --nope: #a32d1c;
+  --unseen: #2b4fac;
+  color-scheme: light;
 }
-:root[data-theme="light"][data-space="films"] { --accent: #b86e00; }
 :root[data-space="youtube"] { --accent: #ff5a4e; }
 :root[data-space="music"] { --accent: #34d27c; }
 :root[data-space="recipes"] { --accent: #ff9f43; }
@@ -49,6 +57,21 @@
 [data-space="places"] { --space-accent: #3cc6d8; }
 [data-space="cars"] { --space-accent: #e8e8ec; }
 [data-space="brands"] { --space-accent: #c49bff; }
+/* the same hues, dark enough to be read on a light page (4.5:1 or more) */
+:root[data-theme="light"][data-space="films"] { --accent: #855000; }
+:root[data-theme="light"] [data-space="films"] { --space-accent: #855000; }
+:root[data-theme="light"][data-space="youtube"] { --accent: #aa2419; }
+:root[data-theme="light"] [data-space="youtube"] { --space-accent: #aa2419; }
+:root[data-theme="light"][data-space="music"] { --accent: #0a6336; }
+:root[data-theme="light"] [data-space="music"] { --space-accent: #0a6336; }
+:root[data-theme="light"][data-space="recipes"] { --accent: #8f4700; }
+:root[data-theme="light"] [data-space="recipes"] { --space-accent: #8f4700; }
+:root[data-theme="light"][data-space="places"] { --accent: #095f6e; }
+:root[data-theme="light"] [data-space="places"] { --space-accent: #095f6e; }
+:root[data-theme="light"][data-space="cars"] { --accent: #4a4a55; }
+:root[data-theme="light"] [data-space="cars"] { --space-accent: #4a4a55; }
+:root[data-theme="light"][data-space="brands"] { --accent: #6a3aab; }
+:root[data-theme="light"] [data-space="brands"] { --space-accent: #6a3aab; }
 
 /* page transitions: content fades up when the route changes */
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -62,6 +85,7 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
   --color-love: var(--love);
   --color-like: var(--like);
   --color-nope: var(--nope);
@@ -105,7 +129,7 @@ body::before {
   @apply border-accent bg-accent/15 text-ink;
 }
 .btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2 font-medium text-black transition hover:brightness-110 disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2 font-medium text-on-accent transition hover:brightness-110 disabled:opacity-50;
 }
 .btn-ghost {
   @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line px-4 py-2 text-ink transition hover:bg-panel-2 disabled:opacity-50;
@@ -114,9 +138,18 @@ body::before {
   @apply rounded-2xl border border-line bg-panel;
 }
 
+/* a finger needs more room than a mouse */
+@media (pointer: coarse) {
+  .chip { min-height: 2.5rem; padding-inline: 0.875rem; }
+  .btn, .btn-ghost { min-height: 2.5rem; }
+}
+
 .field {
   @apply rounded-lg border border-line bg-panel-2 px-3 py-2 text-sm text-ink outline-none focus:border-accent;
 }
+
+/* a hidden file input shows its focus on the label around it */
+label:has(input[type="file"]:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* everything that opens over the page (components/Sheet.tsx) */
 .sheet { margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 1rem; background: var(--panel); color: var(--ink); width: min(28rem, calc(100vw - 2rem)); max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; }

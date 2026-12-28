@@ -1,13 +1,15 @@
 "use client";
 
 import PieceFromLink from "@/components/PieceFromLink";
-import { useT, dateLocale } from "@/lib/i18n";
+import { daysUntil, fmtNum } from "@/lib/format";
+import { useT, dateLocale, tagName } from "@/lib/i18n";
 
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import EntityImage from "@/components/EntityImage";
 import ExtraRow from "@/components/ExtraRow";
+import FreshReleases from "@/components/FreshReleases";
 import FilmHero from "@/components/FilmHero";
 import ReleaseFeed from "@/components/ReleaseFeed";
 import Lazy from "@/components/Lazy";
@@ -23,7 +25,7 @@ import { fatigue, noteShown } from "@/lib/interest";
 import { isFilmData } from "@/lib/data";
 import { DOMAIN } from "@/lib/domains";
 import { calibration } from "@/lib/engine/active";
-import { context, type Rec, recommend } from "@/lib/engine/recommend";
+import { context, type Rec, recommend, sagaNext } from "@/lib/engine/recommend";
 import { useDomain, useSpace } from "@/lib/hooks";
 import { getState, isDone, useLoaded, useStore } from "@/lib/store";
 import { keepPicks, lastPicks, type Pick, sameLead } from "@/lib/lastPicks";
@@ -67,6 +69,7 @@ export default function Home() {
       {space === "youtube" && <Lazy><Fresh d={d} /></Lazy>}
       {space === "youtube" && <Lazy height={600}><VideoCategories d={d} /></Lazy>}
       {space === "youtube" && <Lazy><Channels d={d} /></Lazy>}
+      {space === "music" && <Lazy><FreshReleases d={d} /></Lazy>}
       {space === "music" && <ExtraRow d={d} name="releases" title={T("New releases")} hint="out in the last weeks, artists you like first" />}
       {space === "brands" && <PieceFromLink d={d} />}
       {space === "brands" && <Catalogue d={d} />}
@@ -194,6 +197,7 @@ function NewForYou({ d }: { d: FilmData }) {
   const [kind, setKind] = useState<"any" | "movie" | "tv">("any");
   const lists = useStore((s) => s.lists);
   const [now] = useState(() => Date.now());
+  const [months, setMonths] = useState(3);
   const isNew = useMemo(() => groupTest(d, "new"), [d]);
   const kindOk = (e: Entity) => kind === "any" || e.film?.k === kind;
   const out = useRecs(d, { n: 24, explore: 0, includeListed: true, filter: (e) => !!e.film && isNew(e.film) && kindOk(e) }, `films-new|${kind}`);
@@ -208,22 +212,22 @@ function NewForYou({ d }: { d: FilmData }) {
   }, [soon]);
   if (!out?.length && !soon?.length) return null;
   const when = (iso: string) => {
-    const days = Math.round((Date.parse(iso) - now) / 864e5);
+    const days = daysUntil(iso, now);
     return days <= 0 ? T("today") : days === 1 ? T("tomorrow") : days < 60 ? T("in {n} days", { n: days }) : new Date(iso).toLocaleDateString(dateLocale(), { day: "numeric", month: "short", year: "numeric" });
   };
   return (
     <section data-testid="releases">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex rounded-full border border-line bg-panel p-0.5 text-sm" role="tablist">
+        <div className="flex rounded-full border border-line bg-panel p-0.5 text-sm" role="group">
           {([["out", "Out now"], ["soon", "Coming soon"]] as const).map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+            <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}
                     className={`rounded-full px-4 py-1.5 font-display text-lg transition md:text-xl ${tab === k ? "bg-accent text-bg" : "text-muted hover:text-ink"}`}>
               {T(l)}{k === "soon" && soon?.length ? <span className="ml-1 text-xs">{soon.length}</span> : null}
             </button>
           ))}
         </div>
         <div className="flex gap-1.5">
-          {(["any", "movie", "tv"] as const).map((k) => <button key={k} className="chip text-xs" data-on={kind === k} onClick={() => setKind(k)}>{k === "any" ? T("Both") : k === "movie" ? T("Films") : T("Series")}</button>)}
+          {(["any", "movie", "tv"] as const).map((k) => <button key={k} className="chip text-xs" data-on={kind === k} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "any" ? T("Both") : k === "movie" ? T("Films") : T("TV series")}</button>)}
         </div>
       </div>
       {tab === "out" && (
@@ -241,7 +245,7 @@ function NewForYou({ d }: { d: FilmData }) {
       {tab === "soon" && (
         byMonth.length ? (
           <div className="space-y-5">
-            {byMonth.map(([m, rs]) => (
+            {byMonth.slice(0, months).map(([m, rs]) => (
               <div key={m}>
                 <p className="mb-2 text-[11px] uppercase tracking-[0.18em] text-muted">{new Date(`${m}-01T12:00:00`).toLocaleDateString(dateLocale(), { month: "long", year: "numeric" })} · {rs.length}</p>
                 <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
@@ -256,6 +260,7 @@ function NewForYou({ d }: { d: FilmData }) {
                 </div>
               </div>
             ))}
+            {byMonth.length > months && <button className="btn-ghost w-full" onClick={() => setMonths(months + 6)}>{T("Later months")}</button>}
           </div>
         ) : <p className="text-sm text-muted">{T("No announced date of this kind yet.")}</p>
       )}
@@ -402,7 +407,7 @@ function PieceCatalogue({ d }: { d: DomainData }) {
   const [cat, setCat] = useState<string | null>(null);
   const [brand, setBrand] = useState<string | null>(null);
   const [sort, setSort] = useState<"match" | "price-up" | "price-down" | "new">("match");
-  const [all, setAll] = useState(false);
+  const [room, setRoom] = useState(24);
   const recs = useRecs(d, { n: 5000, explore: 0, includeListed: true, noCaps: true, diversity: 1, filter: (e) => e.tags.includes("piece") && !!(e.item?.meta?.photo || e.item?.meta?.from_shop) }, "piece-catalogue");
   const { cats, brands } = useMemo(() => {
     const c = new Map<string, number>();
@@ -421,7 +426,7 @@ function PieceCatalogue({ d }: { d: DomainData }) {
   if (sort === "price-up") list = [...list].sort((a, b) => (price(a.entity) ?? 1e12) - (price(b.entity) ?? 1e12));
   if (sort === "price-down") list = [...list].sort((a, b) => (price(b.entity) ?? -1) - (price(a.entity) ?? -1));
   if (sort === "new") list = [...list].sort((a, b) => (b.entity.date ?? "").localeCompare(a.entity.date ?? ""));
-  const shown = all ? list : list.slice(0, 24);
+  const shown = list.slice(0, room);
   return (
     <section data-testid="piece-catalogue">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -429,8 +434,8 @@ function PieceCatalogue({ d }: { d: DomainData }) {
         <span className="text-xs text-muted">{list.length} {T("pieces")} · {brands.length} {T("brands")}</span>
       </div>
       <div className="no-scrollbar -mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4">
-        <button className="chip shrink-0" data-on={!cat} onClick={() => setCat(null)}>{T("All")}</button>
-        {cats.map(([k, n]) => <button key={k} className="chip shrink-0" data-on={cat === k} onClick={() => setCat(cat === k ? null : k)}>{T(PIECE_LABEL[k] ?? k)} <span className="text-muted">{n}</span></button>)}
+        <button className="chip shrink-0" data-on={!cat} aria-pressed={!cat} onClick={() => setCat(null)}>{T("All")}</button>
+        {cats.map(([k, n]) => <button key={k} className="chip shrink-0" data-on={cat === k} aria-pressed={cat === k} onClick={() => setCat(cat === k ? null : k)}>{T(PIECE_LABEL[k] ?? k)} <span className="text-muted">{n}</span></button>)}
       </div>
       <div className="mb-3 flex flex-wrap gap-2">
         <select value={brand ?? ""} onChange={(e) => setBrand(e.target.value || null)} className="chip bg-transparent" aria-label={T("Brand")} data-testid="piece-brand">
@@ -445,7 +450,7 @@ function PieceCatalogue({ d }: { d: DomainData }) {
         </select>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{shown.map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}</div>
-      {list.length > shown.length && <button className="btn-ghost mt-4 w-full" onClick={() => setAll(true)}>{T("Show all {n}", { n: list.length })}</button>}
+      {list.length > shown.length && <button className="btn-ghost mt-4 w-full" onClick={() => setRoom(room + 48)}>{T("Show more ({n} left)", { n: fmtNum(list.length - shown.length) })}</button>}
     </section>
   );
 }
@@ -459,7 +464,7 @@ function Catalogue({ d }: { d: DomainData }) {
   const T = useT();
   const [q, setQ] = useState("");
   const [tag, setTag] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
+  const [room, setRoom] = useState(24);
   const recs = useRecs(d, { n: 600, explore: 0, includeListed: true, includeAnswered: true, noCaps: true, diversity: 1, filter: (e) => e.item?.meta?.kind === "brand" }, "brand-directory");
   const tags = useMemo(() => {
     const c = new Map<string, number>();
@@ -469,7 +474,7 @@ function Catalogue({ d }: { d: DomainData }) {
   if (!recs?.length) return null;
   const n = q.trim().toLowerCase();
   const list = recs.filter((r) => (!n || `${r.entity.title} ${r.entity.subtitle} ${r.entity.tags.join(" ")}`.toLowerCase().includes(n)) && (!tag || r.entity.tags.includes(tag)));
-  const shown = all || n ? list : list.slice(0, 24);
+  const shown = n ? list : list.slice(0, room);
   return (
     <>
       <PieceCatalogue d={d} />
@@ -481,8 +486,8 @@ function Catalogue({ d }: { d: DomainData }) {
         <input value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder={T("Find a brand: Nike, Our Legacy, Arc'teryx…")}
                className="mb-2 w-full rounded-xl border border-line bg-panel px-4 py-2.5 text-sm outline-none focus:border-accent" />
         <div className="no-scrollbar -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4">
-          <button className="chip shrink-0 text-xs" data-on={!tag} onClick={() => setTag(null)}>{T("All")}</button>
-          {tags.map((t) => <button key={t} className="chip shrink-0 text-xs" data-on={tag === t} onClick={() => setTag(tag === t ? null : t)}>{T(t)}</button>)}
+          <button className="chip shrink-0 text-xs" data-on={!tag} aria-pressed={!tag} onClick={() => setTag(null)}>{T("All")}</button>
+          {tags.map((t) => <button key={t} className="chip shrink-0 text-xs" data-on={tag === t} aria-pressed={tag === t} onClick={() => setTag(tag === t ? null : t)}>{tagName(t, T.lang)}</button>)}
         </div>
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map(({ entity: e, p }) => {
@@ -502,7 +507,7 @@ function Catalogue({ d }: { d: DomainData }) {
             );
           })}
         </ul>
-        {!all && !n && list.length > shown.length && <button className="btn-ghost mt-4 w-full" onClick={() => setAll(true)}>{T("Show all {n}", { n: list.length })}</button>}
+        {!n && list.length > shown.length && <button className="btn-ghost mt-4 w-full" onClick={() => setRoom(room + 48)}>{T("Show more ({n} left)", { n: fmtNum(list.length - shown.length) })}</button>}
       </section>
     </>
   );
@@ -546,11 +551,12 @@ function ContinueRow({ films }: { films: FilmData }) {
   const feedback = useStore((s) => s.feedback);
   const progress = useStore((s) => s.progress);
   const watching = Object.values(lists).filter((l) => l.status === "watching" && l.domain === "films");
+  const nexts = sagaNext(films, getState());
   const sagas = films.collections
     .map((c) => {
       const keys = c.items.map((id) => `films:${id}`);
       const seen = keys.filter((k) => isDone(feedback[k]?.action));
-      const next = keys.find((k) => !seen.includes(k) && feedback[k]?.action !== "never");
+      const next = keys.find((k) => nexts.has(k));
       return { c, seen: seen.length, total: keys.length, next };
     })
     .filter((x) => x.seen > 0 && x.next);

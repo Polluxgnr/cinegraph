@@ -132,7 +132,7 @@ export default function Playlists() {
         </section>
       )}
       {pl && d && <Analysis pl={pl} d={d} />}
-      {!pl && <FreshReleases />}
+      {!pl && <FreshReleases d={d} />}
     </div>
   );
 }

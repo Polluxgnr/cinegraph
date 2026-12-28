@@ -15,6 +15,7 @@ const NAMES = /lib\/(sports|groups|travel)\.ts:/;
 const TABLES = new Set(["DOMAINS", "SEEN_DEFAULT", "MAIN", "GLOBAL", "MOODS", "HINT", "HERO", "LINK_LABEL", "LABEL", "NOT_FOR_ME", "SHORT", "METHODS", "FILTERS", "PILL"]);
 const TRANSLATORS = new Set(["T", "t", "tr", "translate"]);
 const SHOWN = new Set(["title", "hint", "placeholder", "aria-label", "label", "text", "cta", "yes", "sub", "caption"]);
+const PROPS = new Set(["label", "short", "seen", "unseen", "title", "sub", "brings", "name", "cta", "text", "hint", "yes", "no"]);
 const MESSAGES = /^(set(Msg|Err|Error|Note|Status|Portrait)|say|notify|toast|alert|confirm|prompt)$/;
 // the same in French, names, units and examples
 const SAME = /^(TMDB|AlloCiné|SensCritique|JustWatch|Marmiton|Wikivoyage|OpenStreetMap|Grailed|Vinted|TikTok|TheMealDB|Cine|Graph|Genius|Stays|Album|EP|Google Cloud|YouTube Data API v|gist|sk-ant-…|ghp_…|HR|YouTube and YouTube Music|Claude \(AI\)|Wikipedia \(CC BY-SA\)|Spotify:|Spotify Client ID|Google Client ID|IMDb|IMDB|MovieLens|Letterboxd|Netflix|Spotify|YouTube|Deezer|GitHub|Gist|Pinterest|Instagram|Obsidian|Google|Claude|Anthropic|Agora|CineGraph|Bandsintown|ESPN|Wikidata|Wikipedia|OK|CSV|JSON|RSS|km|kg|min|cm|vs|W\/kg|s|h|x|k|n|j|PNG|SVG|FR|EN|URL)$/i;
@@ -63,7 +64,7 @@ for (const file of files) {
       // property names like `label:` aren't text, values are
       if (!(ts.isPropertyAssignment(node.parent) && node.parent.name === node)) key(node);
     }
-    if (ts.isPropertyAssignment(node) && ["label", "short", "seen", "unseen", "title", "sub", "brings", "name"].includes(node.name.getText()) && ts.isStringLiteral(node.initializer) && !(/replay|dossier|io\.ts/.test(file)) && /\s|[A-Z]/.test(node.initializer.text)) key(node.initializer);
+    if (ts.isPropertyAssignment(node) && PROPS.has(node.name.getText()) && !(/replay|dossier|io\.ts/.test(file))) texts(node.initializer).filter((n) => literal(n) && /\s|[A-Z]/.test(n.text)).forEach(key);
     ts.forEachChild(node, (c) => visit(c, table));
   };
   visit(sf, false);

@@ -9,9 +9,10 @@ import Match from "@/components/Match";
 import { DOMAIN } from "@/lib/domains";
 import { answer } from "@/lib/engine/learn";
 import type { Pick } from "@/lib/lastPicks";
-import { type Action, setList, useStore } from "@/lib/store";
+import { type Action, forgetAnswer, setList, useStore } from "@/lib/store";
 import { fmtRuntime, itemFacts } from "@/lib/text";
 import { tilt } from "@/lib/tilt";
+import { toast } from "@/lib/toast";
 import { streamsOn } from "@/lib/watch";
 
 export function detailHref(key: string) {
@@ -32,6 +33,13 @@ export default function RecCard({ r, showWhy = true }: { r: Pick; showWhy?: bool
     : [e.subtitle, ...itemFacts(e)];
   const streams = f ? streamsOn(f, platforms) : [];
 
+  const list = () => (listed ? setList(e.key, e.domain, null) : answer(e.key, e.domain, "want", { source: "card" }));
+  const reject = (a: Action, chip?: string) => {
+    void answer(e.key, e.domain, a, { source: "card", chips: chip ? [chip] : undefined });
+    setWhy(false);
+    toast(T(a === "later" ? "“{title}” is put aside for now" : "“{title}” won't come up again", { title: e.title }), { label: T("Undo"), run: () => forgetAnswer(e.key) });
+  };
+
   if (answered === "never" || answered === "disliked" || answered === "dropped") return null;
   if (f) {
     // Films & series: poster first, text kept to a title and one line
@@ -43,14 +51,14 @@ export default function RecCard({ r, showWhy = true }: { r: Pick; showWhy?: bool
             <EntityImage e={e} aspect="2/3" className="transition duration-500 group-hover:scale-[1.04]" />
             <span className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/80 to-transparent" />
             {streams.length > 0 && <span className="absolute bottom-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] text-white">{streams[0]}</span>}
-            {r.explore && <span className="absolute left-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] text-unseen">{T("New for you")}</span>}
+            {r.explore && <span className="absolute left-2 top-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] text-white">{T("New for you")}</span>}
           </Link>
-          <div className="absolute right-1.5 top-1.5 flex gap-1 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
-            <button onClick={() => (listed ? setList(e.key, e.domain, null) : answer(e.key, e.domain, "want", { source: "card" }))}
-                    className={`grid h-8 w-8 place-items-center rounded-full text-sm backdrop-blur ${listed ? "bg-accent text-bg" : "bg-black/60 text-white hover:bg-black/80"}`}
+          <div className="absolute right-1.5 top-1.5 flex gap-1 transition pointer-fine:md:opacity-0 pointer-fine:md:group-hover:opacity-100 pointer-fine:md:group-focus-within:opacity-100">
+            <button onClick={list}
+                    className={`grid h-8 w-8 place-items-center pointer-coarse:h-10 pointer-coarse:w-10 rounded-full text-sm backdrop-blur ${listed ? "bg-accent text-bg" : "bg-black/60 text-white hover:bg-black/80"}`}
                     aria-label={listed ? T("Remove from my list") : T("Add to my list")} title={listed ? T("On my list") : T("Add to my list")}>{listed ? "✓" : "+"}</button>
             <button onClick={() => setWhy(!why)} aria-expanded={why} aria-label={T("Not for me")} title={T("Not for me")}
-                    className="grid h-8 w-8 place-items-center rounded-full bg-black/60 text-sm text-white backdrop-blur hover:bg-black/80">✕</button>
+                    className="grid h-8 w-8 place-items-center pointer-coarse:h-10 pointer-coarse:w-10 rounded-full bg-black/60 text-sm text-white backdrop-blur hover:bg-black/80">✕</button>
           </div>
         </div>
         <div className="min-w-0 px-0.5">
@@ -60,7 +68,7 @@ export default function RecCard({ r, showWhy = true }: { r: Pick; showWhy?: bool
             {f.y ? `  ·  ${f.y}` : ""}{f.k === "tv" ? T("  ·  Series") : f.rt ? `  ·  ${fmtRuntime(f.rt)}` : ""}
           </p>
           {showWhy && <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-muted">{r.why}</p>}
-          {why && <NotForMe onPick={(a, chip) => answer(e.key, e.domain, a, { source: "card", chips: chip ? [chip] : undefined })} film />}
+          {why && <NotForMe onPick={reject} film />}
         </div>
       </article>
     );
@@ -69,9 +77,9 @@ export default function RecCard({ r, showWhy = true }: { r: Pick; showWhy?: bool
     <article className="group card flex flex-col overflow-hidden">
       <Link href={detailHref(e.key)} className="tilt relative block overflow-hidden" {...tilt}>
         <EntityImage e={e} aspect={cfg?.aspect ?? "2/3"} className="transition duration-500 group-hover:scale-[1.03]" />
-        {r.explore && <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] uppercase tracking-wider text-unseen">{T("exploring")}</span>}
+        {r.explore && <span className="absolute left-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] text-white">{T("New for you")}</span>}
         {streams.length > 0 && (
-          <span className="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-0.5 text-[11px] text-ink">{streams.join(" · ")}</span>
+          <span className="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-0.5 text-[11px] text-white">{streams.join(" · ")}</span>
         )}
       </Link>
       <div className="flex flex-1 flex-col gap-1.5 p-3">
@@ -83,17 +91,17 @@ export default function RecCard({ r, showWhy = true }: { r: Pick; showWhy?: bool
         {showWhy && <p className="line-clamp-3 text-[13px] leading-snug text-ink/85">{r.why}</p>}
         <div className="mt-auto flex gap-2 pt-1">
           <button
-            onClick={() => (listed ? setList(e.key, e.domain, null) : answer(e.key, e.domain, "want", { source: "card" }))}
+            onClick={list}
             className="btn-ghost flex-1 whitespace-nowrap px-2 py-1.5 text-xs"
             title={listed ? T("Remove from my list") : T("Add to my list")}
           >
             {listed ? T("✓ Listed") : T("+ List")}
           </button>
-          <button onClick={() => setWhy(!why)} className="btn-ghost px-2 py-1.5 text-xs text-muted" title={T("Not for me")} aria-expanded={why}>
+          <button onClick={() => setWhy(!why)} className="btn-ghost min-w-10 px-2 py-1.5 text-xs text-muted" title={T("Not for me")} aria-label={T("Not for me")} aria-expanded={why}>
             ✕
           </button>
         </div>
-        {why && <NotForMe onPick={(a, chip) => answer(e.key, e.domain, a, { source: "card", chips: chip ? [chip] : undefined })} film={!!f} />}
+        {why && <NotForMe onPick={reject} film={!!f} />}
       </div>
     </article>
   );

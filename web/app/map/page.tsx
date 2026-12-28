@@ -60,9 +60,9 @@ export default function TipsMap() {
       </header>
 
       <div className="flex flex-wrap gap-1.5" data-testid="tip-filters">
-        <button className="chip text-xs" data-on={!cat} onClick={() => setCat(null)}>{T("All")} · {tips.length}</button>
+        <button className="chip text-xs" data-on={!cat} aria-pressed={!cat} onClick={() => setCat(null)}>{T("All")} · {tips.length}</button>
         {TIP_CATEGORIES.map(([id, label, emoji]) => (
-          <button key={id} className="chip text-xs" data-on={cat === id} onClick={() => setCat(cat === id ? null : id)}>{emoji} {T(label)}{counts[id] ? ` · ${counts[id]}` : ""}</button>
+          <button key={id} className="chip text-xs" data-on={cat === id} aria-pressed={cat === id} onClick={() => setCat(cat === id ? null : id)}>{emoji} {T(label)}{counts[id] ? ` · ${counts[id]}` : ""}</button>
         ))}
       </div>
 

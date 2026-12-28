@@ -2,7 +2,7 @@
 
 import { useT } from "@/lib/i18n";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DOMAIN } from "@/lib/domains";
 import type { Action } from "@/lib/store";
 import type { Entity } from "@/lib/types";
@@ -50,6 +50,17 @@ export default function AnswerPanel({
   const [chips, setChips] = useState<string[]>([]);
   const reactions = e.film?.chips ?? [];
 
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!dense) return;
+    const press = (ev: KeyboardEvent) => {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey || !/^[1-9]$/.test(ev.key) || (ev.target as HTMLElement)?.closest?.("input, textarea, select, dialog, [contenteditable]")) return;
+      box.current?.querySelector<HTMLButtonElement>(`[data-key="${ev.key}"]`)?.click();
+    };
+    window.addEventListener("keydown", press);
+    return () => window.removeEventListener("keydown", press);
+  }, [dense]);
+
   const btn = (a: Action, label: string, k: number) => (
     <button
       key={a}
@@ -59,6 +70,7 @@ export default function AnswerPanel({
         setStep(cfg?.singleStep ? "seen" : "ask");
       }}
       className={`rounded-xl border bg-panel font-medium transition hover:bg-panel-2 active:scale-95 ${dense ? "px-1.5 py-2 text-[13px] leading-tight md:px-3 md:py-2.5 md:text-sm" : "px-3 py-2.5 text-sm"} ${TONE[a] ?? ""}`}
+      data-key={k}
       title={dense ? T("Key {n}", { n: k }) : undefined}
     >
       {dense && label.length > 11 ? (
@@ -73,11 +85,11 @@ export default function AnswerPanel({
   if (!cfg) return null;
   if (step === "ask") {
     return (
-      <div className={`grid grid-cols-2 gap-2 ${compact ? "" : "text-base"}`}>
-        <button onClick={() => setStep("seen")} className={`rounded-xl border border-like/40 bg-panel font-semibold text-like hover:bg-panel-2 active:scale-95 ${dense ? "py-2.5 md:py-3" : "py-3"}`}>
+      <div ref={box} className={`grid grid-cols-2 gap-2 ${compact ? "" : "text-base"}`}>
+        <button data-key={1} title={dense ? T("Key {n}", { n: 1 }) : undefined} onClick={() => setStep("seen")} className={`rounded-xl border border-like/40 bg-panel font-semibold text-like hover:bg-panel-2 active:scale-95 ${dense ? "py-2.5 md:py-3" : "py-3"}`}>
           {T(cfg.seen)}
         </button>
-        <button onClick={() => setStep("unseen")} className={`rounded-xl border border-unseen/40 bg-panel font-semibold text-unseen hover:bg-panel-2 active:scale-95 ${dense ? "py-2.5 md:py-3" : "py-3"}`}>
+        <button data-key={2} title={dense ? T("Key {n}", { n: 2 }) : undefined} onClick={() => setStep("unseen")} className={`rounded-xl border border-unseen/40 bg-panel font-semibold text-unseen hover:bg-panel-2 active:scale-95 ${dense ? "py-2.5 md:py-3" : "py-3"}`}>
           {T(cfg.unseen)}
         </button>
       </div>
@@ -85,14 +97,14 @@ export default function AnswerPanel({
   }
   const actions = step === "seen" ? cfg.seenActions : cfg.unseenActions;
   return (
-    <div className="space-y-2">
+    <div ref={box} className="space-y-2">
       {step === "seen" && reactions.length > 0 && (
         <div className={dense ? "no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 md:flex-wrap" : "flex flex-wrap gap-1.5"}>
           {reactions.map((c) => (
             <button
               key={c}
               className="chip text-xs"
-              data-on={chips.includes(c)}
+              data-on={chips.includes(c)} aria-pressed={chips.includes(c)}
               onClick={() => setChips((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]))}
             >
               {T(c)}
@@ -102,7 +114,7 @@ export default function AnswerPanel({
       )}
       <div className={`grid ${dense ? "gap-1.5 md:gap-2" : "gap-2"} ${actions.length > 4 ? (dense ? "grid-cols-4 md:grid-cols-3" : "grid-cols-3") : actions.length === 4 && dense ? "grid-cols-4 md:grid-cols-2" : "grid-cols-2"}`}>{actions.map(([a, l], i) => btn(a, l, i + 1))}</div>
       {!cfg.singleStep && (
-        <button className="text-xs text-muted hover:text-ink" onClick={() => setStep("ask")}>
+        <button className="min-h-10 px-2 text-xs text-muted hover:text-ink" onClick={() => setStep("ask")}>
           {T("← back")}</button>
       )}
     </div>

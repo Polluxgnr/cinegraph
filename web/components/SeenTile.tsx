@@ -37,7 +37,7 @@ export default function SeenTile({ e, note, current = false, verdicts = true, on
               className={`relative block w-full overflow-hidden rounded-lg ring-1 transition active:scale-[0.97] ${seen ? "ring-2 ring-like" : current ? "ring-accent" : "ring-line hover:ring-ink/50"} ${out ? "" : "opacity-40"}`}>
         <EntityImage e={e} aspect="2/3" />
         {seen && <span className="absolute inset-0 bg-bg/45" />}
-        {seen && <span aria-hidden className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-like text-sm font-bold text-black">✓</span>}
+        {seen && <span aria-hidden className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-like text-sm font-bold text-on-accent">✓</span>}
       </button>
       {seen && verdicts ? (
         <div className="mt-1.5"><Verdicts k={e.key} domain={e.domain} action={action} /></div>

@@ -88,7 +88,7 @@ function Competitions({ current, onPick }: { current: string; onPick: (id: strin
           <div key={s.id} className="flex gap-2">
             <span className="w-28 shrink-0 pt-1 text-xs text-muted">{s.icon} {T(s.label)}</span>
             <div className="flex flex-wrap gap-1.5">
-              {ls.map((l) => <button key={l.id} className="chip text-xs" data-on={l.id === current} onClick={() => onPick(l.id)}>{l.label}</button>)}
+              {ls.map((l) => <button key={l.id} className="chip text-xs" data-on={l.id === current} aria-pressed={l.id === current} onClick={() => onPick(l.id)}>{l.label}</button>)}
             </div>
           </div>
         ))}
@@ -134,7 +134,7 @@ function Calendar({ league, mine }: { league: League; mine: string[] }) {
           const ms = byDay.get(k) ?? [];
           const fav = ms.some((m) => m.sides.some((s) => mine.includes(s.name)));
           return (
-            <button key={k} onClick={() => setDay(k)} disabled={!ms.length} data-on={sel === k}
+            <button key={k} onClick={() => setDay(k)} disabled={!ms.length} data-on={sel === k} aria-pressed={sel === k}
                     className={`min-h-14 rounded-lg border p-1 text-left text-[11px] transition disabled:opacity-40 ${sel === k ? "border-accent bg-accent/10" : "border-line/60 hover:border-accent"} ${k === today ? "ring-1 ring-accent/60" : ""}`}>
               <span className="block font-medium tabular-nums">{d}</span>
               {ms.length > 0 && <span className={`mt-0.5 block truncate ${fav ? "text-accent" : "text-muted"}`}>{fav ? "★ " : ""}{ms.length} {ms.length > 1 ? T("events") : T("event")}</span>}
@@ -176,7 +176,7 @@ function Matches({ league, past, mine }: { league: League; past: boolean; mine: 
   if (!data) return <div className="space-y-2">{Array.from({ length: 4 }, (_, i) => <div key={i} className="card h-20 animate-pulse" />)}</div>;
   return (
     <div className="space-y-4">
-      {mine.length > 0 && <button className="chip text-xs" data-on={onlyMine} onClick={() => setOnlyMine(!onlyMine)}>★ {T("My teams")}</button>}
+      {mine.length > 0 && <button className="chip text-xs" data-on={onlyMine} aria-pressed={onlyMine} onClick={() => setOnlyMine(!onlyMine)}>★ {T("My teams")}</button>}
       {!byDay.length && <p className="text-sm text-muted">{past ? T("No results in the last 7 days.") : T("No fixtures in the next 2 weeks.")}</p>}
       {byDay.map(([day, ms]) => (
         <section key={day} className="space-y-2">
@@ -207,8 +207,8 @@ function MatchCard({ m, mine, delay, league }: { m: Match; mine: string[]; delay
             {/* eslint-disable-next-line @next/next/no-img-element -- team logo / flag */}
             {s.logo ? <img src={s.logo} alt="" className="h-5 w-5 object-contain" loading="lazy" /> : <span className="h-5 w-5" />}
             <MaybeLink href={sideHref(league, s)} className="min-w-0 flex-1 truncate">{s.name}</MaybeLink>
-            <button className={`text-xs ${mine.includes(s.name) ? "text-accent" : "text-muted/50 hover:text-accent"}`} onClick={() => toggleTeam(s.name)}
-                    aria-label={mine.includes(s.name) ? T("Unfollow") : T("Follow")} title={mine.includes(s.name) ? T("Unfollow") : T("Follow")}>★</button>
+            <button className={`-my-1 grid h-8 w-8 shrink-0 place-items-center text-sm pointer-coarse:h-10 pointer-coarse:w-10 ${mine.includes(s.name) ? "text-accent" : "text-muted hover:text-accent"}`} onClick={() => toggleTeam(s.name)}
+                    aria-label={mine.includes(s.name) ? T("Unfollow") : T("Follow")} title={mine.includes(s.name) ? T("Unfollow") : T("Follow")} aria-pressed={mine.includes(s.name)}>{mine.includes(s.name) ? "★" : "☆"}</button>
             {s.score && m.state !== "pre" && <span className="w-16 text-right font-display text-lg tabular-nums">{s.score}</span>}
           </li>
         ))}
@@ -231,8 +231,8 @@ function MatchCard({ m, mine, delay, league }: { m: Match; mine: string[]; delay
 
 function Standings({ league, mine }: { league: League; mine: string[] }) {
   const T = useT();
-  const { data, err } = useLoad<Table[]>(() => standings(league));
-  if (err) return <p className="card p-4 text-sm text-muted">{T("No table for this competition (cups, tournaments and races are listed under Results).")}</p>;
+  const { data, err, retry } = useLoad<Table[]>(() => standings(league));
+  if (err) return <Unavailable err={err} retry={retry} />;
   if (!data) return <div className="card h-96 animate-pulse" />;
   if (!data.length) return <p className="text-sm text-muted">{T("No table for this competition (cups, tournaments and races are listed under Results).")}</p>;
   return (
@@ -297,8 +297,8 @@ function Injuries({ league, mine }: { league: League; mine: string[] }) {
   return (
     <div className="space-y-3">
       <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
-        <button className="chip shrink-0 text-xs" data-on={!team} onClick={() => setTeam(null)}>{T("All")}</button>
-        {teams.map((x) => <button key={x} className="chip shrink-0 text-xs" data-on={team === x} onClick={() => setTeam(team === x ? null : x)}>{mine.includes(x) ? "★ " : ""}{x}</button>)}
+        <button className="chip shrink-0 text-xs" data-on={!team} aria-pressed={!team} onClick={() => setTeam(null)}>{T("All")}</button>
+        {teams.map((x) => <button key={x} className="chip shrink-0 text-xs" data-on={team === x} aria-pressed={team === x} onClick={() => setTeam(team === x ? null : x)}>{mine.includes(x) ? "★ " : ""}{x}</button>)}
       </div>
       <ul className="divide-y divide-line/50">
         {shown.map((x, i) => (

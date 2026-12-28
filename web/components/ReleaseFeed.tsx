@@ -6,6 +6,7 @@ import EntityImage from "@/components/EntityImage";
 import { detailHref } from "@/components/RecCard";
 import type { FilmData } from "@/lib/data";
 import { arrange, buildFeed, type FeedItem, loadUpcoming, type Reason, type Upcoming } from "@/lib/feed";
+import { daysUntil } from "@/lib/format";
 import { useT, dateLocale } from "@/lib/i18n";
 import { getState, setList, useStore } from "@/lib/store";
 import { useTaste } from "@/lib/useRecs";
@@ -59,7 +60,7 @@ function Card({ x, now, T }: { x: FeedItem; now: number; T: Tr }) {
       <div className="relative overflow-hidden rounded-xl ring-1 ring-line/70">
         <Link href={detailHref(x.e.key)}><EntityImage e={x.e} aspect="2/3" /></Link>
         <button onClick={() => setList(x.e.key, "films", listed ? null : "want")} aria-pressed={listed} aria-label={listed ? T("Remove from my list") : T("Add to my list")}
-                className={`absolute right-1.5 top-1.5 grid h-8 w-8 place-items-center rounded-full text-sm backdrop-blur ${listed ? "bg-accent text-bg" : "bg-black/60 text-white hover:bg-black/80"}`}>{listed ? "✓" : "+"}</button>
+                className={`absolute right-1.5 top-1.5 grid h-8 w-8 place-items-center pointer-coarse:h-10 pointer-coarse:w-10 rounded-full text-sm backdrop-blur ${listed ? "bg-accent text-bg" : "bg-black/60 text-white hover:bg-black/80"}`}>{listed ? "✓" : "+"}</button>
       </div>
       <p className="text-xs font-medium text-accent">{when(x, now, T)}</p>
       <Link href={detailHref(x.e.key)} className="line-clamp-2 text-sm font-medium leading-snug hover:text-accent">{x.e.title}</Link>
@@ -71,7 +72,7 @@ function Card({ x, now, T }: { x: FeedItem; now: number; T: Tr }) {
 function when(x: FeedItem, now: number, T: Tr): string {
   if (!x.date) return T("No date yet");
   const at = Date.parse(x.date);
-  const days = Math.ceil((at - now) / 864e5);
+  const days = daysUntil(x.date, now);
   if (days <= 0) return T("Out {date}", { date: new Date(at).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" }) });
   if (days === 1) return T("tomorrow");
   if (days < 45) return T("in {n} days", { n: days });

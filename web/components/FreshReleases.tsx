@@ -4,7 +4,10 @@ import { motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { type DzAlbum, dzAlbums, dzSearchArtist } from "@/lib/deezer";
 import { useT } from "@/lib/i18n";
-import { useStore } from "@/lib/store";
+import type { DomainData } from "@/lib/data";
+import { fmtDate } from "@/lib/format";
+import { getState, useStore } from "@/lib/store";
+import { useTaste } from "@/lib/useRecs";
 
 interface Fresh extends DzAlbum { artist: string }
 
@@ -12,11 +15,16 @@ interface Fresh extends DzAlbum { artist: string }
  * New releases from the artists you actually listen to (Spotify top artists, else the artists you loved here),
  * found live on Deezer's public API: albums, EPs and singles out in the last 90 days, newest first.
  */
-export default function FreshReleases() {
+export default function FreshReleases({ d }: { d?: DomainData | null }) {
   const T = useT();
   const spotify = useStore((s) => s.spotify?.topArtists);
-  const loved = useStore((s) => Object.values(s.feedback).filter((f) => f.domain === "music" && (f.action === "loved" || f.action === "fav" || f.action === "liked")).length);
-  const names = useMemo(() => (spotify ?? []).slice(0, 24).map((a) => a.name), [spotify]);
+  const version = useTaste();
+  const names = useMemo(() => {
+    if (spotify?.length) return spotify.slice(0, 24).map((a) => a.name);
+    const loved = Object.values(getState().feedback).filter((f) => f.domain === "music" && ["fav", "loved", "liked"].includes(f.action)).sort((a, b) => b.at - a.at);
+    return loved.flatMap((f) => { const row = d?.index.get(f.key); return row == null ? [] : [d!.entities[row].title]; }).slice(0, 24);
+  }, [spotify, d, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = names.join("|");
   const [items, setItems] = useState<Fresh[] | null>(null);
   const [done, setDone] = useState(0);
 
@@ -44,13 +52,13 @@ export default function FreshReleases() {
     return () => {
       live = false;
     };
-  }, [names]);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!names.length) {
     return (
       <section className="card space-y-1 p-4 text-sm text-muted">
         <h2 className="font-display text-2xl text-ink">{T("New from your artists")}</h2>
-        <p>{loved ? T("Connect Spotify to follow releases from the artists you actually listen to.") : T("Connect Spotify, or love a few artists, to follow their new releases here.")}</p>
+        <p>{T("Connect Spotify, or love a few artists, to follow their new releases here.")}</p>
       </section>
     );
   }
@@ -69,7 +77,7 @@ export default function FreshReleases() {
             {x.cover_medium && <img src={x.cover_medium} alt={x.title} loading="lazy" className="aspect-square w-full object-cover transition duration-500 group-hover:scale-105" />}
             <div className="p-2.5">
               <p className="line-clamp-1 text-sm font-medium group-hover:text-accent">{x.title}</p>
-              <p className="line-clamp-1 text-xs text-muted">{x.artist} · {T(x.record_type === "single" ? "Single" : x.record_type === "ep" ? "EP" : "Album")} · {x.release_date}</p>
+              <p className="line-clamp-1 text-xs text-muted">{x.artist} · {T(x.record_type === "single" ? "Single" : x.record_type === "ep" ? "EP" : "Album")} · {x.release_date && fmtDate(x.release_date)}</p>
             </div>
           </motion.a>
         ))}

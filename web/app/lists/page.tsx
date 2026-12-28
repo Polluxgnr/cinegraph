@@ -115,16 +115,16 @@ export default function Lists() {
       </header>
       <div className="flex flex-wrap gap-1.5">
         {([["want", dom === "films" ? "Watchlist" : "Saved"], ["watching", "In progress"], ...(space === "films" ? [["library", "Library"], ["sagas", "Sagas"]] : []), ["loved", "Loved"], ["history", "Diary"]] as [Tab, string][]).map(([t, l]) => (
-          <button key={t} className="chip" data-on={tab === t} onClick={() => setTab(t)}>{T(l)}{tabCount(t) ? <span className="ml-1 text-muted">{tabCount(t)}</span> : null}</button>
+          <button key={t} className="chip" data-on={tab === t} aria-pressed={tab === t} onClick={() => setTab(t)}>{T(l)}{tabCount(t) ? <span className="ml-1 text-muted">{tabCount(t)}</span> : null}</button>
         ))}
       </div>
       {tab === "sagas" && <SagasPanel embedded />}
       {tab === "library" && <LibraryPanel />}
       {!PANELS.has(tab) && rows.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" data-testid="list-spaces">
-          <button className="chip text-xs" data-on={dom === "all"} onClick={() => setPicked("all")}>{T("All")} <span className="text-muted">{rows.length}</span></button>
+          <button className="chip text-xs" data-on={dom === "all"} aria-pressed={dom === "all"} onClick={() => setPicked("all")}>{T("All")} <span className="text-muted">{rows.length}</span></button>
           {Object.entries(perSpace).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
-            <button key={k} className="chip text-xs" data-on={dom === k} onClick={() => setPicked(k)}>{DOMAIN[k]?.emoji} {T(DOMAIN[k]?.short ?? k)} <span className="text-muted">{n}</span></button>
+            <button key={k} className="chip text-xs" data-on={dom === k} aria-pressed={dom === k} onClick={() => setPicked(k)}>{DOMAIN[k]?.emoji} {T(DOMAIN[k]?.short ?? k)} <span className="text-muted">{n}</span></button>
           ))}
           <input value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder={T("Find in my list")}
                  className="ml-auto min-w-40 rounded-lg border border-line bg-panel px-3 py-1 text-sm outline-none focus:border-accent" />

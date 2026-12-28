@@ -28,7 +28,7 @@ export default function SagasPanel({ embedded = false }: { embedded?: boolean })
     <div className="space-y-5" data-testid="sagas">
       {!embedded && <h1 className="font-display text-4xl md:text-5xl">{T("Sagas")}</h1>}
       <div className="flex flex-wrap items-center gap-1.5">
-        {FILTERS.map(([k, l]) => <button key={k} className="chip" data-on={state === k} onClick={() => { setState(k); setN(PAGE); }}>{T(l)}</button>)}
+        {FILTERS.map(([k, l]) => <button key={k} className="chip" data-on={state === k} aria-pressed={state === k} onClick={() => { setState(k); setN(PAGE); }}>{T(l)}</button>)}
         <input value={q} onChange={(e) => { setQ(e.target.value); setN(PAGE); }} type="search" placeholder={T("Search a saga or a title…")} aria-label={T("Search a saga or a title…")}
                className="ml-auto w-full rounded-lg border border-line bg-panel px-3 py-1.5 text-sm outline-none focus:border-accent sm:w-64" />
       </div>
