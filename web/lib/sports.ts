@@ -1,4 +1,5 @@
-/**
+
+import { t } from "./i18n";/**
  * Sports: results, fixtures, standings, news and injuries, live from ESPN's public JSON (CORS-enabled, no key).
  * One parser for every sport: an event has competitions (a match, a race, a tennis draw's matches), each with
  * competitors (teams, players or drivers). Sports ESPN doesn't cover (surf, climbing…) link to their official sites.
@@ -191,7 +192,7 @@ export async function eventDetail(l: League, eventId: string, date?: string): Pr
     const parts = parseEvents(l, [ev], true).sort((x, y) => x.date.localeCompare(y.date));
     return { id: String(ev.id), name: ev.name ?? ev.shortName ?? "", date: ev.date, venue: ev.venues?.[0]?.fullName ?? parts[0]?.venue, link: parts[0]?.link, parts };
   }
-  throw new Error("event not found");
+  throw new Error(t("event not found"));
 }
 
 export interface Row { id?: string; athlete?: boolean; rank: number; team: string; logo?: string; played?: string; won?: string; drawn?: string; lost?: string; diff?: string; points?: string; note?: string }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale, tagName } from "@/lib/i18n";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -14,6 +14,8 @@ import ModelQuality from "@/components/ModelQuality";
 import MyScore from "@/components/MyScore";
 import ProfileSwitcher from "@/components/ProfileSwitcher";
 import { getState, useLoaded, useStore } from "@/lib/store";
+import { fmtNum, fmtPct } from "@/lib/format";
+import { SIGNALS } from "@/lib/engine/signals";
 
 /** "Understand my tastes": per-domain portrait, taste axes, what the model learned, accuracy. */
 export default function Me() {
@@ -46,9 +48,9 @@ export default function Me() {
     try {
       const facts = sums.map((s) => `${DOMAIN[s.domain]?.label}: ${summaryText(s)} Loved ${s.loved}. Liked tags: ${s.likedTags.map(([t]) => t).join(", ")}. Disliked: ${s.dislikedTags.map(([t]) => t).join(", ")}.`).join("\n");
       const music = spotify ? `\nSpotify top artists: ${spotify.topArtists.slice(0, 20).map((a) => a.name).join(", ")}` : "";
-      setPortrait((await tastePortrait(facts + music)) ?? "No answer from the model.");
+      setPortrait((await tastePortrait(facts + music)) ?? T("No answer from the model."));
     } catch (e) {
-      setPortrait(`Error: ${(e as Error).message}`);
+      setPortrait(T("Error: {why}", { why: (e as Error).message }));
     } finally {
       setBusy(false);
     }
@@ -59,7 +61,7 @@ export default function Me() {
       <header className="relative">
         <div className="mb-3 w-56 md:absolute md:right-0 md:top-0 md:mb-0"><ProfileSwitcher compact /></div>
         <h1 className="font-display text-4xl md:text-6xl">{T("My taste")}</h1>
-        <p className="text-sm text-muted">{total} {T("answer")}{total === 1 ? "" : "s"} {T("so far across")}{" "}{sums.length} {T("area")}{sums.length === 1 ? "" : "s"}{T(". Everything here updates with each answer.")}</p>
+        <p className="text-sm text-muted">{T(total === 1 ? "{n} answer" : "{n} answers", { n: fmtNum(total) })}. {T("Everything here updates with each answer.")}</p>
       </header>
 
       <MyScore />
@@ -85,14 +87,14 @@ export default function Me() {
       {spotify && (
         <section className="card p-5">
           <h2 className="font-display text-2xl">{T("🎧 From Spotify")}</h2>
-          <p className="mb-3 text-xs text-muted">{T("Imported")}{" "}{new Date(spotify.connectedAt).toLocaleDateString("fr-FR")}</p>
+          <p className="mb-3 text-xs text-muted">{T("Imported")}{" "}{new Date(spotify.connectedAt).toLocaleDateString(dateLocale())}</p>
           <div className="flex flex-wrap gap-1.5">{spotify.topArtists.slice(0, 30).map((a) => <a key={a.name} href={a.url} target="_blank" rel="noreferrer" className="chip text-xs">{a.name}</a>)}</div>
           <h3 className="mt-4 text-sm text-muted">{T("Playlists")}</h3>
           <ul className="mt-1 grid gap-1 text-sm sm:grid-cols-2">{spotify.playlists.map((p) => <li key={p.name}><a href={p.url} target="_blank" rel="noreferrer" className="hover:text-accent">{p.name}</a> <span className="text-xs text-muted">{p.tracks} {T("tracks")}</span></li>)}</ul>
         </section>
       )}
       {!sums.length && loaded && (
-        <div className="flex flex-wrap gap-2">{DOMAINS.map((d) => <Link key={d.name} className="btn-ghost" href={`/swipe/?d=${d.name}`}>{d.emoji} {T(d.name === "films" ? "Rate" : "Swipe")}{" "}{d.short}</Link>)}</div>
+        <div className="flex flex-wrap gap-2">{DOMAINS.map((d) => <Link key={d.name} className="btn-ghost" href={`/swipe/?d=${d.name}`}>{d.emoji} {T(d.name === "films" ? "Rate" : "Swipe")}{" "}{T(d.short)}</Link>)}</div>
       )}
     </div>
   );
@@ -104,7 +106,7 @@ function Bars({ items, neg = false }: { items: [string, number][]; neg?: boolean
     <ul className="space-y-1">
       {items.map(([k, v]) => (
         <li key={k} className="grid grid-cols-[1fr_2fr] items-center gap-2 text-xs">
-          <span className="truncate">{k}</span>
+          <span className="truncate">{tagName(k)}</span>
           <span className="h-1.5 rounded-full bg-panel-2"><span className={`block h-full rounded-full ${neg ? "bg-nope" : "bg-like"}`} style={{ width: `${(Math.abs(v) / max) * 100}%` }} /></span>
         </li>
       ))}
@@ -119,18 +121,18 @@ function DomainCard({ s }: { s: TasteSummary }) {
     <section className="card space-y-4 p-5">
       <div className="flex items-baseline justify-between">
         <h2 className="font-display text-2xl">{cfg?.emoji} {T(cfg?.label ?? "")}</h2>
-        <span className="text-xs text-muted">{s.answers} {T("answer")}{s.answers === 1 ? "" : "s"}{s.accuracy != null ? ` · model right ${Math.round(s.accuracy * 100)}% of the time` : ""}</span>
+        <span className="text-xs text-muted">{T(s.answers === 1 ? "{n} answer" : "{n} answers", { n: s.answers })}{s.accuracy != null ? ` · ${T("right {pct} of the time", { pct: fmtPct(s.accuracy) })}` : ""}</span>
       </div>
       <p className="text-sm text-ink/85">{summaryText(s)}</p>
       {s.axes.some((a) => a.value !== 0) && s.domain === "films" && (
         <div className="space-y-2">
           {s.axes.map((a) => (
             <div key={a.label.join()} className="grid grid-cols-[70px_1fr_70px] items-center gap-2 text-xs text-muted">
-              <span>{a.label[0]}</span>
+              <span>{T(a.label[0])}</span>
               <span className="relative h-1.5 rounded-full bg-panel-2">
                 <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent" style={{ left: `${50 + a.value * 50}%` }} />
               </span>
-              <span className="text-right">{a.label[1]}</span>
+              <span className="text-right">{T(a.label[1])}</span>
             </div>
           ))}
         </div>
@@ -143,8 +145,8 @@ function DomainCard({ s }: { s: TasteSummary }) {
         {s.decades.length > 0 && <div><h3 className="mb-1 text-xs uppercase tracking-wider text-muted">{T("Decades")}</h3><Bars items={s.decades} /></div>}
         {s.learnedSignals.length > 0 && (
           <div>
-            <h3 className="mb-1 text-xs uppercase tracking-wider text-muted">{T("What your ranker learned")}</h3>
-            <ul className="space-y-0.5 text-xs">{s.learnedSignals.map(([f, v]) => <li key={f}>{v > 0 ? "▲" : "▼"} {f.replace(/_/g, " ")} <span className="text-muted">({v > 0 ? "+" : ""}{v.toFixed(2)})</span></li>)}</ul>
+            <h3 className="mb-1 text-xs uppercase tracking-wider text-muted">{T("What it learned about you")}</h3>
+            <ul className="space-y-0.5 text-xs">{s.learnedSignals.map(([f, v]) => <li key={f}>{v > 0 ? "▲" : "▼"} {T(SIGNALS[f] ?? f)}</li>)}</ul>
           </div>
         )}
       </div>

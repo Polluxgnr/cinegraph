@@ -9,7 +9,7 @@ import {
   type CardDoc, type Cards, cookCard, editCard, field, infoOf, ingredientLines, kindOf, linkedCards, nextVersion, readDoc, type RecipeCard, restoreVersion, type Section, STATUSES, stepText,
 } from "@/lib/cards";
 import { cardHref, exportCard } from "@/lib/cardsIo";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 import { ALLERGEN_ICON } from "@/lib/recipe";
 import { allergensFr, durationsFr, scaleFr } from "@/lib/recipeFr";
 import { deleteCard, setCards } from "@/lib/store";
@@ -135,7 +135,7 @@ function CookLog({ card, validated, onSave }: { card: RecipeCard; validated: boo
     <section className="max-w-2xl space-y-3" data-testid="cook-log">
       <h2 className="font-display text-2xl">{T("Each time I cooked it")}</h2>
       {card.cooked.length > 0 && (
-        <ul className="space-y-2 text-sm">{card.cooked.map((c) => <li key={c.at} className="flex gap-3"><span className="shrink-0 text-muted">{new Date(c.at).toLocaleDateString(T.lang)}</span><span className="whitespace-pre-wrap">{c.note ?? T("cooked")}</span></li>)}</ul>
+        <ul className="space-y-2 text-sm">{card.cooked.map((c) => <li key={c.at} className="flex gap-3"><span className="shrink-0 text-muted">{new Date(c.at).toLocaleDateString(dateLocale())}</span><span className="whitespace-pre-wrap">{c.note ?? T("cooked")}</span></li>)}</ul>
       )}
       {!open ? <button className="btn-ghost px-4 py-2 text-sm" onClick={() => setOpen(true)}>{T("I cooked it")}</button> : (
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); onSave(cookCard(card, { note, good }, Date.now())); setOpen(false); setNote(""); setGood(false); }}>
@@ -162,7 +162,7 @@ function Versions({ card, onRestore }: { card: RecipeCard; onRestore: (md: strin
           return (
             <li key={`${v.at}-${i}`}>
               <button aria-expanded={open === i} className="text-sm text-muted hover:text-ink" onClick={() => setOpen(open === i ? null : i)}>
-                {T("Version {v}, {date}", { v: d ? field(d, "version") : "?", date: new Date(v.at).toLocaleDateString(T.lang) })}{v.from === "file" ? ` (${T("from the file")})` : ""} {open === i ? "▴" : "▾"}
+                {T("Version {v}, {date}", { v: d ? field(d, "version") : "?", date: new Date(v.at).toLocaleDateString(dateLocale()) })}{v.from === "file" ? ` (${T("from the file")})` : ""} {open === i ? "▴" : "▾"}
               </button>
               {open === i && (
                 <div className="card mt-2 space-y-4 p-4">

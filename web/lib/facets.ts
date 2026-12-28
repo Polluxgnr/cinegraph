@@ -4,6 +4,7 @@
  * - recipes: cuisine, main ingredient, vegetarian / vegan, ingredient search, variations.
  */
 import type { Entity } from "./types";
+import { dateLocale, t, tagName } from "./i18n";
 
 // ------------------------------------------------------------------ videos
 export const VIDEO_THEMES: [string, RegExp][] = [
@@ -163,15 +164,15 @@ export function carSpecs(e: Entity): [string, string][] {
   const m = e.item?.meta ?? {};
   const out: [string, string][] = [];
   if (m.engine) out.push(["Engine", `${m.engine}${m.litres ? ` · ${m.litres} L` : ""}`]);
-  if (m.hp) out.push(["Power", `${m.hp} hp${m.nm ? ` · ${m.nm} Nm` : ""}`]);
+  if (m.hp) out.push(["Power", `${m.hp} ${t("hp")}${m.nm ? ` · ${m.nm} Nm` : ""}`]);
   if (m.zero100) out.push(["0–100 km/h", `${m.zero100} s`]);
   if (m.vmax) out.push(["Top speed", `${m.vmax} km/h`]);
-  if (m.kg) out.push(["Weight", `${Number(m.kg).toLocaleString()} kg`]);
-  if (m.kg && m.hp) out.push(["Power-to-weight", `${Math.round((Number(m.hp) / Number(m.kg)) * 1000)} hp/t`]);
+  if (m.kg) out.push(["Weight", `${Number(m.kg).toLocaleString(dateLocale())} kg`]);
+  if (m.kg && m.hp) out.push(["Power-to-weight", `${Math.round((Number(m.hp) / Number(m.kg)) * 1000)} ${t("hp/t")}`]);
   if (m.seats) out.push(["Seats", String(m.seats)]);
   if (m.span) out.push(["Wingspan", `${m.span} m`]);
   if (m.length) out.push(["Overall length", `${m.length} m`]);
-  if (m.drive) out.push(["Drive", `${m.drive}${m.gearbox ? ` · ${m.gearbox}` : ""}`]);
-  if (m.body) out.push(["Body", String(m.body)]);
+  if (m.drive) out.push(["Drive", `${tagName(String(m.drive))}${m.gearbox ? ` · ${m.gearbox}` : ""}`]);
+  if (m.body) out.push(["Body", tagName(String(m.body))]);
   return out;
 }

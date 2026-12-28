@@ -1,7 +1,7 @@
 "use client";
 
 import Waiting from "@/components/Waiting";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -154,7 +154,7 @@ export default function Lists() {
               {rec && <Match p={rec.p} film={rec.entity.film} compact />}
               {notes[e.key] && <p className="mt-1 line-clamp-2 text-xs italic text-ink/80">“{notes[e.key].text}”</p>}
               <p className="mt-auto pt-1 text-[11px] text-muted">
-                {"action" in r ? actionLabel(r.domain, r.action) : r.status === "watching" ? T("In progress") : T("On my list")} · {new Date(at).toLocaleDateString(T.lang)}
+                {"action" in r ? actionLabel(r.domain, r.action) : r.status === "watching" ? T("In progress") : T("On my list")} · {new Date(at).toLocaleDateString(dateLocale())}
               </p>
             </div>
             {"status" in r && fresh[r.key] && (

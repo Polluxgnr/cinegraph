@@ -69,6 +69,7 @@ jobs:
       - run: npm ci
       - run: npx eslint .
       - run: npx tsc --noEmit
+      - run: node scripts/i18n-keys.mjs   # every text of the interface exists in French
       - run: npm test
       - run: npm run build
       - name: No eval in the shipped JavaScript (the CSP forbids it)

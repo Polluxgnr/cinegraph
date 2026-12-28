@@ -6,6 +6,7 @@
  */
 import { useRef, useSyncExternalStore } from "react";
 import { listTime, MAX_HISTORY, merge, revive, SYNCED_SETTINGS } from "./merge";
+import { t } from "./i18n";
 
 export type Action =
   | "fav"
@@ -637,7 +638,7 @@ export async function resetState() {
 /** Adds a backup to your memory: what you did since is kept, and what was deleted since comes back. */
 export function restoreState(raw: unknown): number {
   const s = raw as Partial<State> | null;
-  if (typeof s !== "object" || !s || Array.isArray(s) || typeof s.feedback !== "object" || !Array.isArray(s.history)) throw new Error("This file is not a CineGraph backup");
+  if (typeof s !== "object" || !s || Array.isArray(s) || typeof s.feedback !== "object" || !Array.isArray(s.history)) throw new Error(t("This file is not a CineGraph backup"));
   const before = Object.keys(state.feedback).length;
   state = { ...merge(state, revive(migrate(s), state.deleted)), updatedAt: Date.now() };
   emit();

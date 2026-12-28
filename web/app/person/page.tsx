@@ -9,7 +9,7 @@ import RecCard, { detailHref } from "@/components/RecCard";
 import { TITLE_GRID, TitleTile } from "@/components/WideTitles";
 import { type FilmData, isFilmData } from "@/lib/data";
 import { useDomain, useQueryParam } from "@/lib/hooks";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 import { type Bio, careerInCatalog, personBio, personIndex, personMeta, type PersonMeta, type Role, rowOfTmdb, wikidataCareer, type Work } from "@/lib/people";
 import { setFollow } from "@/lib/follow";
 import { type FilmoRow, filmography, rowEntity, type WideRow } from "@/lib/wide";
@@ -190,5 +190,5 @@ function Person({ d, idx, name, from, tm, img }: { d: FilmData; idx?: number; na
 
 function fmtDate(iso: string): string {
   const dt = new Date(iso);
-  return Number.isNaN(dt.getTime()) ? iso : dt.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+  return Number.isNaN(dt.getTime()) ? iso : dt.toLocaleDateString(dateLocale(), { year: "numeric", month: "long", day: "numeric" });
 }

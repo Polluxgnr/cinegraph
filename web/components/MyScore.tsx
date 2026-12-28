@@ -7,6 +7,7 @@ import { personalScore, type MyScore as Score } from "@/lib/engine/myScore";
 import { useFilms } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { getState } from "@/lib/store";
+import { fmtNum } from "@/lib/format";
 
 /** "How well does it know me?": your own hidden favourites, found again or not. */
 export default function MyScore() {
@@ -49,7 +50,7 @@ export default function MyScore() {
               ))}
             </p>
           )}
-          <p className="text-[11px] text-muted">{T("Random picks would find about {n} of them.", { n: ((50 / Math.max(1, d?.entities.length ?? 1)) * res.hidden).toFixed(2) })}</p>
+          <p className="text-[11px] text-muted">{T("Random picks would find about {n} of them.", { n: fmtNum((50 / Math.max(1, d?.entities.length ?? 1)) * res.hidden, 2) })}</p>
         </div>
       )}
     </section>

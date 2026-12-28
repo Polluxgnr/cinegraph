@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodeCols, expandFilm, type FilmData, filmEntity, fromColumns, mergeExtras, QMatrix } from "../data";
 import { emptyState, type Feedback, ACTION_VALUE, type State } from "../store";
-import type { Collection, Film } from "../types";
+import type { Collection } from "../types";
 import { knownScores } from "./known";
 import { recommend, scoreOne } from "./recommend";
 import { ENGINE, sgdStep, weights } from "./score";

@@ -44,7 +44,7 @@ export default function ImportPage() {
     try {
       setMsg(await fn());
     } catch (e) {
-      setMsg(`Import failed: ${(e as Error).message}`);
+      setMsg(T("Import failed: {why}", { why: (e as Error).message }));
     } finally {
       setBusy(null);
     }
@@ -53,7 +53,7 @@ export default function ImportPage() {
   const drop = (key: string, accept: string, fn: (f: File) => Promise<string>) => (
     <label className="flex cursor-pointer items-center justify-center rounded-xl border border-dashed border-line p-4 text-sm text-muted hover:border-accent">
       <input type="file" accept={accept} className="hidden" data-testid={`upload-${key}`} onChange={(e) => e.target.files?.[0] && run(key, () => fn(e.target.files![0]))} />
-      {busy === key ? T("Reading…") : `Choose the file (${accept})`}
+      {busy === key ? T("Reading…") : T("Choose the file ({kind})", { kind: accept })}
     </label>
   );
 
@@ -142,7 +142,7 @@ export default function ImportPage() {
         <p className="text-sm text-muted">{T("Settings → Data → Export your data, then drop the ZIP.")}</p>
         {drop("letterboxd", ".zip", async (f) => {
           const r = await importLetterboxd(f);
-          return `Letterboxd: ${r.matched}/${r.total} matched${r.unmatched.length ? ` (not found: ${r.unmatched.slice(0, 8).join(", ")})` : ""}`;
+          return `${T("Letterboxd: {n} of {all} found in the catalogue.", { n: r.matched, all: r.total })}${r.unmatched.length ? ` ${T("Not found: {titles}", { titles: r.unmatched.slice(0, 8).join(", ") })}` : ""}`;
         })}
       </Card>
 
@@ -176,7 +176,7 @@ function ClientId({ value }: { value?: string }) {
   const [v, setV] = useState("");
   return (
     <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setSettings({ spotifyClientId: v.trim() || undefined }); setV(""); }}>
-      <input value={v} onChange={(e) => setV(e.target.value)} placeholder={value ?? T("Spotify Client ID")} autoComplete="off"
+      <input value={v} onChange={(e) => setV(e.target.value)} aria-label={T("Spotify Client ID")} placeholder={value ?? T("Spotify Client ID")} autoComplete="off"
              className="min-w-0 flex-1 rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
       <button className="btn-ghost text-sm">{T("Save")}</button>
     </form>
@@ -188,7 +188,7 @@ function GoogleClientId({ value }: { value?: string }) {
   const [v, setV] = useState("");
   return (
     <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setSettings({ googleClientId: v.trim() || undefined }); setV(""); }}>
-      <input value={v} onChange={(e) => setV(e.target.value)} placeholder={value ?? "…apps.googleusercontent.com"} autoComplete="off"
+      <input value={v} onChange={(e) => setV(e.target.value)} aria-label="Google Client ID" placeholder={value ?? "…apps.googleusercontent.com"} autoComplete="off"
              className="min-w-0 flex-1 rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
       <button className="btn-ghost text-sm">{T("Save")}</button>
     </form>
@@ -201,10 +201,10 @@ function PinterestForm({ onRun, busy }: { onRun: (url: string, space: string) =>
   const [space, setSpace] = useState("brands");
   return (
     <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (url.trim()) onRun(url.trim(), space); }}>
-      <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://pinterest.com/you/your-board/"
+      <input value={url} onChange={(e) => setUrl(e.target.value)} aria-label={T("Link")} placeholder="https://pinterest.com/you/your-board/"
              className="min-w-0 flex-1 rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
       <select aria-label={T("Space")} value={space} onChange={(e) => setSpace(e.target.value)} className="rounded-lg border border-line bg-panel px-2 py-2 text-sm">
-        {DOMAINS.filter((d) => d.name !== "films").map((d) => <option key={d.name} value={d.name}>{d.emoji} {d.short}</option>)}
+        {DOMAINS.filter((d) => d.name !== "films").map((d) => <option key={d.name} value={d.name}>{d.emoji} {T(d.short)}</option>)}
       </select>
       <button className="btn text-sm" disabled={busy}>{busy ? T("Importing…") : T("Import pins")}</button>
     </form>

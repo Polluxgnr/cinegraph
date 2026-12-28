@@ -3,13 +3,13 @@
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { type Climate, climate, type Now, sky, weatherNow } from "@/lib/climate";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 import { coordOf } from "@/lib/spots";
 import { MonthEvents } from "@/components/PlaceTravel";
 import type { Entity } from "@/lib/types";
 
-const MONTHS = { en: ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"], fr: ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"] };
-const MONTH_NAMES = (lang: string) => Array.from({ length: 12 }, (_, m) => new Date(2024, m, 1).toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { month: "long" }));
+const MONTHS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]; // the same letters in French
+const monthNames = () => Array.from({ length: 12 }, (_, m) => new Date(2024, m, 1).toLocaleDateString(dateLocale(), { month: "long" }));
 
 /**
  * When to go and what it's like now: local time, today's weather and the week ahead, then a typical year
@@ -34,7 +34,7 @@ export default function PlaceClimate({ e }: { e: Entity }) {
 
   useEffect(() => {
     if (!cl?.tz) return;
-    const tick = () => setClock(new Date().toLocaleTimeString(lang === "fr" ? "fr-FR" : "en-GB", { timeZone: cl.tz, hour: "2-digit", minute: "2-digit", weekday: "short" }));
+    const tick = () => setClock(new Date().toLocaleTimeString(dateLocale(), { timeZone: cl.tz, hour: "2-digit", minute: "2-digit", weekday: "short" }));
     tick();
     const id = setInterval(tick, 30_000);
     return () => clearInterval(id);
@@ -43,7 +43,7 @@ export default function PlaceClimate({ e }: { e: Entity }) {
   if (!c || cl === null) return null;
   if (cl === undefined) return <div className="card h-56 animate-pulse" aria-busy aria-label={T("Loading the climate…")} />;
 
-  const names = MONTH_NAMES(lang);
+  const names = monthNames();
   const hiMax = Math.max(...cl.months.map((m) => m.hi), 30);
   const loMin = Math.min(...cl.months.map((m) => m.lo), 0);
   const rainMax = Math.max(...cl.months.map((m) => m.rain), 60);
@@ -74,7 +74,7 @@ export default function PlaceClimate({ e }: { e: Entity }) {
         <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1">
           {now.days.map((d) => (
             <div key={d.date} className="min-w-[72px] flex-1 rounded-xl border border-line px-2 py-2 text-center">
-              <p className="text-[11px] uppercase text-muted">{new Date(`${d.date}T12:00`).toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { weekday: "short" })}</p>
+              <p className="text-[11px] uppercase text-muted">{new Date(`${d.date}T12:00`).toLocaleDateString(dateLocale(), { weekday: "short" })}</p>
               <p className="text-xl" aria-label={T(sky(d.code)[1])}>{sky(d.code)[0]}</p>
               <p className="text-xs tabular-nums"><b>{Math.round(d.hi)}°</b> <span className="text-muted">{Math.round(d.lo)}°</span></p>
               {d.rain >= 30 && <p className="text-[10px] text-sky-400">💧{d.rain}%</p>}
@@ -99,7 +99,7 @@ export default function PlaceClimate({ e }: { e: Entity }) {
                               initial={{ opacity: 0, scaleY: 0.3 }} animate={{ opacity: 1, scaleY: 1 }} transition={{ delay: mo.m * 0.03 }}
                               style={{ bottom: `${y(mo.lo)}%`, height: `${Math.max(3, y(mo.hi) - y(mo.lo))}%` }} />
                 </div>
-                <span className={`relative text-[11px] ${sel === mo.m ? "font-semibold text-ink" : best ? "text-accent" : "text-muted"}`}>{MONTHS[lang === "fr" ? "fr" : "en"][mo.m]}</span>
+                <span className={`relative text-[11px] ${sel === mo.m ? "font-semibold text-ink" : best ? "text-accent" : "text-muted"}`}>{MONTHS[mo.m]}</span>
               </button>
             );
           })}

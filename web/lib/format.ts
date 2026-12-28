@@ -1,0 +1,32 @@
+/** Numbers, prices and dates the way the interface language writes them. */
+import { currentLang, dateLocale } from "./i18n";
+
+const formats = new Map<string, Intl.NumberFormat>();
+/** Formatters are slow to make and lists use thousands: one of each kind is kept. */
+function numbers(o: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const key = `${dateLocale()}|${JSON.stringify(o)}`;
+  let f = formats.get(key);
+  if (!f) formats.set(key, (f = new Intl.NumberFormat(dateLocale(), o)));
+  return f;
+}
+
+/** 24188 -> "24 188"; with one decimal, 7.4 -> "7,4". */
+export const fmtNum = (n: number, digits = 0) => numbers({ minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+/** 1234567 -> "1,2 M", 45200 -> "45 k". */
+export const compact = (n: number) => numbers({ notation: "compact", maximumFractionDigits: n >= 1e4 && n < 1e6 ? 0 : 1 }).format(n);
+/** 0.87 -> "87 %". */
+export const fmtPct = (share: number) => numbers({ style: "percent" }).format(share);
+
+/** "700–1,000 hp" -> "700–1 000 ch", "< 3.5 t" -> "< 3,5 t". */
+export const rangeName = (range: string) => (currentLang() === "fr" ? range.replace(/\bhp\b/, "ch").replace(/(\d),(?=\d{3})/g, "$1\u202f").replace(/(\d)\.(?=\d)/g, "$1,") : range);
+
+/** Price in euros, "≈ 250 k €" style for big numbers. */
+export function fmtPrice(eur?: number | null, approx = false): string {
+  if (!eur) return "";
+  const v = numbers({ style: "currency", currency: "EUR", maximumFractionDigits: eur >= 1e6 ? 1 : 0, ...(eur >= 1e4 ? { notation: "compact" as const } : {}) }).format(eur);
+  return approx ? `≈ ${v}` : v;
+}
+
+type When = string | number | Date;
+export const fmtDate = (at: When, o: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) => new Date(at).toLocaleDateString(dateLocale(), o);
+export const fmtTime = (at: When) => new Date(at).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });

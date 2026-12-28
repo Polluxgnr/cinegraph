@@ -6,6 +6,7 @@
 import { asset } from "./data";
 import { merge, same } from "./merge";
 import { getProfiles, getState, mergeProfiles, migrate, readProfileState, replaceState, saveProfileState, setSettings, type State } from "./store";
+import { t } from "./i18n";
 
 const PROFILES_FILE = "cinegraph-profiles.json";
 
@@ -33,7 +34,7 @@ export function syncNow(): Promise<{ id: string; changed: boolean }> {
   running ??= (async () => {
     try {
       const token = getState().settings.gistToken;
-      if (!token) throw new Error("Add a GitHub token in Settings first");
+      if (!token) throw new Error(t("Add a GitHub token in Settings first"));
       let gistId = getState().settings.gistId;
       if (!gistId) {
         const r = await fetch(`${API}/gists?per_page=100`, { headers: headers(token) });

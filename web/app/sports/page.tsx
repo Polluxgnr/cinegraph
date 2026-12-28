@@ -4,7 +4,7 @@ import Link from "next/link";
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { MatchDetail, MaybeLink, toggleTeam, useLoad, Unavailable } from "@/components/SportsBits";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 import { dayKey, ELSEWHERE, hasSummary, type Injury, injuries, type League, leagueById, type Match, matchHref, monthBoard, type News, news, scoreboard, sideHref, sportOf, SPORTS, standings, type Table } from "@/lib/sports";
 import { useQueryParam } from "@/lib/hooks";
 import { useStore } from "@/lib/store";
@@ -122,7 +122,7 @@ function Calendar({ league, mine }: { league: League; mine: string[] }) {
     <div className="space-y-4" data-testid="calendar">
       <div className="flex items-center justify-between">
         <button className="btn-ghost px-3 py-1" onClick={() => shift(-1)} aria-label={T("Previous month")}>←</button>
-        <p className="font-display text-2xl capitalize">{month.toLocaleDateString(T.lang, { month: "long", year: "numeric" })}</p>
+        <p className="font-display text-2xl capitalize">{month.toLocaleDateString(dateLocale(), { month: "long", year: "numeric" })}</p>
         <button className="btn-ghost px-3 py-1" onClick={() => shift(1)} aria-label={T("Next month")}>→</button>
       </div>
       {err && <Unavailable err={err} retry={retry} />}
@@ -146,7 +146,7 @@ function Calendar({ league, mine }: { league: League; mine: string[] }) {
       {data && !data.length && <p className="text-sm text-muted">{T("Nothing scheduled this month.")}</p>}
       {sel && byDay.get(sel) && (
         <section className="space-y-2">
-          <h3 className="text-[11px] uppercase tracking-[0.18em] text-muted">{new Date(byDay.get(sel)![0].date).toLocaleDateString(T.lang, { weekday: "long", day: "numeric", month: "long" })}</h3>
+          <h3 className="text-[11px] uppercase tracking-[0.18em] text-muted">{new Date(byDay.get(sel)![0].date).toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long" })}</h3>
           {byDay.get(sel)!.map((m, i) => <MatchCard key={m.id} m={m} mine={mine} delay={i} league={league} />)}
         </section>
       )}
@@ -166,7 +166,7 @@ function Matches({ league, past, mine }: { league: League; past: boolean; mine: 
   const byDay = useMemo(() => {
     const g = new Map<string, Match[]>();
     for (const m of list) {
-      const k = new Date(m.date).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+      const k = new Date(m.date).toLocaleDateString(dateLocale(), { weekday: "long", day: "numeric", month: "long" });
       g.set(k, [...(g.get(k) ?? []), m]);
     }
     return [...g];
@@ -192,7 +192,7 @@ function MatchCard({ m, mine, delay, league }: { m: Match; mine: string[]; delay
   const T = useT();
   const [open, setOpen] = useState(false);
   const many = m.sides.length > 2;
-  const time = new Date(m.date).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const time = new Date(m.date).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" });
   return (
     <motion.article initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(delay, 10) * 0.025 }}
                     className={`card p-3 ${m.sides.some((s) => mine.includes(s.name)) ? "border-accent/60" : ""}`}>
@@ -278,7 +278,7 @@ function NewsList({ league }: { league: League }) {
           <div className="space-y-1 p-3">
             <p className="font-medium leading-snug group-hover:text-accent">{n.title}</p>
             {n.text && <p className="line-clamp-3 text-xs text-muted">{n.text}</p>}
-            {n.date && <p className="text-[11px] text-muted">{new Date(n.date).toLocaleDateString()}</p>}
+            {n.date && <p className="text-[11px] text-muted">{new Date(n.date).toLocaleDateString(dateLocale())}</p>}
           </div>
         </a>
       ))}

@@ -59,7 +59,7 @@ export default function AnswerPanel({
         setStep(cfg?.singleStep ? "seen" : "ask");
       }}
       className={`rounded-xl border bg-panel font-medium transition hover:bg-panel-2 active:scale-95 ${dense ? "px-1.5 py-2 text-[13px] leading-tight md:px-3 md:py-2.5 md:text-sm" : "px-3 py-2.5 text-sm"} ${TONE[a] ?? ""}`}
-      title={`Key ${k}`}
+      title={dense ? T("Key {n}", { n: k }) : undefined}
     >
       {dense && label.length > 11 ? (
         <>
@@ -95,7 +95,7 @@ export default function AnswerPanel({
               data-on={chips.includes(c)}
               onClick={() => setChips((x) => (x.includes(c) ? x.filter((y) => y !== c) : [...x, c]))}
             >
-              {c}
+              {T(c)}
             </button>
           ))}
         </div>

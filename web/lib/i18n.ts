@@ -42,6 +42,25 @@ const named = (type: "language" | "region", code: string) => {
 };
 export const countryName = (code: string) => named("region", code);
 export const languageName = (code: string) => named("language", code);
+
+let countries: Map<string, string> | undefined;
+/** A tag, category or country of the catalogue ("mountain", "Japan"), in the interface language. */
+export function tagName(tag: string, lang: Lang = currentLang()): string {
+  if (lang !== "fr") return tag;
+  const known = FR[tag] ?? FR[tag.toLowerCase()];
+  if (known) return known;
+  if (!countries) {
+    countries = new Map();
+    const en = new Intl.DisplayNames(["en"], { type: "region" });
+    const fr = new Intl.DisplayNames(["fr"], { type: "region" });
+    for (let a = 65; a <= 90; a++) for (let b = 65; b <= 90; b++) {
+      const code = String.fromCharCode(a, b);
+      const name = en.of(code);
+      if (name && name !== code) countries.set(name.toLowerCase(), fr.of(code) ?? name);
+    }
+  }
+  return countries.get(tag.toLowerCase()) ?? tag;
+}
 export const dateLocale = () => (currentLang() === "fr" ? "fr-FR" : "en-GB");
 
 const noop = () => () => {};

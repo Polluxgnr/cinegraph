@@ -85,7 +85,7 @@ export default function Together() {
         await updateProfileState(partner.id, (s) => {
           s.feedback[current.key] = { key: current.key, domain: space, action, at: Date.now(), source: "together" };
           s.history.push(s.feedback[current.key]);
-          s.lists[current.key] = { key: current.key, domain: space, added: Date.now(), status: "want", note: `with ${me.name}` };
+          s.lists[current.key] = { key: current.key, domain: space, added: Date.now(), status: "want", note: T("with {name}", { name: me.name }) };
         });
       }
     }
@@ -96,7 +96,7 @@ export default function Together() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-4xl md:text-5xl">{T("Pick together")}</h1>
-          <p className="text-sm text-muted">{cfg.label} {T("that")}{" "}{me.emoji} {me.name} {T("and")}{" "}{partner.emoji} {partner.name} {T("will both like.")}</p>
+          <p className="text-sm text-muted">{T(cfg.label)} {T("that")}{" "}{me.emoji} {me.name} {T("and")}{" "}{partner.emoji} {partner.name} {T("will both like.")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {others.length > 1 && (

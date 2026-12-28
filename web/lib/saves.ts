@@ -1,4 +1,5 @@
-/**
+
+import { t } from "./i18n";/**
  * Your Instagram saves, analysed by the insta-saved project (Documents/insta-saved): each post has a category,
  * a short title, a summary of what it shows ("what"), the tools it mentions, its author, date and place.
  * The library is personal: it lives in your memory (and your private Gist when sync is on), never in the repo.
@@ -42,7 +43,7 @@ const bool = (v: unknown) => v === true || v === "True" || v === "true";
 /** Parse insta-saved's data.json ({cats, posts, recs, tool_urls}). Captions and transcripts are dropped. */
 export function parseSaves(raw: unknown): SavesLibrary {
   const d = raw as { cats?: SaveCat[]; posts?: Record<string, unknown>[]; recs?: Playbook[]; tool_urls?: Record<string, string> };
-  if (!Array.isArray(d?.posts) || !Array.isArray(d?.cats)) throw new Error("Not an insta-saved library (expected cats and posts).");
+  if (!Array.isArray(d?.posts) || !Array.isArray(d?.cats)) throw new Error(t("Not an insta-saved library (expected cats and posts)."));
   const posts: SavedPost[] = d.posts.map((p) => ({
     i: Number(p.i),
     cat: str(p.cat),

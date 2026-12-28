@@ -7,6 +7,7 @@
  */
 import { loadSpace } from "./custom";
 import { addCustom, getState, recordMany, update } from "./store";
+import { t } from "./i18n";
 
 const SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
 const API = "https://www.googleapis.com/youtube/v3";
@@ -24,20 +25,20 @@ function loadGis(): Promise<void> {
     const s = document.createElement("script");
     s.src = "https://accounts.google.com/gsi/client";
     s.onload = () => res();
-    s.onerror = () => rej(new Error("Could not load Google sign-in"));
+    s.onerror = () => rej(new Error(t("Could not load Google sign-in")));
     document.head.appendChild(s);
   });
 }
 
 async function token(): Promise<string> {
   const clientId = getState().settings.googleClientId;
-  if (!clientId) throw new Error("Paste your Google OAuth Client ID first");
+  if (!clientId) throw new Error(t("Paste your Google OAuth Client ID first"));
   await loadGis();
   return new Promise((res, rej) => {
     const c = window.google!.accounts.oauth2.initTokenClient({
       client_id: clientId,
       scope: SCOPE,
-      callback: (r) => (r.access_token ? res(r.access_token) : rej(new Error(r.error ?? "Google sign-in cancelled"))),
+      callback: (r) => (r.access_token ? res(r.access_token) : rej(new Error(r.error ?? t("Google sign-in cancelled")))),
     });
     c.requestAccessToken({ prompt: "" });
   });

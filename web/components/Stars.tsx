@@ -3,6 +3,7 @@
 import { useT } from "@/lib/i18n";
 
 import { useState } from "react";
+import { fmtNum } from "@/lib/format";
 
 /** Half-star rating input, 0.5–5, like Letterboxd. */
 export default function Stars({
@@ -34,13 +35,13 @@ export default function Stars({
             {onChange && (
               <>
                 <button
-                  aria-label={`${i - 0.5} stars`}
+                  aria-label={T("{n} stars", { n: fmtNum(i - 0.5, 1) })}
                   className="absolute inset-y-0 left-0 w-1/2"
                   onMouseEnter={() => setHover(i - 0.5)}
                   onClick={() => onChange(i - 0.5)}
                 />
                 <button
-                  aria-label={`${i} stars`}
+                  aria-label={T(i === 1 ? "{n} star" : "{n} stars", { n: i })}
                   className="absolute inset-y-0 right-0 w-1/2"
                   onMouseEnter={() => setHover(i)}
                   onClick={() => onChange(i)}

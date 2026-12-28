@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { addCustom, recordFeedback, removeCustom, toggleTripSpot, useStore } from "@/lib/store";
 import { coordOf, fetchSpots, GROUP_COLOR, radiusOf, rankSpots, type Spot } from "@/lib/spots";
 import type { Entity } from "@/lib/types";
+import { fmtNum } from "@/lib/format";
 
 const GROUP_ICON: Record<string, string> = {
   "Museums & art": "🏛️", "Sacred places": "🕌", "Nature & views": "🌿", "Landmarks & history": "🏰",
@@ -117,7 +118,7 @@ export default function PlaceSpots({ e }: { e: Entity }) {
               </a>
               <div className="flex flex-1 flex-col gap-1 p-2.5">
                 <p className="line-clamp-2 text-sm font-medium leading-snug">{s.name}</p>
-                <p className="line-clamp-2 text-[11px] text-muted">{[T(s.group), s.dist ? `${s.dist.toFixed(1)} km` : "", s.desc].filter(Boolean).join(" · ")}</p>
+                <p className="line-clamp-2 text-[11px] text-muted">{[T(s.group), s.dist ? `${fmtNum(s.dist, 1)} km` : "", s.desc].filter(Boolean).join(" · ")}</p>
                 <div className="mt-auto flex gap-1.5 pt-1">
                   <button className="btn-ghost shrink-0 px-2 py-1 text-xs" title={T("I'd go: teaches your taste")} aria-label={T("I'd go: teaches your taste")} onClick={() => {
                     if (star) return removeCustom(star.id);

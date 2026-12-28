@@ -1,7 +1,7 @@
 "use client";
 
 import { askYes } from "@/lib/dialog";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -12,6 +12,7 @@ import { useDomain, useQueryParam } from "@/lib/hooks";
 import { downloadIcs } from "@/lib/ics";
 import { fetchSpots, GROUP_COLOR, planDays, rankSpots, type Spot } from "@/lib/spots";
 import { deleteTrip, toggleTripSpot, type Trip, type TripSpot, updateTrip, useStore } from "@/lib/store";
+import { fmtNum, fmtDate } from "@/lib/format";
 
 const SpotMap = dynamic(() => import("@/components/SpotMap"), { ssr: false, loading: () => <div className="h-96 animate-pulse rounded-2xl bg-panel" /> });
 
@@ -50,7 +51,7 @@ export default function Trips() {
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent" />
                   <div className="absolute bottom-3 left-3">
                     <p className="font-display text-3xl text-white">{t.title}</p>
-                    <p className="text-xs text-white/70">{t.days} {T("days ·")}{" "}{t.spots.length} {T("spots")}{t.start ? ` · from ${new Date(t.start).toLocaleDateString("fr-FR")}` : ""}</p>
+                    <p className="text-xs text-white/70">{t.days} {T("days ·")}{" "}{t.spots.length} {T("spots")}{t.start ? ` · ${T("from {date}", { date: fmtDate(t.start) })}` : ""}</p>
                   </div>
                 </div>
               </Link>
@@ -86,8 +87,8 @@ function Planner({ trip }: { trip: Trip }) {
   const inTrip = new Set(trip.spots.map((s) => s.q));
   const points = useMemo(() => [
     ...(showAll ? best.filter((b) => !inTrip.has(b.q) && (b.lat || b.lon)).map((b) => ({ id: b.q, lat: b.lat, lon: b.lon, label: b.name, color: GROUP_COLOR[b.group] ?? "#a1a1aa", faded: true })) : []),
-    ...byDay.days.flatMap((d, di) => d.map((s, i) => ({ id: s.q, lat: s.lat, lon: s.lon, label: `Day ${di + 1} · ${i + 1}. ${s.name}`, color: dayColor(di), badge: String(i + 1) }))),
-    ...byDay.loose.map((s) => ({ id: s.q, lat: s.lat, lon: s.lon, label: `Not planned · ${s.name}`, color: dayColor(null), badge: "·" })),
+    ...byDay.days.flatMap((d, di) => d.map((s, i) => ({ id: s.q, lat: s.lat, lon: s.lon, label: `${T("Day")} ${di + 1} · ${i + 1}. ${s.name}`, color: dayColor(di), badge: String(i + 1) }))),
+    ...byDay.loose.map((s) => ({ id: s.q, lat: s.lat, lon: s.lon, label: `${T("Not planned yet")} · ${s.name}`, color: dayColor(null), badge: "·" })),
   ], [best, byDay, showAll]); // eslint-disable-line react-hooks/exhaustive-deps
   const routes = useMemo(() => byDay.days.map((d, di) => ({ color: dayColor(di), points: d.map((s) => [s.lat, s.lon] as [number, number]) })), [byDay]);
   const suggestions = useMemo(() => rankSpots(best, new Map()).filter((b) => !inTrip.has(b.q)).slice(0, 8), [best, trip]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -101,7 +102,7 @@ function Planner({ trip }: { trip: Trip }) {
       t.spots = [...order, ...t.spots.filter((s) => !order.some((o) => o.q === s.q)).map((s) => ({ ...s, day: null }))];
     });
   }
-  const dateOf = (d: number) => (trip.start ? new Date(Date.parse(trip.start) + d * 864e5).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }) : "");
+  const dateOf = (d: number) => (trip.start ? new Date(Date.parse(trip.start) + d * 864e5).toLocaleDateString(dateLocale(), { weekday: "short", day: "numeric", month: "short" }) : "");
   const place4 = { key: trip.place, title: trip.title, image: trip.image };
 
   return (
@@ -114,15 +115,15 @@ function Planner({ trip }: { trip: Trip }) {
           <h1 className="font-display text-5xl md:text-6xl">{trip.title}</h1>
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="flex items-center gap-1 rounded-xl border border-line bg-panel/80 px-2 py-1">
-              <button className="px-2" onClick={() => updateTrip(trip.id, (t) => void (t.days = Math.max(1, t.days - 1)))}>−</button>
+              <button className="px-3 py-1.5" aria-label={T("One day less")} onClick={() => updateTrip(trip.id, (t) => void (t.days = Math.max(1, t.days - 1)))}>−</button>
               <span className="tabular-nums">{trip.days} {T("days")}</span>
-              <button className="px-2" onClick={() => updateTrip(trip.id, (t) => void (t.days = Math.min(21, t.days + 1)))}>+</button>
+              <button className="px-3 py-1.5" aria-label={T("One day more")} onClick={() => updateTrip(trip.id, (t) => void (t.days = Math.min(21, t.days + 1)))}>+</button>
             </span>
             <label className="flex items-center gap-2 rounded-xl border border-line bg-panel/80 px-3 py-1">
               <span className="text-muted">{T("Start")}</span>
               <input type="date" value={trip.start ?? ""} onChange={(e) => updateTrip(trip.id, (t) => void (t.start = e.target.value || undefined))} className="bg-transparent outline-none" />
             </label>
-            <span className="text-muted">{trip.spots.length} {T("spots · ≈")}{" "}{total.toFixed(1)} {T("km on foot")}</span>
+            <span className="text-muted">{trip.spots.length} {T("spots · ≈")}{" "}{fmtNum(total, 1)} {T("km on foot")}</span>
             <button className="btn px-3 py-1.5 text-sm" onClick={autoPlan} disabled={!trip.spots.length}>{T("✨ Plan my days")}</button>
             <Link href={detailHref(trip.place)} className="btn-ghost px-3 py-1.5 text-sm">{T("+ Add spots")}</Link>
             <button className="btn-ghost px-3 py-1.5 text-sm" onClick={() => downloadIcs(trip)} disabled={!trip.spots.some((s) => s.day != null)} title={T("One event per day, with stops and route")}>{T("📅 Add to calendar")}</button>
@@ -140,7 +141,7 @@ function Planner({ trip }: { trip: Trip }) {
           <motion.section key={di} layout className="card space-y-2 p-4" style={{ borderColor: `${dayColor(di)}55` }}>
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="font-display text-2xl" style={{ color: dayColor(di) }}>{T("Day")}{" "}{di + 1} <span className="text-sm text-muted">{dateOf(di)}</span></h2>
-              <span className="text-xs text-muted">{d.length ? `${d.length} stops · ${routeKm(d).toFixed(1)} km` : T("free day")}</span>
+              <span className="text-xs text-muted">{d.length ? `${T(d.length === 1 ? "{n} stop" : "{n} stops", { n: d.length })} · ${fmtNum(routeKm(d), 1)} km` : T("free day")}</span>
             </div>
             <ol className="space-y-1.5">
               {d.map((s, i) => <Stop key={s.q} s={s} n={i + 1} trip={trip} color={dayColor(di)} />)}
@@ -171,7 +172,7 @@ function Planner({ trip }: { trip: Trip }) {
                 <div className="aspect-[4/3] bg-panel-2">{b.img && <img src={b.img} alt="" className="h-full w-full object-cover" loading="lazy" />}</div>
                 <div className="space-y-1 p-2">
                   <p className="line-clamp-2 text-sm leading-snug">{b.name}</p>
-                  <p className="text-[11px] text-muted">{b.group}</p>
+                  <p className="text-[11px] text-muted">{T(b.group)}</p>
                   <button className="btn-ghost w-full px-2 py-1 text-xs" onClick={() => toggleTripSpot(place4, { q: b.q, name: b.name, lat: b.lat, lon: b.lon, img: b.img, group: b.group })}>{T("+ Trip")}</button>
                 </div>
               </div>
@@ -194,7 +195,7 @@ function Stop({ s, n, trip, color }: { s: TripSpot; n?: number; trip: Trip; colo
       {s.img ? <img src={s.img} alt="" className="h-10 w-12 shrink-0 rounded-md object-cover" loading="lazy" /> : <span className="h-10 w-12 shrink-0 rounded-md bg-panel-2" />}
       <div className="min-w-0 flex-1">
         <p className={`truncate text-sm ${s.done ? "line-through" : ""}`}>{s.name}</p>
-        <p className="truncate text-[11px] text-muted">{s.group}</p>
+        <p className="truncate text-[11px] text-muted">{T(s.group ?? "")}</p>
       </div>
       <select value={s.day ?? ""} onChange={(e) => updateTrip(trip.id, (t) => {
         const x = t.spots.find((y) => y.q === s.q);

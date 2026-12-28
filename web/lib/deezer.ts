@@ -1,9 +1,11 @@
+
 "use client";
 /**
  * Deezer's public API from the browser. It sends no CORS headers but supports JSONP, so we load each
  * answer as a script. No key, no login. Preview URLs (30 s MP3) are signed and expire, so they're
  * fetched when needed instead of being baked into the catalogue.
  */
+import { t } from "./i18n";
 
 const API = "https://api.deezer.com";
 const cache = new Map<string, Promise<unknown>>();
@@ -23,14 +25,14 @@ function jsonp<T>(path: string, params: Record<string, string | number> = {}): P
       const timer = setTimeout(() => {
         done();
         cache.delete(url);
-        reject(new Error("Deezer timed out"));
+        reject(new Error(t("Deezer timed out")));
       }, 10_000);
       (window as unknown as Record<string, unknown>)[cb] = (data: T & { error?: { message?: string } }) => {
         clearTimeout(timer);
         done();
         if (data && typeof data === "object" && "error" in data && data.error) {
           cache.delete(url);
-          reject(new Error(data.error.message ?? "Deezer error"));
+          reject(new Error(data.error.message ?? t("Deezer error")));
         } else resolve(data);
       };
       s.src = `${url}&callback=${cb}`;
@@ -38,7 +40,7 @@ function jsonp<T>(path: string, params: Record<string, string | number> = {}): P
         clearTimeout(timer);
         done();
         cache.delete(url);
-        reject(new Error("Deezer unreachable"));
+        reject(new Error(t("Deezer unreachable")));
       };
       document.head.appendChild(s);
     }));

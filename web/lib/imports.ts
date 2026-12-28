@@ -12,6 +12,7 @@ import { findWide } from "./wide";
 import { type Action, addCustom, getState, recordMany, update } from "./store";
 import { normTitle, titlesOf } from "./text";
 import type { Entity } from "./types";
+import { t } from "./i18n";
 
 export interface Report {
   summary: string;
@@ -256,9 +257,9 @@ export async function importNetflix(file: File): Promise<Report> {
   }
   recordMany(answers);
   const matched = answers.length;
-  const summary = `${shows.size} series and ${movies.size} films in your Netflix history; ${matched} matched (series with 4+ episodes count as liked, the rest as seen; rate them to refine).`;
+  const summary = t("{series} series and {films} films in your Netflix history; {n} found in the catalogue. Series with 4 episodes or more count as liked, the rest as seen: rate them to refine.", { series: shows.size, films: movies.size, n: matched });
   saveImport("netflix", summary);
-  return { summary: missing.length ? `${summary} Not in the catalogue yet: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? "…" : ""}` : summary, matched, added: 0 };
+  return { summary: missing.length ? `${summary} ${t("Not found: {titles}", { titles: `${missing.slice(0, 8).join(", ")}${missing.length > 8 ? "…" : ""}` })}` : summary, matched, added: 0 };
 }
 
 // ------------------------------------------------------------------ Pinterest (public profile / board RSS)
@@ -274,11 +275,11 @@ interface RssItem { title?: string; link?: string; description?: string; thumbna
 /** Pins of a public board or profile become items of a space ("want" = keep in mind). Re-running only adds new pins. */
 export async function importPinterest(url: string, space: string): Promise<Report> {
   const feed = pinterestFeed(url);
-  if (!feed) throw new Error("Paste a Pinterest profile or board link, e.g. https://pinterest.com/you/streetwear/");
+  if (!feed) throw new Error(t("Paste a Pinterest profile or board link, e.g. https://pinterest.com/you/streetwear/"));
   // Pinterest serves RSS without CORS headers; rss2json (free, public) relays it as JSON
   const r = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed)}`);
   const j = await r.json();
-  if (j.status !== "ok") throw new Error("Board not found or not public");
+  if (j.status !== "ok") throw new Error(t("Board not found or not public"));
   const items = (j.items as RssItem[]).map((it) => {
     const img = it.thumbnail || it.enclosure?.link || it.description?.match(/<img[^>]+src="([^"]+)"/)?.[1];
     const text = (it.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -292,9 +293,9 @@ export async function importPinterest(url: string, space: string): Promise<Repor
   update((s) => {
     const prev = s.imports.pinterest?.channels ?? [];
     const boards = [...prev.filter((b) => b.url !== url), { name: `${board} → ${space}`, url, count: items.length }];
-    s.imports.pinterest = { at: Date.now(), summary: `${boards.length} board(s) synced`, channels: boards };
+    s.imports.pinterest = { at: Date.now(), summary: t(boards.length === 1 ? "{n} board" : "{n} boards", { n: boards.length }), channels: boards };
   });
-  return { summary: `${items.length} pins from “${board}” (${fresh.length} new) added to ${space}.`, matched: 0, added: fresh.length };
+  return { summary: t("{n} pins from “{board}”, {fresh} of them new.", { n: items.length, board, fresh: fresh.length }), matched: 0, added: fresh.length };
 }
 
 // ------------------------------------------------------------------ CineGraph pack (any list of things, e.g. Instagram saves)

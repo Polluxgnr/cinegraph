@@ -82,7 +82,7 @@ export default function SwipeFiltersBar({ d }: { d: FilmData }) {
               </Row>
               <Row label={T("Decades")}>
                 {DECADES.map((y) => (
-                  <Chip key={y} on={!!f.decades?.includes(y)} onClick={() => toggleDecade(y)}>{y === 1970 ? T("Before 1980") : `${String(y).slice(2)}s`}</Chip>
+                  <Chip key={y} on={!!f.decades?.includes(y)} onClick={() => toggleDecade(y)}>{y === 1970 ? T("Before 1980") : T("{n}s", { n: T.lang === "fr" ? y : String(y).slice(2) })}</Chip>
                 ))}
               </Row>
               <Row label={T("Length")}>

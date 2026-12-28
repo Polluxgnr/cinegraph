@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import Waiting from "@/components/Waiting";
-import { dateLocale, languageName, useT } from "@/lib/i18n";
+import { rangeName } from "@/lib/format";
+import { dateLocale, languageName, useT, tagName } from "@/lib/i18n";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import RecCard from "@/components/RecCard";
@@ -209,7 +210,7 @@ export default function Discover() {
           <div className="flex flex-wrap items-center gap-1.5" data-testid="video-filters">
             {hasLengths && VIDEO_LENGTHS.map(([n]) => <button key={n} className="chip text-xs" data-on={vLen === n} onClick={() => setVLen(vLen === n ? null : n)}>{T(n)}</button>)}
             {hasLengths && <span className="mx-1 w-px self-stretch bg-line" />}
-            {(["fr", "en"] as const).map((l) => <button key={l} className="chip text-xs" data-on={vLang === l} onClick={() => setVLang(vLang === l ? null : l)}>{l === "fr" ? "🇫🇷 Français" : "🇬🇧 English"}</button>)}
+            {(["fr", "en"] as const).map((l) => <button key={l} className="chip text-xs" data-on={vLang === l} onClick={() => setVLang(vLang === l ? null : l)}>{`${l === "fr" ? "🇫🇷" : "🇬🇧"} ${languageName(l)}`}</button>)}
             <span className="mx-1 w-px self-stretch bg-line" />
             <button className="chip text-xs" data-on={vSubs} onClick={() => setVSubs(!vSubs)} disabled={!mySubs.size} title={mySubs.size ? undefined : T("Subscribe to channels on the Videos Home first")}>★ {T("My subscriptions")}{mySubs.size ? ` · ${mySubs.size}` : ""}</button>
           </div>
@@ -225,7 +226,7 @@ export default function Discover() {
         {domain === "places" && facets.countries.length > 0 && (
           <select value={country ?? ""} onChange={(e) => setCountry(e.target.value || null)} className="chip bg-transparent" aria-label={T("Country")} data-testid="country">
             <option value="">{T("Every country")}</option>
-            {facets.countries.map((c) => <option key={c} value={c}>{c}</option>)}
+            {facets.countries.map((c) => <option key={c} value={c}>{tagName(c, T.lang)}</option>)}
           </select>
         )}
         {domain === "recipes" && (
@@ -255,7 +256,7 @@ export default function Discover() {
         {!isFilm && (
           <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
             <button className="chip shrink-0" data-on={!tag} onClick={() => setTag(null)}>{T("All")}</button>
-            {facets.tags.map((t) => <button key={t} className="chip shrink-0" data-on={tag === t} onClick={() => setTag(tag === t ? null : t)}>{T(t)}</button>)}
+            {facets.tags.map((t) => <button key={t} className="chip shrink-0" data-on={tag === t} onClick={() => setTag(tag === t ? null : t)}>{tagName(t, T.lang)}</button>)}
           </div>
         )}
         <label className="flex items-center gap-2 text-xs text-muted">
@@ -351,7 +352,7 @@ function FilmFilters({ T, kind, setKind, tags, tag, setTag, d, sub, setSub, more
         <p className="mb-1.5 text-[11px] uppercase tracking-[0.14em] text-muted">{T("Genre")}</p>
         <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
           <button className="chip shrink-0" data-on={!tag} onClick={() => setTag(null)}>{T("All")}</button>
-          {tags.map((t) => <button key={t} className="chip shrink-0" data-on={tag === t} onClick={() => setTag(tag === t ? null : t)}>{T(t)}</button>)}
+          {tags.map((t) => <button key={t} className="chip shrink-0" data-on={tag === t} onClick={() => setTag(tag === t ? null : t)}>{tagName(t, T.lang)}</button>)}
         </div>
         {d && <div className="mt-2"><SubGenrePicker key={tag ?? "all"} d={d} value={sub} onChange={setSub} within={tag} /></div>}
       </div>
@@ -429,7 +430,7 @@ function GarageFilters({ T, counts, family, setFamily, makers, decades, maker, s
             {ENGINES.map(([n]) => <button key={n} className="chip text-xs" data-on={car.engine === n} onClick={() => car.setEngine(car.engine === n ? null : n)}>{T(n)}</button>)}
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {POWER.map(([n]) => <button key={n} className="chip text-xs" data-on={car.power === n} onClick={() => car.setPower(car.power === n ? null : n)}>{n}</button>)}
+            {POWER.map(([n]) => <button key={n} className="chip text-xs" data-on={car.power === n} onClick={() => car.setPower(car.power === n ? null : n)}>{rangeName(n)}</button>)}
             <span className="mx-1 w-px bg-line" />
             {[2, 4, 5].map((n) => <button key={n} className="chip text-xs" data-on={car.seats === n} onClick={() => car.setSeats(car.seats === n ? null : n)}>{n === 2 ? T("2 seats +") : T("{n} seats +", { n })}</button>)}
             <span className="mx-1 w-px bg-line" />
@@ -440,7 +441,7 @@ function GarageFilters({ T, counts, family, setFamily, makers, decades, maker, s
       {filters.map((f) => (
         <div key={f.key} className="flex flex-wrap items-center gap-1.5" aria-label={T(f.label)} data-testid={`spec-${f.key}`}>
           <span className="w-20 shrink-0 text-[11px] uppercase tracking-[0.14em] text-muted">{T(f.label)}</span>
-          {f.ranges.map(([n]) => <button key={n} className="chip text-xs" data-on={specs[f.key] === n} onClick={() => setSpec(f.key, specs[f.key] === n ? null : n)}>{n}</button>)}
+          {f.ranges.map(([n]) => <button key={n} className="chip text-xs" data-on={specs[f.key] === n} onClick={() => setSpec(f.key, specs[f.key] === n ? null : n)}>{rangeName(n)}</button>)}
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-1.5">

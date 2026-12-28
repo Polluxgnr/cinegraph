@@ -9,8 +9,9 @@ import { detailHref } from "@/components/RecCard";
 import { COMPARE_ROWS, MAX_COMPARE, setCompare, toggleCompare, useCompare } from "@/lib/compare";
 import { FAMILIES, type Family, familyInfo, familyOf, garageNames, isFamily } from "@/lib/garage";
 import { useDomain, useQueryParam } from "@/lib/hooks";
-import { useT } from "@/lib/i18n";
-import { fmtPrice, normTitle } from "@/lib/text";
+import { useT, dateLocale } from "@/lib/i18n";
+import { normTitle } from "@/lib/text";
+import { fmtPrice } from "@/lib/format";
 import type { Entity } from "@/lib/types";
 
 const num = (e: Entity, k: string): number | undefined => {
@@ -79,7 +80,7 @@ export default function ComparePage() {
                 <li key={e.key}>
                   <button className="flex w-full items-center justify-between gap-2 px-4 py-2 text-left text-sm hover:bg-panel-2" onClick={() => { toggleCompare(e.key); setQ(""); }}>
                     <span>{e.title} <span className="text-muted">{e.subtitle}</span></span>
-                    {num(e, "hp") && <span className="text-xs text-muted">{num(e, "hp")} hp</span>}
+                    {num(e, "hp") && <span className="text-xs text-muted">{T("{n} hp", { n: num(e, "hp")! })}</span>}
                   </button>
                 </li>
               ))}
@@ -127,7 +128,7 @@ export default function ComparePage() {
                         {v == null ? <span className="text-muted">—</span> : (
                           <div className="space-y-1">
                             <p className={`font-display text-xl tabular-nums ${lit(v) ? "text-accent" : ""}`}>
-                              {r.key === "price" ? fmtPrice(v, cars[i].item?.meta?.price_approx === true) : `${v.toLocaleString()} ${r.unit}`}
+                              {r.key === "price" ? fmtPrice(v, cars[i].item?.meta?.price_approx === true) : `${v.toLocaleString(dateLocale())} ${T(r.unit)}`}
                               {lit(v) && <span className="ml-1 text-xs">★</span>}
                             </p>
                             <div className="h-1.5 overflow-hidden rounded-full bg-panel-2">
@@ -145,7 +146,7 @@ export default function ComparePage() {
                   <td className="border-t border-line py-3 text-[11px] uppercase tracking-[0.14em] text-muted">{T("€ per hp")}</td>
                   {cars.map((c) => {
                     const hp = num(c, "hp"), p = num(c, "price");
-                    return <td key={c.key} className="border-t border-line py-3 font-display text-xl tabular-nums">{hp && p ? `${Math.round(p / hp).toLocaleString()} €` : <span className="text-muted">—</span>}</td>;
+                    return <td key={c.key} className="border-t border-line py-3 font-display text-xl tabular-nums">{hp && p ? `${Math.round(p / hp).toLocaleString(dateLocale())} €` : <span className="text-muted">—</span>}</td>;
                   })}
                 </tr>
               )}

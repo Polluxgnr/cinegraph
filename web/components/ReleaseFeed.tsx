@@ -6,7 +6,7 @@ import EntityImage from "@/components/EntityImage";
 import { detailHref } from "@/components/RecCard";
 import type { FilmData } from "@/lib/data";
 import { arrange, buildFeed, type FeedItem, loadUpcoming, type Reason, type Upcoming } from "@/lib/feed";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 import { getState, setList, useStore } from "@/lib/store";
 import { useTaste } from "@/lib/useRecs";
 
@@ -72,8 +72,8 @@ function when(x: FeedItem, now: number, T: Tr): string {
   if (!x.date) return T("No date yet");
   const at = Date.parse(x.date);
   const days = Math.ceil((at - now) / 864e5);
-  if (days <= 0) return T("Out {date}", { date: new Date(at).toLocaleDateString(T.lang, { day: "numeric", month: "short" }) });
+  if (days <= 0) return T("Out {date}", { date: new Date(at).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" }) });
   if (days === 1) return T("tomorrow");
   if (days < 45) return T("in {n} days", { n: days });
-  return new Date(at).toLocaleDateString(T.lang, { day: "numeric", month: "short", year: "numeric" });
+  return new Date(at).toLocaleDateString(dateLocale(), { day: "numeric", month: "short", year: "numeric" });
 }

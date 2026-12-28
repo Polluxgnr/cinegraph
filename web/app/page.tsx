@@ -1,7 +1,7 @@
 "use client";
 
 import PieceFromLink from "@/components/PieceFromLink";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 
 import { motion } from "motion/react";
 import Link from "next/link";
@@ -87,7 +87,7 @@ function GarageFamilies({ d }: { d: DomainData }) {
         {fams.map((f) => (
           <Link key={f.id} href={`/discover/?f=${f.id}`} className="card flex shrink-0 items-center gap-2 px-3 py-2 text-sm hover:border-accent" data-family={f.id}>
             <span className="text-xl">{f.icon}</span>
-            <span><span className="block font-medium leading-tight">{T(f.label)}</span><span className="text-[11px] text-muted">{counts.get(f.id)!.toLocaleString()}</span></span>
+            <span><span className="block font-medium leading-tight">{T(f.label)}</span><span className="text-[11px] text-muted">{counts.get(f.id)!.toLocaleString(dateLocale())}</span></span>
           </Link>
         ))}
       </nav>
@@ -119,6 +119,7 @@ function SyncNudge() {
 
 /** Videos and Music learn much faster from your accounts than from swipes: offer the connection in the space itself. */
 function ConnectStrip({ space }: { space: string }) {
+  const T = useT();
   const yt = useStore((s) => !!(s.imports["youtube-live"] || s.imports.youtube));
   const sp = useStore((s) => !!(s.spotify || s.imports.spotify));
   const c = space === "youtube" && !yt
@@ -130,8 +131,8 @@ function ConnectStrip({ space }: { space: string }) {
   return (
     <Link href={c.href} className="card -mt-4 flex items-center gap-3 p-3 text-sm hover:border-accent">
       <span className="text-lg">{c.icon}</span>
-      <span className="flex-1 text-muted">{c.text}</span>
-      <span className="text-accent">{c.cta} →</span>
+      <span className="flex-1 text-muted">{T(c.text)}</span>
+      <span className="text-accent">{T(c.cta)} →</span>
     </Link>
   );
 }
@@ -208,7 +209,7 @@ function NewForYou({ d }: { d: FilmData }) {
   if (!out?.length && !soon?.length) return null;
   const when = (iso: string) => {
     const days = Math.round((Date.parse(iso) - now) / 864e5);
-    return days <= 0 ? T("today") : days === 1 ? T("tomorrow") : days < 60 ? T("in {n} days", { n: days }) : new Date(iso).toLocaleDateString(T.lang, { day: "numeric", month: "short", year: "numeric" });
+    return days <= 0 ? T("today") : days === 1 ? T("tomorrow") : days < 60 ? T("in {n} days", { n: days }) : new Date(iso).toLocaleDateString(dateLocale(), { day: "numeric", month: "short", year: "numeric" });
   };
   return (
     <section data-testid="releases">
@@ -231,7 +232,7 @@ function NewForYou({ d }: { d: FilmData }) {
             {out.map((r) => (
               <div key={r.entity.key} className="w-36 shrink-0 space-y-1 md:w-44">
                 <RecCard r={r} showWhy={false} />
-                <p className="px-1 text-[11px] text-muted">{T("Out")} {new Date(r.entity.film!.d!).toLocaleDateString(T.lang, { day: "numeric", month: "short" })}</p>
+                <p className="px-1 text-[11px] text-muted">{T("Out")} {new Date(r.entity.film!.d!).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" })}</p>
               </div>
             ))}
           </div>
@@ -242,7 +243,7 @@ function NewForYou({ d }: { d: FilmData }) {
           <div className="space-y-5">
             {byMonth.map(([m, rs]) => (
               <div key={m}>
-                <p className="mb-2 text-[11px] uppercase tracking-[0.18em] text-muted">{new Date(`${m}-01T12:00:00`).toLocaleDateString(T.lang, { month: "long", year: "numeric" })} · {rs.length}</p>
+                <p className="mb-2 text-[11px] uppercase tracking-[0.18em] text-muted">{new Date(`${m}-01T12:00:00`).toLocaleDateString(dateLocale(), { month: "long", year: "numeric" })} · {rs.length}</p>
                 <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
                   {rs.map((r) => (
                     <div key={r.entity.key} className="w-36 shrink-0 space-y-1 md:w-44" data-testid="upcoming">
@@ -312,7 +313,7 @@ function Hero({ space, d }: { space: string; d: DomainData }) {
       {cal < 1 && (
         <Link href="/swipe/" className="card mt-5 flex flex-wrap items-center gap-4 p-4 hover:border-accent">
           <div className="min-w-48 flex-1">
-            <p className="font-semibold">{cal === 0 ? `Teach it your ${cfg.short.toLowerCase()} taste` : T("Keep calibrating")}</p>
+            <p className="font-semibold">{cal === 0 ? T("Teach it your taste: {space}", { space: T(cfg.short).toLowerCase() }) : T("Keep calibrating")}</p>
             <Progress className="mt-2" value={cal} />
           </div>
           <span className="btn">{cal === 0 ? T("Start swiping") : T("Swipe more")} →</span>

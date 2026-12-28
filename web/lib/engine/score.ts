@@ -6,11 +6,12 @@
  * each time you answer, using the features the item had at that moment. Its probability is
  * the "match %" and the predicted stars on every card.
  */
-import { t } from "../i18n";
+import { t, tagName } from "../i18n";
 import { isFilmData, type DomainData, type FilmData } from "../data";
 import type { Film } from "../types";
 import { sigmoid } from "./linalg";
-import { compact, crowdRating } from "../text";
+import { crowdRating } from "../text";
+import { compact, fmtNum } from "../format";
 import { KNOBS } from "./knobs";
 import type { Anchor, Profile } from "./profile";
 
@@ -545,12 +546,12 @@ export function explain(s: Scored, c: Ctx, p: number): string {
     const e = c.d.entities[s.row];
     const a = c.d.entities[s.nearest.row];
     const shared = e.tags.filter((t) => a.tags.includes(t) && !GENERIC.has(t.toLowerCase())).slice(0, 2);
-    return shared.length ? t("Like {title}: {tags}", { title: a.title, tags: shared.join(", ") }) : t("Close in tone to {title}", { title: a.title });
+    return shared.length ? t("Like {title}: {tags}", { title: a.title, tags: shared.map((x) => tagName(x).toLowerCase()).join(", ") }) : t("Close in tone to {title}", { title: a.title });
   }
   if (x[F.tag_aff] > 0.2) {
     const e = c.d.entities[s.row];
     const tag = e.tags.find((tg) => (c.p.tagAff.get(tg.toLowerCase()) ?? 0) > 0.2);
-    if (tag) return t("You tend to like {tag}", { tag: t(tag).toLowerCase() });
+    if (tag) return t("You tend to like {tag}", { tag: tagName(tag).toLowerCase() });
   }
   const e = c.d.entities[s.row];
   if (c.p.n < 8) {
@@ -558,7 +559,7 @@ export function explain(s: Scored, c: Ctx, p: number): string {
     const cr = crowdRating(f);
     if (cr && cr.n >= 200) {
       const votes = compact(cr.n);
-      return cr.v >= 7.5 ? t("Acclaimed: {va}/10 on {src} from {votes} ratings", { va: cr.v.toFixed(1), votes, src: cr.src }) : t("Rated {va}/10 on {src} by {votes} people", { va: cr.v.toFixed(1), votes, src: cr.src });
+      return cr.v >= 7.5 ? t("Acclaimed: {va}/10 on {src} from {votes} ratings", { va: fmtNum(cr.v, 1), votes, src: cr.src }) : t("Rated {va}/10 on {src} by {votes} people", { va: fmtNum(cr.v, 1), votes, src: cr.src });
     }
     if (e.item?.meta?.custom) return t("You saved this");
     return p > 0.6 ? t("Popular in this space") : t("Helps us learn your taste");

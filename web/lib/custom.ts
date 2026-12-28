@@ -11,6 +11,7 @@ import { getState } from "./store";
 import type { CustomItem } from "./store";
 import type { Entity } from "./types";
 import { ensureWide, mine } from "./wide";
+import { t } from "./i18n";
 
 const STOP = new Set(["the", "and", "les", "des", "une", "with", "for", "from", "that", "this", "film", "video", "official", "de", "la", "le", "du", "et", "en", "a", "of", "in", "on"]);
 
@@ -58,7 +59,7 @@ export function customEntity(c: CustomItem): Entity {
     key: c.id,
     domain: c.domain,
     title: c.title,
-    subtitle: c.subtitle ?? (c.url ? hostOf(c.url) : "added by you"),
+    subtitle: c.subtitle ?? (c.url ? hostOf(c.url) : t("added by you")),
     image: c.image,
     pop: 0,
     tags: c.tags,

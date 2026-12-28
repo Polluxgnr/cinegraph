@@ -1,7 +1,7 @@
 "use client";
 
 import Waiting from "@/components/Waiting";
-import { useT, itemDescription } from "@/lib/i18n";
+import { useT, itemDescription, tagName } from "@/lib/i18n";
 
 import { animate, motion, useMotionValue, useTransform } from "motion/react";
 import Link from "next/link";
@@ -157,10 +157,10 @@ function Deck({ domain }: { domain: string }) {
               <CardMeta card={card!} />
             </div>
             <div className="absolute right-3 top-3 z-10 flex justify-end"><MediaPreview e={e} /></div>
-            <Stamp o={likeO} text="LIKED" color="var(--like)" className="left-5 top-6 -rotate-12" />
-            <Stamp o={nopeO} text="NOPE" color="var(--nope)" className="right-5 top-6 rotate-12" />
-            <Stamp o={loveO} text="LOVED" color="var(--love)" className="left-1/2 top-1/3 -translate-x-1/2" />
-            <Stamp o={unseenO} text={cfg?.unseen?.toUpperCase() || "SKIP"} color="var(--unseen)" className="left-1/2 top-10 -translate-x-1/2" />
+            <Stamp o={likeO} text={T("LIKED")} color="var(--like)" className="left-5 top-6 -rotate-12" />
+            <Stamp o={nopeO} text={T("NOPE")} color="var(--nope)" className="right-5 top-6 rotate-12" />
+            <Stamp o={loveO} text={T("LOVED")} color="var(--love)" className="left-1/2 top-1/3 -translate-x-1/2" />
+            <Stamp o={unseenO} text={T(cfg?.unseen || "Skip").toUpperCase()} color="var(--unseen)" className="left-1/2 top-10 -translate-x-1/2" />
           </motion.div>
         ) : (
           !d || !loaded ? <div className="absolute inset-0 animate-pulse rounded-3xl bg-panel-2" /> : (
@@ -209,7 +209,7 @@ function CardMeta({ card }: { card: Card }) {
       <p className="text-[11px] uppercase tracking-[0.18em] text-white/60">{e.subtitle}</p>
       <h2 className="font-display text-2xl leading-tight text-white md:text-3xl">{e.title}</h2>
       <div className="mt-1"><Match p={card.rec.p} film={card.rec.entity.film} /></div>
-      <p className="mt-1 line-clamp-3 text-[13px] text-white/75">{itemDescription(e.item?.meta) ?? e.tags.slice(0, 5).join(" · ")}</p>
+      <p className="mt-1 line-clamp-3 text-[13px] text-white/75">{itemDescription(e.item?.meta) ?? e.tags.slice(0, 5).map((t) => tagName(t)).join(" · ")}</p>
     </>
   );
 }
