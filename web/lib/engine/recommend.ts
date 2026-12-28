@@ -10,7 +10,7 @@ import { isDone, type State } from "../store";
 import type { Entity, Film } from "../types";
 import { sampleBeta } from "./linalg";
 import { buildProfile, type Profile } from "./profile";
-import { blend, cos, type Ctx, explain, features, honest, makeCtx, predict, prior, quickScore, stars, weights, type Scored } from "./score";
+import { blend, cos, type Ctx, explain, features, honest, leads, makeCtx, predict, prior, quickScore, stars, weights, type Scored } from "./score";
 
 export interface Rec {
   entity: Entity;
@@ -73,9 +73,11 @@ export function favouriteSubGenres(d: FilmData, s: State, n: number): FilmData["
     .sort((a, b) => b[1] - a[1]).slice(0, n).map(([g]) => d.subgenres[g]);
 }
 
-/** Next unwatched entry of every saga you've started. */
+/** Next entry you can watch in every saga you've started: the ones still to come are for the releases row. */
 export function sagaNext(d: FilmData, s: State): Set<string> {
   const out = new Set<string>();
+  const today = new Date().toISOString().slice(0, 10);
+  const isOut = (key: string) => { const row = d.index.get(key); return row != null && (d.films[row].d ?? "") <= today; };
   for (const c of d.collections) {
     const keys = c.items.map((id) => `films:${id}`);
     const seen = keys.map((k) => {
@@ -83,7 +85,7 @@ export function sagaNext(d: FilmData, s: State): Set<string> {
       return isDone(a);
     });
     if (!seen.some(Boolean) || seen.every(Boolean)) continue;
-    const next = keys.find((k, i) => !seen[i] && s.feedback[k]?.action !== "never");
+    const next = keys.find((k, i) => !seen[i] && s.feedback[k]?.action !== "never" && isOut(k));
     if (next) out.add(next);
   }
   return out;
@@ -199,7 +201,7 @@ export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
     const f = d.entities[row].film;
     if (!f || o.noCaps) return true;
     if (f.coll && capped(`c:${f.coll}`)) return false;
-    const auteur = o.auteurCap === false ? undefined : f.dir?.[0] ?? f.cre?.[0];
+    const auteur = o.auteurCap === false ? undefined : leads(f)[0] ?? f.cre?.[0];
     return auteur == null || !capped(`p:${auteur}`);
   });
   const picked = mmr(d, pool, n, o.diversity ?? 0.8, rank);
@@ -222,7 +224,7 @@ export function recommend(d: DomainData, s: State, o: RecOptions = {}): Rec[] {
   }));
   explorePicks.forEach((x, k) => {
     out.splice(Math.min(out.length, 3 + k * 5), 0, {
-      entity: d.entities[x.row], p: x.p, stars: stars(x.p), why: `${t("Exploring")}: ${explain(x.sc, c, x.p).toLowerCase()}`,
+      entity: d.entities[x.row], p: x.p, stars: stars(x.p), why: t("Off your usual path. {why}", { why: explain(x.sc, c, x.p) }),
       explore: true, scored: x.sc,
     });
   });

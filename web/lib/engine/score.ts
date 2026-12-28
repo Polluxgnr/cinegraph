@@ -63,7 +63,7 @@ export const FILM_W: number[] = [
   0.5, 0.5, 1.44, -0.05, 0.6, 0, 0.5,
 ];
 /** Raise it when films' features or weights change: what was learned on the old ones is then relearned from your history. */
-export const ENGINE = 2;
+export const ENGINE = 3;
 
 // ------------------------------------------------------------------ knowledge graph (films)
 export interface GraphPath {
@@ -88,10 +88,13 @@ interface FilmGraph {
 }
 let graphCache: { films: Film[]; g: FilmGraph } | null = null;
 
+/** Who really directed it. A series lists everyone who shot an episode: past two names, none of them says much about it. */
+export const leads = (f: Film): number[] => (f.k === "tv" && (f.dir?.length ?? 0) > 2 ? [] : f.dir ?? []);
+
 export function entitiesOf(f: Film): [string, EntityId][] {
   const out: [string, EntityId][] = [];
   if (f.coll) out.push(["saga", `coll:${f.coll}`]);
-  f.dir?.forEach((p) => out.push(["director", p]));
+  leads(f).forEach((p) => out.push(["director", p]));
   f.cre?.forEach((p) => out.push(["creator", p]));
   f.wri?.forEach((p) => out.push(["writer", p]));
   f.cast?.slice(0, 6).forEach((p) => out.push(["cast", p]));
@@ -110,7 +113,7 @@ function filmGraph(d: FilmData): FilmGraph {
   const other = new Map<string, number>();
   const count = (kind: string, values: (string | number)[] | undefined) => values?.forEach((v) => other.set(kind + v, (other.get(kind + v) ?? 0) + 1));
   for (const f of d.films) {
-    for (const ids of [f.dir, f.cre, f.wri, f.mus]) if (ids) for (const p of ids) people[p]++;
+    for (const ids of [leads(f), f.cre, f.wri, f.mus]) if (ids) for (const p of ids) people[p]++;
     if (f.cast) for (let i = 0; i < f.cast.length && i < 6; i++) people[f.cast[i]]++;
     if (f.coll) other.set(`coll:${f.coll}`, (other.get(`coll:${f.coll}`) ?? 0) + 1);
     count("aw:", f.aw);
@@ -291,7 +294,7 @@ export function features(c: Ctx, row: number): Scored {
     x[F.sub_aff] = subAffinity(f, p);
     let pa = 0;
     let pn = 0;
-    for (const pid of [...(f.dir ?? []), ...(f.cre ?? []), ...(f.wri ?? []), ...(f.cast ?? []).slice(0, 6)]) {
+    for (const pid of [...leads(f), ...(f.cre ?? []), ...(f.wri ?? []), ...(f.cast ?? []).slice(0, 6)]) {
       const v = p.people?.get(pid);
       if (v != null) {
         pa += v;
@@ -528,6 +531,25 @@ export function sgdStep(w: number[], x: Float32Array, y: number, n: number, doma
 
 export const stars = (p: number) => Math.round((0.5 + 4.5 * p) * 2) / 2;
 
+/** Of the films you liked, the one whose fans rate this one highest (not the one whose story is closest). */
+function closestByRatings(d: FilmData, p: Profile, id: number): Anchor | null {
+  const r = d.cfIndex.get(id);
+  if (r == null || !d.cf) return null;
+  const v = d.cf.row(r);
+  const size = (x: Float32Array) => Math.sqrt(x.reduce((a, b) => a + b * b, 0)) || 1;
+  let best: Anchor | null = null, top = 0.35;
+  for (const a of p.pos.slice(0, 150)) {
+    const ar = d.cfIndex.get(d.films[a.row].id);
+    if (ar == null || ar === r || ar >= d.cfReal) continue;
+    const cosine = d.cf.dot(ar, v) / (size(d.cf.row(ar)) * size(v));
+    if (cosine > top) {
+      top = cosine;
+      best = a;
+    }
+  }
+  return best;
+}
+
 export function explain(s: Scored, c: Ctx, p: number): string {
   // a shared subject only says something when few titles have it ("chess", not "technology")
   if (s.path && s.path.weight > (s.path.rel === "subject" ? 0.16 : 0.06)) {
@@ -541,7 +563,10 @@ export function explain(s: Scored, c: Ctx, p: number): string {
     if (who != null) return t("With {name}, whom you follow", { name: c.d.people[who] });
   }
   if (x[F.saga_next] > 0) return t("Next in a saga you started");
-  if (x[F.cf] > 0.3 && s.nearest) return t("People who loved {title} rate this highly", { title: s.nearest.title });
+  if (x[F.cf] > 0.3 && f0 && isFilmData(c.d)) {
+    const near = closestByRatings(c.d, c.p, f0.id);
+    return near ? t("People who loved {title} rate this highly", { title: near.title }) : t("People with your taste rate this highly");
+  }
   if (s.nearest && x[F.emb_max_pos] > 0.55) {
     const e = c.d.entities[s.row];
     const a = c.d.entities[s.nearest.row];

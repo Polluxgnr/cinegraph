@@ -7,8 +7,8 @@ import { nextCard } from "./active";
 import { inverseSPD, sampleBeta, solveSPD } from "./linalg";
 import { buildProfile, gramMatrix } from "./profile";
 import { ruleParse } from "./query";
-import { mmr, recommend, scoreOne } from "./recommend";
-import { cos, DEFAULT_W, FEATURES, predict, sgdStep } from "./score";
+import { mmr, recommend, sagaNext, scoreOne } from "./recommend";
+import { cos, DEFAULT_W, FEATURES, leads, predict, sgdStep } from "./score";
 
 // ------------------------------------------------------------------ fixtures
 function rng(seed = 1) {
@@ -200,5 +200,22 @@ describe("shortcuts give the same answer as the long way", () => {
     for (let i = 0; i < 20; i++) want += m.row(i, false)[2] * m.row(i, false)[5];
     expect(G[2 * 8 + 5]).toBeCloseTo(want, 4);
     expect(G[5 * 8 + 2]).toBe(G[2 * 8 + 5]);
+  });
+});
+
+describe("links that mean something", () => {
+  it("a series shot by many hands isn't credited to each of them", () => {
+    const show = { id: 1, k: "tv", t: "Show", dir: [1, 2, 3] } as Film;
+    expect(leads(show)).toEqual([]);
+    expect(leads({ ...show, dir: [1] })).toEqual([1]);
+    expect(leads({ ...show, k: "movie" })).toEqual([1, 2, 3]);
+  });
+
+  it("the next title of a saga is one you can watch", () => {
+    const d = world(8) as ReturnType<typeof world> & { collections: unknown };
+    d.films.forEach((f, i) => (f.d = i === 1 ? "2999-01-01" : "2001-01-01"));
+    d.collections = [{ key: "a", name: "A", items: [1, 2, 3] }, { key: "b", name: "B", items: [5, 2, 999] }];
+    // the second is announced only, the third exists; in the other saga nothing is left but announcements
+    expect([...sagaNext(d as never, withAnswers([[0, "loved"], [4, "liked"]]))]).toEqual(["films:3"]);
   });
 });

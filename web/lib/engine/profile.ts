@@ -7,6 +7,7 @@ import { ACTION_VALUE, SNOOZE_MS, type State } from "../store";
 import { personIndex } from "../people";
 import { KNOBS } from "./knobs";
 import { solveSPD } from "./linalg";
+import { leads } from "./score";
 
 export interface Anchor {
   row: number;
@@ -140,7 +141,7 @@ function filmPreferences(d: FilmData, s: State, anchors: Anchor[]) {
   const liked: number[] = [];
   for (const a of anchors) {
     const f = d.films[a.row];
-    for (const pid of [...(f.dir ?? []), ...(f.wri ?? []), ...(f.cre ?? []), ...(f.cast ?? []).slice(0, 6), ...(f.mus ?? [])]) {
+    for (const pid of [...leads(f), ...(f.wri ?? []), ...(f.cre ?? []), ...(f.cast ?? []).slice(0, 6), ...(f.mus ?? [])]) {
       add(people, pid, a.w);
     }
     if (f.lang) add(lang, f.lang, a.w);
