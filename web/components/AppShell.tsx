@@ -37,6 +37,7 @@ export default function AppShell() {
   useEffect(() => {
     let cancelled = false;
     let lastPull = 0;
+    let warm: ReturnType<typeof setTimeout> | undefined;
     const flash = (m: string) => {
       if (cancelled) return;
       setSyncMsg(m);
@@ -88,9 +89,12 @@ export default function AppShell() {
     window.addEventListener("pagehide", flushSync);
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
       navigator.serviceWorker.register(asset("/sw.js"), { scope: asset("/") }).catch(() => {});
+      // the other pages, once this one is quiet
+      warm = setTimeout(() => void navigator.serviceWorker.ready.then((r) => r.active?.postMessage("warm")), 6000);
     }
     return () => {
       cancelled = true;
+      clearTimeout(warm);
       window.removeEventListener("cinegraph:saved", onSave);
       window.removeEventListener("cinegraph:unsaved", onUnsaved);
       document.removeEventListener("visibilitychange", onVisible);

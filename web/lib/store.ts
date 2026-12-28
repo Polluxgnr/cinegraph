@@ -545,14 +545,20 @@ function flush(): Promise<void> {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
   const id = profiles.active, sent = state;
-  const job = (saving ?? Promise.resolve()).then(() => writeState(id, sent)).then((stored) => {
+  const job = (saving ?? Promise.resolve()).then(() => writeState(id, sent)).catch(async (e) => {
+    // no room left: posters can be downloaded again, answers can't
+    if ((e as DOMException)?.name !== "QuotaExceededError" || !("caches" in window)) throw e;
+    for (const k of await caches.keys()) if (k.startsWith("cg-img")) await caches.delete(k);
+    return writeState(id, sent);
+  }).then((stored) => {
     // another tab's answers came in while saving: show them here too
     if (stored !== sent && id === profiles.active) {
       state = state === sent ? stored : mergeTabs(state, stored);
       emit();
     }
     window.dispatchEvent(new CustomEvent("cinegraph:saved"));
-  }).catch(() => {
+  }).catch((e) => {
+    console.warn("CineGraph: your memory couldn't be saved", e);
     window.dispatchEvent(new CustomEvent("cinegraph:unsaved"));
   }).finally(() => {
     if (saving === job) saving = null;

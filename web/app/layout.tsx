@@ -28,11 +28,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${display.variable} ${body.variable}`}>
-      {process.env.NODE_ENV === "production" && (
-        <head>
-          <meta httpEquiv="Content-Security-Policy" content={CSP} />
-        </head>
-      )}
+      <head>
+        {process.env.NODE_ENV === "production" && <meta httpEquiv="Content-Security-Policy" content={CSP} />}
+        <link rel="preconnect" href="https://image.tmdb.org" crossOrigin="anonymous" />
+      </head>
       <body className="min-h-dvh antialiased">
         <div className="aurora" aria-hidden />
         <Nav />
