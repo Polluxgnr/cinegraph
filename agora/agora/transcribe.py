@@ -17,14 +17,17 @@ DRM-protected, paid, members-only and private videos are refused, never worked a
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import re
 import shutil
+import socket
 import tempfile
 import threading
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable
+from urllib.parse import urlsplit
 
 from .config import load_config
 
@@ -141,6 +144,19 @@ def video_info(url: str) -> dict[str, Any]:
             return dict(y.sanitize_info(y.extract_info(url, download=False)) or {})
         except DownloadError as e:
             raise TranscribeError(_clean_ydl_error(e)) from e
+
+
+def check_public(url: str) -> None:
+    """A link is opened from this PC: never let one reach the PC itself, the router or the home network."""
+    try:
+        host = urlsplit(url).hostname or ""
+        found = {a[4][0].split("%")[0] for a in socket.getaddrinfo(host, None)}
+    except ValueError as e:
+        raise TranscribeError("This link isn't valid.") from e
+    except OSError:
+        return  # unknown name: yt-dlp says so better
+    if any(not ipaddress.ip_address(ip).is_global for ip in found):
+        raise TranscribeError("This link points at a private address; only public pages are read.")
 
 
 def check_allowed(info: dict[str, Any]) -> None:
@@ -296,6 +312,7 @@ async def transcribe(*, file: Path | None = None, url: str | None = None, filena
             if not re.match(r"^https?://", url):
                 raise TranscribeError("Paste a full link (https://…).")
             yield {"type": "status", "message": "Reading the video's page…"}
+            await asyncio.to_thread(check_public, url)
             info = await asyncio.to_thread(video_info, url)
             check_allowed(info)
             meta.update(title=info.get("title") or "", duration=info.get("duration"),

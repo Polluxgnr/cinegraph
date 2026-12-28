@@ -47,6 +47,9 @@ async def cors(request, call_next):
 
     origin = request.headers.get("origin")
     ok = origin in ALLOWED_ORIGINS
+    if origin and not ok and request.method not in ("GET", "HEAD", "OPTIONS") and origin != f"http://{request.headers.get('host')}":
+        # without this header check any website could still send a form: it can't read the answer, but the work would run
+        return JSONResponse({"error": "This page may not use Agora"}, status_code=403)
     if request.method == "OPTIONS" and ok:
         resp = Response(status_code=204)
     else:
