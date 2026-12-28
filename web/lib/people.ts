@@ -10,11 +10,10 @@ import { sparql } from "./wikidata";
 
 export interface PersonMeta { tm?: number; img?: string; wd?: string; name?: string }
 
-const SHARDS = 64;
 const shards = new Map<number, Promise<Record<string, [number | null, string | null, string | null, string?]>>>();
 
 export async function personMeta(idx: number): Promise<PersonMeta> {
-  const n = idx % SHARDS;
+  const n = idx % ((await manifest().catch(() => null))?.domains.films?.people_shards ?? 64);
   if (!shards.has(n)) shards.set(n, json<Record<string, [number | null, string | null, string | null, string?]>>(`/data/films/people/${n}.json`, 20_000));
   const all = await shards.get(n)!.catch(() => {
     shards.delete(n); // asked again next time

@@ -16,12 +16,13 @@ import logging
 import time
 from typing import Any, Iterable
 
+import httpx
 import numpy as np
 
 from .. import db
 from ..config import get_settings
-from .tmdb_client import TMDBClient
-from .tmdb_ingest import parse_credits, parse_details, pick_trailer
+from .tmdb_client import TMDBClient, TMDBError
+from .tmdb_ingest import OUTAGE, parse_credits, parse_details, pick_trailer
 
 log = logging.getLogger(__name__)
 
@@ -110,13 +111,21 @@ async def _discover_async(client: TMDBClient, today: dt.date) -> dict[tuple[str,
                   (kind, today, soon, {})]  # nobody votes for what isn't out
     lists.append(("movie", recent, soon, {"region": "FR", "with_release_type": "2|3"}))
     out: dict[tuple[str, int], Stub] = {}
+    failed = 0
     for kind, lo, hi, params in lists:
-        rows = await _pages(client, kind, lo, hi, params)
+        try:
+            rows = await _pages(client, kind, lo, hi, params)
+        except (TMDBError, httpx.HTTPError) as e:  # the other lists still count
+            failed += 1
+            log.warning("discover %s %s: %s", kind, params, e)
+            continue
         for r in rows:
             s = parse_stub(kind, r, genres)
             if s:
                 out[kind, r["id"]] = s
         log.info("discover %s %s: %d rows, %d titles so far", kind, params, len(rows), len(out))
+    if failed == len(lists):
+        raise TMDBError("none of TMDB's lists answered")
     return out
 
 
@@ -229,7 +238,7 @@ def discover(people: int = 12_000, client: TMDBClient | None = None, today: dt.d
 
 # ----------------------------------------------------------------- details
 QUEUE = """SELECT w.id, w.kind, w.tmdb_id FROM wide_titles w
-  WHERE w.attempts < 3 AND NOT EXISTS (SELECT 1 FROM titles t WHERE t.id = w.id)
+  WHERE w.attempts < 3 AND NOT (w.id = ANY(%s)) AND NOT EXISTS (SELECT 1 FROM titles t WHERE t.id = w.id)
     AND (w.details_fetched_at IS NULL
       OR (w.details_fetched_at < now() - interval '6 days' AND w.release_date > w.details_fetched_at::date - 45)
       OR (w.details_fetched_at < now() - interval '30 days' AND w.release_date IS NULL))
@@ -242,33 +251,38 @@ async def _details_async(minutes: float, batch: int, client: TMDBClient | None, 
     tmdb = client or TMDBClient(s.tmdb_api_key, rate=s.tmdb_rate_limit)
     end = time.monotonic() + minutes * 60
     done = failed = 0
+    skip: list[int] = []  # no answer in this run: asked again in the next one
     try:
         while time.monotonic() < end and (limit is None or done + failed < limit):
-            rows = db.fetchall(QUEUE, (batch if limit is None else min(batch, limit - done - failed),))
+            rows = db.fetchall(QUEUE, (skip, batch if limit is None else min(batch, limit - done - failed),))
             if not rows:
                 break
 
-            async def one(r: dict) -> tuple[dict, dict | None]:
+            async def one(r: dict) -> tuple[dict, dict | None, bool]:
                 append = DETAILS_APPEND + ("aggregate_credits" if r["kind"] == "tv" else "credits,release_dates")
                 try:
                     d = await tmdb.get(f"/{r['kind']}/{r['tmdb_id']}", language="en-US", append_to_response=append, include_video_language="fr,en,null")
-                    return r, parse_wide(r["kind"], d, s.tmdb_region) if d else None
+                    return r, parse_wide(r["kind"], d, s.tmdb_region) if d else None, True
                 except Exception as e:  # noqa: BLE001 - counted, the crawl goes on
                     log.info("%s %s: %s", r["kind"], r["tmdb_id"], e)
-                    return r, None
+                    return r, None, False
 
             results = await asyncio.gather(*(one(r) for r in rows))
             with db.connect() as conn:
                 cur = conn.cursor()
-                cur.executemany("UPDATE wide_titles SET attempts = attempts + 1 WHERE id = %s", [(r["id"],) for r, d in results if d is None])
+                cur.executemany("UPDATE wide_titles SET attempts = attempts + 1 WHERE id = %s", [(r["id"],) for r, d, answered in results if d is None and answered])
+                # offers and French dates come and go: what the new answer no longer has goes too
                 cur.executemany(
-                    """UPDATE wide_titles SET data = data || %s::jsonb, release_date = COALESCE(%s::date, release_date), votes = COALESCE(%s, votes), lang = %s,
+                    """UPDATE wide_titles SET data = (data - '{prov,rent,frd}'::text[]) || %s::jsonb, release_date = COALESCE(%s::date, release_date), votes = COALESCE(%s, votes), lang = %s,
                        emb = NULL, details_fetched_at = now(), attempts = 0 WHERE id = %s""",
-                    [(json.dumps(d), d.get("d"), d.get("vc"), d.get("lang"), r["id"]) for r, d in results if d is not None])
+                    [(json.dumps(d), d.get("d"), d.get("vc"), d.get("lang"), r["id"]) for r, d, _ in results if d is not None])
                 conn.commit()
-            bad = sum(d is None for _, d in results)
+            skip += [r["id"] for r, d, answered in results if not answered]
+            bad = sum(d is None for _, d, _ in results)
             failed += bad
             done += len(results) - bad
+            if not done and failed >= OUTAGE:
+                raise TMDBError(f"no answer for {failed} titles")
             if done % 5000 < batch:
                 log.info("wide details: %d read, %d failed", done, failed)
     finally:

@@ -163,8 +163,8 @@ def reduce_dims(m: np.ndarray, k: int = 192) -> tuple[np.ndarray, float]:
     return project(m), kept
 
 
-DETAIL_SHARDS = 64
-CREDIT_SHARDS = 1024  # about 25 titles a file: one title's page never downloads the cast of hundreds
+# about 25 titles (or 280 people) a file: one title's page never downloads the synopsis and cast of hundreds
+DETAIL_SHARDS = CREDIT_SHARDS = PEOPLE_SHARDS = 1024
 CORE_KW = CORE_CAST = 8
 
 
@@ -202,7 +202,7 @@ FILM_KEYS = {
     "bd": "backdrop TMDB path (w780)", "tr": "YouTube trailer key", "tf": "French title (TMDB fr-FR, when different)", "mlr": "MovieLens mean rating /5", "ir": "IMDb rating /10 (official dataset)", "ic": "IMDb votes", "mlc": "MovieLens ratings count", "cast": "person idx (billing order)", "dir": "directors", "wri": "writers",
     "cre": "creators", "mus": "composers", "coll": "collection key", "aw": "awards", "nom": "nominations",
     "src": "based on", "inf": "influenced by", "loc": "narrative locations", "sub": "main subjects",
-    "prov": "FR streaming (subscription / free)", "rent": "FR rent / buy", "details/<id % 64>.json": "ov kw cast rent nom jw, loaded on demand",
+    "prov": "FR streaming (subscription / free)", "rent": "FR rent / buy", "details/<id % 1024>.json": "ov kw cast rent nom jw, loaded on demand",
     "chips": "reaction chips", "blk": "hard-filter reason (romance / musical / sitcom)",
 }
 
@@ -422,10 +422,10 @@ def export_films(out: Path) -> dict:
     write_json(fd / "people.json", names[:n_core])
     # photos and ids per person, sharded like the details (loaded when a cast list or person page is shown)
     (fd / "people").mkdir(exist_ok=True)
-    pshards: list[dict[int, list]] = [{} for _ in range(DETAIL_SHARDS)]
+    pshards: list[dict[int, list]] = [{} for _ in range(PEOPLE_SHARDS)]
     for i, m in enumerate(pmeta):
         if any(m[:3]) or len(m) > 3:
-            pshards[i % DETAIL_SHARDS][i] = m
+            pshards[i % PEOPLE_SHARDS][i] = m
     for i, shard in enumerate(pshards):
         write_json(fd / "people" / f"{i}.json", shard)
     write_json(fd / "collections.json", collections)
@@ -441,7 +441,8 @@ def export_films(out: Path) -> dict:
     model = cf.load_model()
     cf_ids = []
     if model is not None:
-        keep = [i for i, t in enumerate(model.item_ids) if int(t) in {c["id"] for c in catalog}]
+        ids = {c["id"] for c in catalog}
+        keep = [i for i, t in enumerate(model.item_ids) if int(t) in ids]
         cf_ids = [int(model.item_ids[i]) for i in keep]
         write_taste(fd, catalog, emb, model.Y[keep], cf_ids)
     wide = export_wide(fd, rows, {pinfo[pid][1]: i for pid, i in people.items() if i < n_core and pinfo[pid][1]}, write_json, project)
@@ -449,7 +450,7 @@ def export_films(out: Path) -> dict:
     log.info("films: %d titles (%d with images), %d collections, %d people, %.1f MB",
              len(catalog), with_img, len(collections), len(names), size / 1e6)
     return {"count": len(catalog), "images": with_img, "collections": len(collections), "people": len(names),
-            "format": 3, "detail_shards": DETAIL_SHARDS, **({"credit_shards": CREDIT_SHARDS} if with_credits else {}), **wide,
+            "format": 3, "detail_shards": DETAIL_SHARDS, "people_shards": PEOPLE_SHARDS, **({"credit_shards": CREDIT_SHARDS} if with_credits else {}), **wide,
             "cf_items": len(cf_ids), "dim": int(emb.shape[1]) if vecs else 0}
 
 
@@ -501,6 +502,34 @@ DOMAINS = {
 }
 
 
+# sources that share a server take turns; the others are read side by side
+LANES = (("music",), ("youtube", "recipes"), ("places", "cars"), ("brands",))
+
+
+def collect_side_by_side(names: list[str]) -> dict[str, Callable[[], list]]:
+    """Starts reading the domains' sources. name -> a call that waits for its items, or raises what went wrong."""
+    import importlib
+    from concurrent.futures import Future, ThreadPoolExecutor
+
+    found: dict[str, Future] = {name: Future() for name in names}
+
+    def lane(mine: list[str]) -> None:
+        for name in mine:
+            _, mod, fn = DOMAINS[name]
+            try:
+                found[name].set_result(getattr(importlib.import_module(mod), fn)())
+            except BaseException as e:  # noqa: BLE001 - handed to whoever asks for this domain
+                found[name].set_exception(e)
+
+    lanes = [mine for each in LANES if (mine := [n for n in each if n in found])]
+    lanes += [[n] for n in names if not any(n in each for each in LANES)]
+    pool = ThreadPoolExecutor(max(len(lanes), 1), thread_name_prefix="collect")
+    for mine in lanes:
+        pool.submit(lane, mine)
+    pool.shutdown(wait=False)
+    return {name: f.result for name, f in found.items()}
+
+
 def merge_kept(out: Path, name: str, module, items: list) -> list:
     """A domain made of parts (the garage's families) may define `merge_kept_<name>(items, last_week)` to put back the
     parts whose source timed out this week, before the whole-domain shrink guard below looks at the count."""
@@ -545,10 +574,12 @@ def export_all(out: Path | None = None, domains: list[str] | None = None, skip_f
     if not skip_films:
         manifest["domains"]["films"] = {"label": "Films & series", **export_films(out)}
         save()
-    for name in domains if domains is not None else list(DOMAINS):
-        label, mod, fn = DOMAINS[name]
+    names = domains if domains is not None else list(DOMAINS)
+    collected = collect_side_by_side(names)
+    for name in names:
+        label, mod, _ = DOMAINS[name]
         try:
-            items = getattr(importlib.import_module(mod), fn)()
+            items = collected[name]()
             items = merge_kept(out, name, importlib.import_module(mod), items)
             prev = (manifest["domains"].get(name) or {}).get("count", 0)
             if prev and len(items) < 0.6 * prev:

@@ -279,6 +279,27 @@ def export_static(
     _echo({k: v for k, v in m.items() if k != "film_keys"})
 
 
+@app.command("adopt-ids")
+def adopt_ids(previous: Path) -> None:
+    """Give an empty database the ids of the published catalogue, or check that a restored one agrees with them."""
+    from .release import adopt_ids as adopt
+
+    _echo(adopt(previous))
+
+
+@app.command("check-release")
+def check_release(new: Path, previous: Optional[Path] = None) -> None:
+    """Compare an export with the one online; exits 1 when it lost part of its data."""
+    from .release import problems
+
+    found = problems(new, previous)
+    for p in found:
+        typer.echo(f"::error title=Catalogue not published::{p}")
+    if found:
+        raise typer.Exit(1)
+    typer.echo("ready to publish")
+
+
 # ------------------------------------------------------------------ inspect
 @app.command("recommend")
 def cli_recommend(n: int = 10, kind: str = "any", mood: Optional[str] = None) -> None:
