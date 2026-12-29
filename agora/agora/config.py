@@ -1,6 +1,7 @@
 """Loads config.toml (falls back to config.example.toml) and the personal profile."""
 from __future__ import annotations
 
+import os
 import tomllib
 from functools import lru_cache
 from pathlib import Path
@@ -22,7 +23,19 @@ def load_config() -> dict[str, Any]:
     cfg.setdefault("sources", {})
     cfg.setdefault("browser", {})
     cfg.setdefault("search", {})
+    _read_secrets(cfg.get("server", {}).get("secrets", ""))
     return cfg
+
+
+def _read_secrets(path: str) -> None:
+    """Keys kept in a file outside this folder, one NAME=value per line. The environment's own value wins."""
+    file = Path(path).expanduser()
+    if not path or not file.is_file():
+        return
+    for line in file.read_text(encoding="utf-8-sig").splitlines():
+        name, eq, value = line.partition("=")
+        if eq and name.strip().isidentifier():
+            os.environ.setdefault(name.strip(), value.strip().strip("\"'"))
 
 
 def reload_config() -> dict[str, Any]:

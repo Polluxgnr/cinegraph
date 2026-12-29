@@ -1,5 +1,6 @@
 @echo off
-rem Double-click to start Agora. The first time, it installs what it needs in this folder (about 500 MB).
+rem Double-click once. It installs Agora in this folder (about 500 MB), then Agora starts by itself with Windows.
+rem To undo: .venv\Scripts\python -m agora autostart off
 cd /d "%~dp0"
 if exist .venv\Scripts\python.exe goto run
 where uv >nul 2>nul
@@ -17,5 +18,7 @@ if errorlevel 1 (
   exit /b 1
 )
 :run
-.venv\Scripts\python -m agora
+.venv\Scripts\python -m agora autostart on
+timeout /t 8 /nobreak >nul
+start "" http://127.0.0.1:8765
 pause

@@ -1,5 +1,6 @@
 """Which model answers, and the `claude` command as a model."""
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -11,9 +12,10 @@ KEYED = {"provider": "openai", "base_url": "https://api.example/v1", "model": "m
 LOCAL = {"provider": "openai", "base_url": "http://localhost:9/v1", "model": "qwen3:8b"}
 
 
-def configure(monkeypatch, models, default="auto", commands=()):
+def configure(monkeypatch, models, default="auto", commands=(), signed=True):
     monkeypatch.setattr(llm, "load_config", lambda: {"default_model": default, "models": models})
     monkeypatch.setattr(llm.shutil, "which", lambda c: f"/bin/{c}" if c in commands else None)
+    monkeypatch.setattr(llm, "signed_in", lambda exe: signed)
     monkeypatch.delenv("SOME_KEY", raising=False)
 
 
@@ -34,6 +36,23 @@ def test_no_model_says_what_to_do(monkeypatch):
     assert pick_model() is None
     with pytest.raises(LLMError, match="claude auth login"):
         get_llm()
+
+
+def test_a_signed_out_claude_is_not_ready(monkeypatch):
+    configure(monkeypatch, {"claude-code": CLAUDE}, commands=("claude",), signed=False)
+    assert pick_model() is None
+
+
+@pytest.mark.parametrize("out, yes", [(b'{"loggedIn": true}', True), (b'{"loggedIn": false}', False), (b"", False), (b"[]", False)])
+def test_asks_the_command_whether_it_is_signed_in(monkeypatch, out, yes):
+    monkeypatch.delenv(llm.TOKEN, raising=False)
+    monkeypatch.setattr(llm, "_signed_in", {})
+    calls = []
+    monkeypatch.setattr(llm.subprocess, "run", lambda *a, **k: calls.append(a) or SimpleNamespace(stdout=out))
+    assert llm.signed_in("claude") is yes and llm.signed_in("claude") is yes
+    assert len(calls) == 1  # kept a while: the site asks every few seconds
+    monkeypatch.setenv(llm.TOKEN, "made-once")
+    assert llm.signed_in("claude") and len(calls) == 1
 
 
 def test_a_local_server_must_have_the_model(monkeypatch):
@@ -65,6 +84,7 @@ async def ask(monkeypatch, reply):
 
     configure(monkeypatch, {"claude-code": CLAUDE}, commands=("claude",))
     monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setenv(llm.TOKEN, "made-once")
     monkeypatch.setattr(llm.asyncio, "create_subprocess_exec", spawn)
     return await get_llm().chat("rules", "scraped text"), seen
 
@@ -74,7 +94,7 @@ async def test_claude_reads_scraped_text_without_any_tool(monkeypatch):
     args = seen["args"]
     assert text == "hello" and seen["process"].sent == b"scraped text"
     assert args[args.index("--tools") + 1] == "" and "--safe-mode" in args and "--strict-mcp-config" in args
-    assert "CLAUDECODE" not in seen["env"]
+    assert "CLAUDECODE" not in seen["env"] and seen["env"][llm.TOKEN] == "made-once"
 
 
 async def test_signed_out_claude_says_how_to_sign_in(monkeypatch):

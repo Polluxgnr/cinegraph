@@ -1,14 +1,17 @@
-"""python -m agora serve | login | ask | sources"""
+"""python -m agora serve | autostart | ask | sources | import | login"""
 from __future__ import annotations
 
 import argparse
 import asyncio
 import sys
+from pathlib import Path
 
+from .autostart import log_when_windowless, turn
 from .models import SearchRequest
 
 
 def main() -> None:
+    log_when_windowless()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="agora", description="Research anything from what real people say.")
@@ -27,12 +30,28 @@ def main() -> None:
     a.add_argument("--mode", default="standard")
     a.add_argument("--sources", help="comma-separated, e.g. reddit,youtube,web")
 
+    au = sub.add_parser("autostart", help="start Agora by itself with your Windows session")
+    au.add_argument("action", choices=["on", "off", "status"], nargs="?", default="status")
+
+    im = sub.add_parser("import", help="search an export you downloaded from a site")
+    im.add_argument("site", choices=["instagram"])
+    im.add_argument("file", type=Path)
+
     sub.add_parser("sources", help="list sources and whether they're ready")
 
     args = ap.parse_args()
     if args.cmd in (None, "serve"):
         from .server import serve
         serve(getattr(args, "port", 8765), not getattr(args, "no_browser", False))
+    elif args.cmd == "autostart":
+        print(turn(args.action))
+    elif args.cmd == "import":
+        from .importers import import_instagram
+        try:
+            for kind, n in import_instagram(args.file).items():
+                print(f"{n} {kind} posts can now be searched (source: My imports)")
+        except (OSError, ValueError) as e:
+            sys.exit(str(e))
     elif args.cmd == "login":
         from .sources.browser import login
         asyncio.run(login(args.sites or None))

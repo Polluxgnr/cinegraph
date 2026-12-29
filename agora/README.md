@@ -1,68 +1,76 @@
 # agora
 
-Ask anything. agora searches what real people say on Reddit, TikTok, Instagram, X, YouTube comments,
-Google Maps reviews, Hacker News, your exported Discord chats and the open web. It reads the posts
-**and the comments**, then gives you a cited answer: what most people agree on, where they disagree,
-the official line against lived experience, warnings, and a map when the answer is a set of places.
+Ask anything. agora searches what real people say on YouTube, Bluesky, Mastodon, Lemmy, Stack Exchange, Hacker News,
+Reddit, your own imports and the open web. It reads the posts **and the comments**, then gives you a cited answer: what
+most people agree on, where they disagree, the official line against lived experience, warnings, and a map when the
+answer is a set of places.
 
-Runs on your own PC, free. The model is swappable: local (Ollama, LM Studio) or hosted (Gemini, Groq,
-OpenRouter free tiers, Claude).
+It runs on your own PC, starts with Windows, and answers inside CineGraph, on that PC or on your phone. The model is
+swappable: Claude with your plan, a local one (Ollama, LM Studio) or a hosted one (Gemini, Groq, OpenRouter free tiers).
 
 ## Setup
 
-On Windows, double-click `start.cmd`: the first time it installs everything in this folder, then it starts Agora.
-Elsewhere, or by hand (with [uv](https://docs.astral.sh/uv/)):
+On Windows, double-click `start.cmd` once. It installs everything in this folder, and from then on Agora starts by itself
+with your session, without a window. Elsewhere, or by hand (with [uv](https://docs.astral.sh/uv/)):
 
 ```bash
 uv venv --python 3.12 && uv pip install -e ".[dev]"
-uv run python -m agora
+uv run python -m agora autostart on      # Windows only: off | status
+uv run python -m agora                   # or run it yourself, in a window
 ```
 
-To change a setting, copy `config.example.toml` to `config.toml` and edit it.
+To change a setting, copy `config.example.toml` to `config.toml` and edit it. Its log is `data/agora.log`.
 
 **1. A model.** Agora takes the first one that is ready (`default_model = "auto"`). With a Claude plan and the
-`claude` command, there is nothing to configure: run `claude auth login` once. Answers count towards your plan's limits.
-The free local route: install [Ollama](https://ollama.com), then
+`claude` command, run `claude auth login` once. Answers count towards your plan's limits. The free local route: install
+[Ollama](https://ollama.com), then `ollama pull qwen3:8b`. Or a free API key (`GEMINI_API_KEY`, `GROQ_API_KEY`,
+`OPENROUTER_API_KEY`). Put your keys in a file of your own and name it in `[server] secrets`: it is read again each time
+CineGraph looks for Agora, so a new key works without a restart.
+
+**2. Your phone.** With [Tailscale](https://tailscale.com) on the PC and the phone, and HTTPS certificates turned on for
+your network: write the PC's Tailscale name in `config.toml` (`[server] hosts = ["my-pc.my-network.ts.net"]`), restart
+Agora, then run `tailscale serve --bg http://127.0.0.1:8765`. Only your own devices reach that address. CineGraph learns
+it from the PC and, with sync on, your phone gets it too. The PC must be on.
+
+**3. What you send (optional).** Instagram and TikTok let no personal program read them. On CineGraph's *Ask people*
+page, **Send to Agora** keeps the text of a post you are reading. Your Instagram export (JSON format) adds the posts you
+liked and saved:
 
 ```bash
-ollama pull qwen3:8b
+python -m agora import instagram path/to/export.zip
 ```
 
-Or set a free API key (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`). Bigger models give noticeably better answers; small local models
-work but read less per question (`context_chars`).
+Discord exports (DiscordChatExporter, JSON) and any JSON, TXT, Markdown or HTML go into `data/imports/`. All of it is
+searched on your PC; only the extracts used for an answer go to the model you picked.
 
-**2. Reddit (optional, free).** Go to https://www.reddit.com/prefs/apps, create an app of type
-*script*, and put its id and secret in `config.toml` under `[sources.reddit]`. Without it, tick
-"Reddit (browser)" instead.
-
-**3. Logged-in platforms (optional).** TikTok, Instagram, X and Reddit-in-browser are read through a
-Chrome window signed in as you:
-
-```bash
-python -m agora login            # or: python -m agora login tiktok instagram
-```
-
-Sign in on the tabs that open, then close the window. Sessions are kept in `data/browser-profile`.
-**Use secondary accounts.** These sites restrict accounts that read automatically, and Discord bans
-personal accounts used this way, which is why Discord comes in through exports instead (below).
-
-**4. Your own chats (optional).** Export Discord channels with DiscordChatExporter (JSON format), or
-any JSON/TXT/Markdown/HTML, into `data/imports/`. They're searched locally.
+**4. Your accounts (optional, off by default).** TikTok, Instagram, X and Reddit can be read through a Chrome window signed
+in as you: `python -m agora login`, then tick them in the interface. These sites forbid automatic reading and can
+restrict the account, so use a secondary one. Google Maps uses the same window without an account.
 
 ## Use
 
+In CineGraph: the *Ask people* page, and the same panel on each film, place, brand or car. A search goes on when you close
+the page, and its answer waits in the history.
+
 ```bash
-python -m agora                  # opens the interface at http://127.0.0.1:8765
 python -m agora ask "cliff diving spots near Marseille" --mode quick --sources youtube,web
 python -m agora sources          # what's ready and what needs setup
 ```
 
-In the interface: pick the model and depth at the top, tick sources on the left, set your profile
-(top right) so answers fit you. **Ask** asks you refining questions first; **Search now** skips them.
-Every `[n]` in an answer jumps to the source it came from.
+Agora also has its own page, http://127.0.0.1:8765: pick the model and depth at the top, tick sources on the left, set your
+profile (top right) so answers fit you. **Ask** asks you refining questions first; **Search now** skips them. Every `[n]` in an
+answer jumps to the source it came from.
 
 Depth: **Quick** reads ~8 results, **Standard** ~20, **Deep** ~40, each with its comments. Tune in
-`[search.modes]`.
+`[search.modes]`. The same question within `keep_days` days gets the kept answer.
+
+| Source | How it is read |
+|---|---|
+| YouTube | official API with your free key, else yt-dlp |
+| Bluesky, Mastodon (hashtags), Lemmy, Stack Exchange, Hacker News | public APIs, no key |
+| Reddit | extracts shown by a search engine; whole threads with a key made before Reddit stopped giving them |
+| X | paid API, off by default, with a monthly budget |
+| Web | search engine, then each page's text |
 
 ## Transcribe: any video into text
 
@@ -117,6 +125,8 @@ question ─► refining questions (model, uses your profile)
 | `agora/pipeline.py` | The whole flow above |
 | `agora/prompts.py` | Every instruction the model gets. Edit here to change its judgement |
 | `agora/llm.py` | Model slot: OpenAI-compatible endpoints and Claude |
+| `agora/jobs.py` | Searches that go on without the page, and the history |
+| `agora/autostart.py` | Starting with Windows |
 | `agora/rank.py` | Which results get read, without spending model calls |
 | `agora/transcribe.py` | Video/audio to text: YouTube captions, else faster-whisper |
 | `agora/sources/*.py` | One file per platform, discovered automatically |
@@ -159,6 +169,7 @@ python tests/fake_server.py   # the interface on :8766 with the stand-in model
 
 - It finds what's posted publicly or in groups your accounts are in. Word-of-mouth stays word-of-mouth.
 - Browser sources are slow by design (a few seconds per page). Deep mode on TikTok + Instagram takes minutes.
+- Mastodon and Lemmy are read from one server each (`config.toml`), which knows only part of the network.
 - Sites change. The open sources use stable APIs; the browser reader only depends on what a post link
   looks like, so a redesign usually needs a one-line `link_pattern` fix.
 - Scraped text goes to whichever model you pick. Use a local model for anything you want to stay on your PC.
