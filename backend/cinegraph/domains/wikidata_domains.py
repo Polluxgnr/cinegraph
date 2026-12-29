@@ -6,14 +6,21 @@ import logging
 
 from ..ingest.wikidata import Sparql, _qid, _val
 from .base import Item, commons_image
+from .ademe import new_prices
 from .garage_names import fold as _fold
 from .garage_names import tidy
+from .garage_wiki import add_specs, wanted
 
 log = logging.getLogger(__name__)
 
 
 def _rows(query: str, retries: int = 2) -> list[dict]:
     return Sparql(min_interval=1.0).query(query, retries=retries)
+
+
+def _named(names: list[str]) -> str:
+    """Names as SPARQL values. A name that is the same in every language (BMW M3) is labelled "mul" and no longer "en"."""
+    return " ".join(f'"{n}"@{lang}' for n in (x.replace('"', "") for x in names) for lang in ("en", "mul"))
 
 
 def _group(res: list[dict], multi: tuple[str, ...]) -> dict[str, dict]:
@@ -50,7 +57,7 @@ SELECT ?item ?itemLabel ?itemDescription ?countryLabel ?img ?links ?voy ?coord W
   OPTIONAL {{ ?voy schema:about ?item ; schema:isPartOf <https://en.wikivoyage.org/> }}
   OPTIONAL {{ ?item wdt:P17 ?country }}
   OPTIONAL {{ ?item wdt:P625 ?coord }}
-  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,fr". }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul,fr". }}
 }}"""
 
 
@@ -154,7 +161,7 @@ SELECT ?item ?itemLabel ?itemDescription ?img ?links ?voy ?coord ?capitalLabel ?
   OPTIONAL { ?item wdt:P36 ?capital }
   OPTIONAL { ?item wdt:P1082 ?population }
   OPTIONAL { ?item wdt:P297 ?iso }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }
 }"""
 
 
@@ -193,7 +200,7 @@ SELECT ?item ?l ?countryLabel ?img ?links ?voy ?desc WHERE {{
   OPTIONAL {{ ?item wdt:P18 ?img }}
   OPTIONAL {{ ?voy schema:about ?item ; schema:isPartOf <https://en.wikivoyage.org/> }}
   OPTIONAL {{ ?item schema:description ?desc FILTER(LANG(?desc) = "en") }}
-  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul". }}
 }}"""
 
 
@@ -254,7 +261,7 @@ def big_cities(min_pop: int = 100_000, batch: int = 250) -> list[Item]:
     for i in range(0, len(weak), 120):
         part = weak[i:i + 120]
         try:
-            res = _rows(NAME_Q.format(names=" ".join('"%s"@en' % r[1].replace('"', "") for r in part)))
+            res = _rows(NAME_Q.format(names=_named([r[1] for r in part])))
         except Exception as e:  # noqa: BLE001
             log.warning("cities by name %d failed: %s", i, e)
             continue
@@ -372,7 +379,7 @@ SELECT ?item ?itemLabel ?itemDescription ?makerLabel ?classLabel ?img ?links ?st
     ?item {image} ?i .
     OPTIONAL {{ ?item wdt:P571|wdt:P606|wdt:P729 ?s }}
     OPTIONAL {{ ?item rdfs:label ?f FILTER(LANG(?f) = "fr") }}
-    OPTIONAL {{ ?item skos:altLabel ?a FILTER(LANG(?a) = "en" || LANG(?a) = "fr") }}
+    OPTIONAL {{ ?item skos:altLabel ?a FILTER(LANG(?a) IN ("en", "mul", "fr")) }}
     OPTIONAL {{ ?item p:P2067/psn:P2067/wikibase:quantityAmount ?kg0 }}
     OPTIONAL {{ ?item p:P2109/psn:P2109/wikibase:quantityAmount ?w0 }}
     OPTIONAL {{ ?item p:P2052/psn:P2052/wikibase:quantityAmount ?ms0 }}
@@ -383,7 +390,7 @@ SELECT ?item ?itemLabel ?itemDescription ?makerLabel ?classLabel ?img ?links ?st
   }} GROUP BY ?item ?links }}
   OPTIONAL {{ ?item wdt:P176 ?maker }}
   OPTIONAL {{ ?item wdt:P279 ?class }}
-  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,fr". }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul,fr". }}
 }}"""
 
 
@@ -399,7 +406,7 @@ def wikidata_specs(d: dict) -> dict:
     """The figures Wikidata has, in the units the app shows: hp, kg, km/h, seats, wingspan and length in m, litres."""
     out: dict = {}
     if (w := _num(d.get("w"))) and w < 2e8:
-        out["hp"] = round(w / 745.7)
+        out["hp"] = round(w / 735.5)  # metric horsepower, like the sheet
     if (kg := _num(d.get("kg"))) and kg < 5e8:
         out["kg"] = round(kg)
     if (ms := _num(d.get("ms"))) and ms < 1500:
@@ -440,30 +447,41 @@ def _vehicle_item(q_: str, d: dict, family: str, kind: str) -> Item | None:
 
 def vehicle_query(fam: str, name: str) -> str:
     """The SPARQL of one selector (also handy to paste into query.wikidata.org)."""
-    fill = {"makes": " ".join(f'"{m}"@en' for m in DREAM_MAKES),
-            "models": " ".join(f'"{m}"@en' for m in DREAM_MODELS), "classes": DREAM_CLASSES}
+    fill = {"makes": _named(DREAM_MAKES),
+            "models": _named(DREAM_MODELS), "classes": DREAM_CLASSES}
     _, _, sel, limit, min_links, kind = next(s for s in VEHICLE_SELECTORS if s[0] == fam and s[1] == name)
     return VEHICLE_Q.format(selector=sel.format(**fill), limit=limit, min_links=min_links,
                             image="wdt:P18|wdt:P154" if kind == "maker" else "wdt:P18")
+
+
+_missed: set[str] = set()  # families with a query that failed in this build
 
 
 def cars(families: list[str] | None = None) -> list[Item]:
     """The whole garage: cars, motorbikes, bicycles, scooters, boards, aircraft, boats, trucks. Each Wikidata selector
     runs on its own; one that times out costs only its own slice (the exporter tops it up from last week's export)."""
     seen: dict[str, tuple[dict, str, str]] = {}
+    _missed.clear()
     for fam, name, _, _, _, kind in VEHICLE_SELECTORS:
         if families and fam not in families:
             continue
         try:
-            part = _group(_rows(vehicle_query(fam, name), retries=1), ("makerLabel", "classLabel"))
+            part = _group(_rows(vehicle_query(fam, name)), ("makerLabel", "classLabel"))
         except Exception as e:  # noqa: BLE001
             log.warning("garage selector %s/%s failed: %s", fam, name, e)
+            _missed.add(fam)
             continue
         for k, v in part.items():
             seen.setdefault(k, (v, fam, kind))  # the first family to claim a model keeps it
+    for q_, d, fam in wanted(set(seen), families):
+        seen[q_] = (d, fam, "model")
     items = [it for q_, (d, fam, kind) in seen.items() if (it := _vehicle_item(q_, d, fam, kind))]
+    apply_car_prices([i for i in items if i.meta.get("family") == "car"])
+    items = tidy(items)  # names first, so that the 1957 sheet and price go to the 1957 car
     priced = apply_car_prices([i for i in items if i.meta.get("family") == "car"])
     specced = apply_car_specs(items)
+    add_specs(items)
+    new_prices(items)
     items = tidy(items)
     log.info("dream garage: %d (%d with a price, %d with curated specs) %s", len(items), priced, specced,
              " ".join(f"{k}={v}" for k, v in family_counts(items).items()))
@@ -481,13 +499,13 @@ def family_counts(items: list) -> dict[str, int]:
 
 
 def merge_kept_cars(items: list[Item], old: list[dict], keep_below: float = 0.6) -> list[Item]:
-    """A family that came back much smaller than last week (its query timed out) gets last week's items back, so one
-    slow selector doesn't empty the motorbikes while the cars are fine. Families that came back whole are left alone."""
+    """A family with a query that failed this week, or that came back much smaller, gets last week's missing items back, so
+    one slow selector doesn't take 600 aircraft away. Families that came back whole are left alone."""
     new = family_counts(items)
     have = {it.id for it in items}
     out = list(items)
     for fam, n_old in family_counts(old).items():
-        if n_old and new.get(fam, 0) < keep_below * n_old:
+        if n_old and (fam in _missed or new.get(fam, 0) < keep_below * n_old):
             back = [o for o in old if ((o.get("meta") or {}).get("family") or "car") == fam and o["id"] not in have]
             out += [Item(**{**o, "meta": {**(o.get("meta") or {}), "family": fam}}) for o in back]
             log.warning("garage family %s: %d items vs %d last week, %d kept from last week", fam, new.get(fam, 0), n_old, len(back))
@@ -510,7 +528,7 @@ def _wiki_image(page: str) -> str | None:
         return None
 
 
-SPEC_KEYS = ("engine", "cyl", "litres", "hp", "nm", "seats", "drive", "gearbox", "zero100", "vmax", "kg", "body", "span")
+SPEC_KEYS = ("specs_of", "engine", "cyl", "litres", "hp", "nm", "seats", "drive", "gearbox", "zero100", "vmax", "kg", "body", "span")
 
 
 def apply_car_specs(items: list[Item]) -> int:
@@ -537,6 +555,8 @@ def apply_car_specs(items: list[Item]) -> int:
             items.append(it)
         specs = {k: sp[k] for k in SPEC_KEYS if sp.get(k) is not None}
         it.meta.update(specs)
+        if also := [x for x in sp.get("also", []) if x not in it.meta.get("aliases", [])]:
+            it.meta["aliases"] = also + it.meta.get("aliases", [])
         if sp.get("price"):
             it.meta.update(price=int(sp["price"][0]), price_approx=True, price_kind=sp["price"][1])
         it.text = f"{it.text} {sp.get('engine', '')} {sp.get('hp', '')} hp {sp.get('body', '')} {sp.get('drive', '')}".strip()
@@ -611,7 +631,7 @@ SELECT ?item ?itemLabel ?itemDescription ?countryLabel ?logo ?img ?links ?site ?
   OPTIONAL { ?item wdt:P17 ?country }
   OPTIONAL { ?item wdt:P856 ?site }
   OPTIONAL { ?item wdt:P452 ?ind }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,fr". }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul,fr". }
 }"""
 
 

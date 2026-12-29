@@ -172,11 +172,14 @@ def test_garage_families_specs_and_search_fields(monkeypatch):
 
     monkeypatch.setattr(wd, "_rows", rows)
     monkeypatch.setattr(wd, "_wiki_image", lambda page: None)
+    monkeypatch.setattr(wd, "wanted", lambda have, families: [("Q1064", {"itemLabel": "BMW M5", "makerLabel": ["BMW"], "links": 40}, "car")])
+    monkeypatch.setattr(wd, "add_specs", lambda items: 0)
+    monkeypatch.setattr(wd, "new_prices", lambda items: 0)
     items = wd.cars()
     by = {i.title: i for i in items}
     monster = by["Ducati Monster"]
     assert monster.id == "cars:Q1263388" and monster.meta["family"] == "moto" and monster.meta["kind"] == "model"
-    assert monster.meta["hp"] == 99 and monster.meta["kg"] == 185 and monster.meta["vmax"] == 210 and monster.meta["litres"] == 0.9
+    assert monster.meta["hp"] == 100 and monster.meta["kg"] == 185 and monster.meta["vmax"] == 210 and monster.meta["litres"] == 0.9
     assert monster.meta["aliases"] == ["Il Mostro", "Monster"] and "fr" not in monster.meta  # same as the label
     assert set(monster.tags) == {"naked bike", "standard motorcycle", "Ducati"} and monster.date == "1993-01-01"
     assert "Il Mostro" in monster.text
@@ -186,6 +189,10 @@ def test_garage_families_specs_and_search_fields(monkeypatch):
     assert concorde.meta["family"] == "air" and concorde.meta["span"] == 25.6 and concorde.meta["seats"] == 128
     # curated sheets of other families keep their family; the buses timing out cost only the buses
     assert by["Kawasaki Ninja H2R"].meta["family"] == "moto" and by["Robinson R44"].meta["family"] == "air"
+    assert by["BMW M5"].id == "cars:Q1064" and by["BMW M5"].meta["hp"] == 727 and by["BMW M5"].meta["specs_of"] == "M5 (G90)"
+    # the buses' query failed, so last week's come back even though the family isn't smaller by much
+    bus = {"id": "cars:Q77", "title": "Setra S 431", "meta": {"family": "utility", "kind": "model"}}
+    assert "Setra S 431" in {i.title for i in wd.merge_kept_cars(items, [bus])}
     counts = wd.family_counts(items)
     assert counts["moto"] >= 2 and counts["bike"] == 1 and list(counts)[:2] == ["car", "moto"]
 
