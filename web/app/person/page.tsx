@@ -10,7 +10,7 @@ import { Face } from "@/components/CastStrip";
 import RecCard, { detailHref } from "@/components/RecCard";
 import { TITLE_GRID, TitleTile } from "@/components/WideTitles";
 import { type FilmData, isFilmData } from "@/lib/data";
-import { useDomain, useQueryParam } from "@/lib/hooks";
+import { useDomain, useQueryParam, useTitle } from "@/lib/hooks";
 import { useT, dateLocale } from "@/lib/i18n";
 import { type Bio, careerInCatalog, personBio, personIndex, personMeta, type PersonMeta, type Role, rowOfTmdb, wikidataCareer, type Work } from "@/lib/people";
 import { setFollow } from "@/lib/follow";
@@ -45,6 +45,7 @@ const FIRST_FILMS = 24;
 /** `idx` is missing for someone the catalogue's list doesn't hold: `tm` and `img` (TMDB id and photo) stand in. */
 function Person({ d, idx, name, from, tm, img }: { d: FilmData; idx?: number; name: string; from?: string; tm?: number; img?: string }) {
   const T = useT();
+  useTitle(name);
   const [meta, setMeta] = useState<PersonMeta>({ tm, img });
   const [bio, setBio] = useState<Bio | null | undefined>(undefined);
   const [works, setWorks] = useState<Work[] | null>(null);

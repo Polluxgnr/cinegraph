@@ -16,7 +16,7 @@ import { type DomainData, type FilmData, isFilmData } from "@/lib/data";
 import { actionLabel, DOMAIN } from "@/lib/domains";
 import { answer } from "@/lib/engine/learn";
 import { recommend, scoreOne } from "@/lib/engine/recommend";
-import { useDomain, useQueryParam, useFilmExtras } from "@/lib/hooks";
+import { useDomain, useFilmExtras, useQueryParam, useTitle } from "@/lib/hooks";
 import { useTaste } from "@/lib/useRecs";
 import { useMissing } from "@/lib/useWide";
 import { addVault, getState, setList, setProgress, useLoaded, useStore } from "@/lib/store";
@@ -70,6 +70,7 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
   const T = useT();
   const e = d.entities[row];
   useFilmDetails(e.film);
+  useTitle(e.title);
   const cfg = DOMAIN[e.domain];
   const loaded = useLoaded();
   const version = useTaste();

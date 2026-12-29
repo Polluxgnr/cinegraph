@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BASE } from "@/lib/data";
 import { DOMAIN, DOMAINS } from "@/lib/domains";
-import { useDismiss, useManifest } from "@/lib/hooks";
+import { useDismiss, useManifest, useTitle } from "@/lib/hooks";
 import Sheet from "@/components/Sheet";
 import SyncBadge from "@/components/SyncBadge";
 import ProfileSwitcher from "@/components/ProfileSwitcher";
@@ -75,6 +75,8 @@ export default function Nav() {
   const onSports = path.startsWith("/sports");
   const cfg = onSports ? SPORTS_SPACE : DOMAIN[space] ?? DOMAINS[0];
   const moreActive = [...moreTabs(space), ...GLOBAL].some((t) => active(t.href));
+  const here = [...mainTabs(space), ...moreTabs(space), ...GLOBAL, { href: "/compare/", label: "Compare" }, { href: "/sports/", label: "Sports" }].find((t) => t.href !== "/" && active(t.href));
+  useTitle(/^\/(item|person)/.test(path) ? undefined : here ? tr(here.label.replace(/^\+ /, "")) : ""); // those two carry a name of their own
   const profiles = useProfiles();
   const me = profiles.list.find((p) => p.id === profiles.active) ?? profiles.list[0];
 

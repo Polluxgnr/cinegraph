@@ -142,6 +142,13 @@ export function useDismiss(open: boolean, close: () => void) {
   return box;
 }
 
+/** The tab's and the history's name for this page; undefined leaves it to the page itself. */
+export function useTitle(name: string | undefined) {
+  useEffect(() => {
+    if (name != null) document.title = name ? `${name} · CineGraph` : "CineGraph";
+  }, [name]);
+}
+
 const kept = new Map<string, unknown>();
 let wentBack = -Infinity;
 if (typeof window !== "undefined") window.addEventListener("popstate", () => { wentBack = performance.now(); });
