@@ -6,6 +6,8 @@ import logging
 
 from ..ingest.wikidata import Sparql, _qid, _val
 from .base import Item, commons_image
+from .garage_names import fold as _fold
+from .garage_names import tidy
 
 log = logging.getLogger(__name__)
 
@@ -462,6 +464,7 @@ def cars(families: list[str] | None = None) -> list[Item]:
     items = [it for q_, (d, fam, kind) in seen.items() if (it := _vehicle_item(q_, d, fam, kind))]
     priced = apply_car_prices([i for i in items if i.meta.get("family") == "car"])
     specced = apply_car_specs(items)
+    items = tidy(items)
     log.info("dream garage: %d (%d with a price, %d with curated specs) %s", len(items), priced, specced,
              " ".join(f"{k}={v}" for k, v in family_counts(items).items()))
     return items
@@ -488,7 +491,7 @@ def merge_kept_cars(items: list[Item], old: list[dict], keep_below: float = 0.6)
             back = [o for o in old if ((o.get("meta") or {}).get("family") or "car") == fam and o["id"] not in have]
             out += [Item(**{**o, "meta": {**(o.get("meta") or {}), "family": fam}}) for o in back]
             log.warning("garage family %s: %d items vs %d last week, %d kept from last week", fam, new.get(fam, 0), n_old, len(back))
-    return out
+    return tidy(out)
 
 
 def _wiki_image(page: str) -> str | None:
@@ -560,11 +563,6 @@ def refresh_kept_cars(items: list[dict]) -> int:
             meta.update(price=int(sp["price"][0]), price_approx=True, price_kind=sp["price"][1])
         n += 1
     return n
-
-
-def _fold(s: str) -> str:
-    import unicodedata
-    return "".join(c for c in unicodedata.normalize("NFKD", s.lower()) if not unicodedata.combining(c)).strip()
 
 
 def car_price(title: str, maker: str, year: str | None) -> tuple[int, str] | None:

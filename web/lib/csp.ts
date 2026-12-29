@@ -14,7 +14,8 @@ const CONNECT = [
   "https://site.api.espn.com", "https://site.web.api.espn.com", // sports: results, fixtures, tables, news, injuries, teams, athletes
   "https://noembed.com", "https://api.microlink.io", "https://api.rss2json.com", // link previews, Pinterest RSS
   "https://api.anthropic.com", // optional AI
-  "http://127.0.0.1:8765", "http://localhost:8765", // Agora, your review reader, when it runs on your PC
+  "http://127.0.0.1:8765", "http://localhost:8765", // Agora, your review reader, when it runs on the PC you are on
+  "https://*.ts.net", // ...or on another one of yours, through Tailscale (no name here: it would be public)
 ];
 
 export const CSP = [

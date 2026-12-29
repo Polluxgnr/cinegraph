@@ -9,7 +9,7 @@ import PieceFromLink from "@/components/PieceFromLink";
 import { detailHref } from "@/components/RecCard";
 import type { DomainData } from "@/lib/data";
 import { addCustom, recordFeedback } from "@/lib/store";
-import { fmtPrice } from "@/lib/format";
+import { priceOf } from "@/lib/format";
 import type { Entity } from "@/lib/types";
 
 export const CATEGORIES = ["outerwear", "tops", "pants", "sneakers", "shoes", "bags", "accessories", "eyewear", "fragrance"] as const;
@@ -63,7 +63,7 @@ export default function BrandPieces({ d, e }: { d: DomainData; e: Entity }) {
                       <EntityImage e={p} aspect="4/3" />
                       <div className="p-2">
                         <p className="line-clamp-2 text-sm leading-snug">{p.title.replace(`${brand} `, "")}</p>
-                        <p className="text-xs text-muted">{typeof p.item?.meta?.price === "number" ? fmtPrice(p.item.meta.price as number, p.item.meta.price_approx === true) : ""}</p>
+                        <p className="text-xs text-muted">{priceOf(p.item?.meta)}</p>
                       </div>
                     </Link>
                   ))}

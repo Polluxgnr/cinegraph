@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import AgoraSetup from "@/components/AgoraSetup";
+import AgoraSetup, { AgoraAddress } from "@/components/AgoraSetup";
 import { useAgora } from "@/lib/agora";
 import { useT } from "@/lib/i18n";
 
@@ -169,7 +169,7 @@ export default function Transcript({ url, title, onSeek }: { url?: string; title
         <div className="space-y-3 text-sm text-muted">
           <p>{T("Agora turns any video into text on your PC, free: the video's own captions when it has them, else an open speech model (Whisper). Start it, then come back.")}</p>
           <AgoraSetup />
-          <p className="text-xs">{T("Settings → Connections lets you change its address.")}</p>
+          <AgoraAddress />
         </div>
       ) : url ? (
         !result && !busy && (

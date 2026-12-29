@@ -642,6 +642,20 @@ test("tips map: add a tip from a searched destination, filter it, see it on the 
   expect(await cspViolations(page)).toEqual([]);
 });
 
+test("Agora: another PC's address is kept, one the site may not reach is refused", async ({ page }) => {
+  await page.route("http://127.0.0.1:8765/**", (r) => r.abort());
+  await page.route("https://my-pc.net.ts.net/api/meta", (r) => r.fulfill({ json: { ready: "claude" }, headers: { "Access-Control-Allow-Origin": "*" } }));
+  await open(page, "/ask/");
+  const form = page.getByTestId("agora-address").first();
+  await form.getByLabel("Agora's address").fill("https://evil.example");
+  await form.getByRole("button", { name: "Save the address" }).click();
+  await expect(form.getByRole("status")).toContainText("can only reach");
+  await form.getByLabel("Agora's address").fill("my-pc.net.ts.net");
+  await form.getByRole("button", { name: "Save the address" }).click();
+  await expect(page.getByTestId("ask-people")).toContainText("Agora is running");
+  expect(await cspViolations(page)).toEqual([]);
+});
+
 test("Agora: save a place from a 'places' answer to my map", async ({ page }) => {
   await mockPlaces(page);
   await page.route("http://127.0.0.1:8765/api/meta", (r) => r.fulfill({ json: { ok: true } }));

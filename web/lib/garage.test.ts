@@ -19,6 +19,7 @@ describe("garage", () => {
     expect(garageNames(monster)).toContain("Il Mostro");
     expect(makerOf(canyon)).toBe("Canyon Bicycles");
     expect(makerOf(old)).toBe("Ferrari");
+    expect(makerOf(v("Maserati Shamal", { maker: "Fiat, Maserati" }))).toBe("Maserati");
   });
   it("puts specs in the family's ranges, never an unknown one", () => {
     const power = SPEC_FILTERS.moto.find((f) => f.key === "hp")!;

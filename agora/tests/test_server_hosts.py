@@ -19,6 +19,15 @@ def test_rebound_domain_is_refused():
     assert r.status_code == 400
 
 
+def test_only_whole_names_can_be_added(monkeypatch):
+    from agora import config
+
+    monkeypatch.setattr(config, "load_config", lambda: {"server": {"hosts": ["My-PC.net.ts.net", "*", "*.ts.net", "", 3]}})
+    assert config.extra_hosts() == ["my-pc.net.ts.net"]
+    monkeypatch.setattr(config, "load_config", lambda: {})
+    assert config.extra_hosts() == []
+
+
 @pytest.mark.parametrize("origin, status", [
     ("https://evil.example", 403), ("null", 403),
     ("https://polluxgnr.github.io", 400), ("http://127.0.0.1:8765", 400), (None, 400),  # 400: allowed in, but nothing to transcribe

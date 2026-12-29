@@ -46,7 +46,9 @@ export const specOf = (e: Entity, k: string): number | undefined => {
 export function makerOf(e: Entity): string | undefined {
   if (kindOf(e) === "maker") return e.title;
   const m = e.item?.meta?.maker;
-  return typeof m === "string" && m ? m.split(", ")[0] : undefined;
+  if (typeof m !== "string" || !m) return undefined;
+  const all = m.split(", ");
+  return all.find((x) => e.title.startsWith(`${x} `)) ?? all[0]; // "Fiat, Maserati": the owner comes along with the maker
 }
 
 export function decadeOf(e: Entity): number | undefined {

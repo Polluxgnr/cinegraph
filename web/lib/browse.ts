@@ -3,6 +3,7 @@ import type { DomainData } from "./data";
 import { blocked, context, recommend, type Rec, scoreOne } from "./engine/recommend";
 import { videoScore } from "./facets";
 import { timeOf } from "./recipe";
+import { euros } from "./format";
 import { holds, relevance, searchText } from "./search";
 import type { State } from "./store";
 import { crowdRating, minutesOf } from "./text";
@@ -23,7 +24,7 @@ export interface BrowseOptions {
 }
 export interface Found { recs: Rec[]; total: number }
 
-const price = (e: Entity) => (typeof e.item?.meta?.price === "number" ? e.item.meta.price : 0);
+const price = (e: Entity) => euros(e.item?.meta);
 /** The value a sort goes by, highest first; undefined puts a title at the end. */
 function sortValue(d: DomainData, sort: Exclude<Sort, "match">, today = new Date().toISOString().slice(0, 10)): (e: Entity) => number | undefined {
   switch (sort) {

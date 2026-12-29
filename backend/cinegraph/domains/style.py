@@ -23,6 +23,7 @@ import numpy as np
 import yaml
 
 from .base import Item
+from .fx import ecb_rates, price_in_euros
 
 NAME, LABEL = "brands", "Style"
 log = logging.getLogger(__name__)
@@ -208,6 +209,9 @@ def collect() -> list[Item]:
     n_photos = commons_piece_photos([it for it in items if it.meta.get("kind") == "piece" and not it.meta.get("photo")])
     # the brands' own shops: their current pieces (photo, price, category), browsable and saveable in the app
     shop_items = shop_pieces(cfg, brand_item)
+    rates = ecb_rates()
+    for it in shop_items:
+        price_in_euros(it.meta, rates)
     items.extend(shop_items)
     # last: a piece without a photo of its own borrowed the brand's picture above
     n_logos = set_logos(items)
@@ -417,7 +421,11 @@ def merge_kept_brands(items: list[Item], old: list[dict]) -> list[Item]:
     back = [o for o in old if shop(o.get("meta")) and (o.get("meta") or {}).get("brand") not in answered and o["id"] not in have]
     if back:
         log.warning("style: %d pieces kept from last week for %d shops that didn't answer", len(back), len({(o.get("meta") or {}).get("brand") for o in back}))
-    return list(items) + [Item(**{k: v for k, v in o.items() if k in names}) for o in back]
+    out = list(items) + [Item(**{k: v for k, v in o.items() if k in names}) for o in back]
+    rates = ecb_rates()
+    for it in out:
+        price_in_euros(it.meta, rates)
+    return out
 
 
 # ------------------------------------------------------------------ the brands' own shops
@@ -508,7 +516,8 @@ def shop_pieces(cfg: list[dict], brand_item: dict[str, Item]) -> list[Item]:
                 text=f"{title}. {x['type']}. {cat} by {b['name']}. {', '.join(b['tags'])}.",
                 pop=0, links={"vinted": f"https://www.vinted.fr/catalog?search_text={urllib.parse.quote(title)}"},
                 meta={"kind": "piece", "brand": b["name"], "category": cat, "from_shop": True,
-                      **({"price": x["price"], "currency": x["currency"] or "EUR"} if x["price"] else {})},
+                      # a price without its currency would be a guess
+                      **({"price": x["price"], "currency": x["currency"]} if x["price"] and x["currency"] else {})},
                 related=[brand.id] if brand else [],
             ))
     return items

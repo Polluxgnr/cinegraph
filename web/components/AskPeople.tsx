@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
-import AgoraSetup from "@/components/AgoraSetup";
+import AgoraSetup, { AgoraAddress } from "@/components/AgoraSetup";
 import { useAgora } from "@/lib/agora";
 import { useT } from "@/lib/i18n";
 import { addTip, useStore } from "@/lib/store";
@@ -98,7 +98,7 @@ export default function AskPeople({ suggestions = [], title }: { suggestions?: s
         <div className="space-y-3 text-sm text-muted">
           <p>{T("Agora reads Reddit, YouTube comments, Google Maps reviews, TikTok, Instagram and forums, and writes a cited answer. It runs on your PC: start it, then come back.")}</p>
           <AgoraSetup />
-          <p className="text-xs">{T("Settings → Connections lets you change its address.")}</p>
+          <AgoraAddress />
         </div>
       ) : (
         <>
