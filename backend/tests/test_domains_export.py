@@ -175,6 +175,7 @@ def test_garage_families_specs_and_search_fields(monkeypatch):
     monkeypatch.setattr(wd, "wanted", lambda have, families: [("Q1064", {"itemLabel": "BMW M5", "makerLabel": ["BMW"], "links": 40}, "car")])
     monkeypatch.setattr(wd, "add_specs", lambda items: 0)
     monkeypatch.setattr(wd, "new_prices", lambda items: 0)
+    monkeypatch.setattr(wd, "add_picks", lambda items, families=None: 0)
     items = wd.cars()
     by = {i.title: i for i in items}
     monster = by["Ducati Monster"]
@@ -201,7 +202,7 @@ def test_garage_queries_stay_small():
     from cinegraph.domains import wikidata_domains as wd
 
     fams = {s[0] for s in wd.VEHICLE_SELECTORS}
-    assert fams == set(wd.FAMILIES)
+    assert fams | {"escooter"} == set(wd.FAMILIES)  # e-scooters come from garage_picks.yaml
     for fam, name, *_ in wd.VEHICLE_SELECTORS:
         q = wd.vehicle_query(fam, name)
         assert "UNION" not in q and "LIMIT" in q and "{{" not in q and "{selector}" not in q

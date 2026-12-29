@@ -9,6 +9,7 @@ from .base import Item, commons_image
 from .ademe import new_prices
 from .garage_names import fold as _fold
 from .garage_names import tidy
+from .garage_picks import add_picks
 from .garage_wiki import add_specs, wanted
 
 log = logging.getLogger(__name__)
@@ -313,7 +314,7 @@ DREAM_MODELS = [
 DREAM_CLASSES = "wd:Q274586 wd:Q815679 wd:Q1067089 wd:Q1414386 wd:Q3043012 wd:Q1132617 wd:Q1849137 wd:Q2302136"
 
 # Families of the garage, in the order the app shows them (web/lib/garage.ts has the same ids).
-FAMILIES = ["car", "moto", "bike", "scooter", "skate", "surf", "snow", "air", "boat", "utility"]
+FAMILIES = ["car", "moto", "bike", "escooter", "scooter", "skate", "surf", "snow", "air", "boat", "utility"]
 
 
 def _vals(*qids: str) -> str:
@@ -321,7 +322,8 @@ def _vals(*qids: str) -> str:
 
 
 # (family, name, selector, limit, min sitelinks, kind). One small query each: the endpoint can't finish a UNION of
-# them in 60 s. "model" = a product (Ducati Monster), "type" = a kind of vehicle (gravel bike), "maker" = a brand.
+# them in 60 s. "model" = a product (Ducati Monster), "type" = a kind of vehicle (gravel bike), "maker" = a brand,
+# "ship" = a class of warship or liner, kept apart from the boats one could sail.
 VEHICLE_SELECTORS: list[tuple[str, str, str, int, int, str]] = [
     ("car", "makes", "VALUES ?mkl {{ {makes} }} ?mk rdfs:label ?mkl . ?item wdt:P176 ?mk ; wdt:P31 wd:Q3231690 .", 700, 5, "model"),
     ("car", "models", "VALUES ?il {{ {models} }} ?item rdfs:label ?il ; wdt:P31 wd:Q3231690 .", 200, 5, "model"),
@@ -353,7 +355,7 @@ VEHICLE_SELECTORS: list[tuple[str, str, str, int, int, str]] = [
     ("air", "gliders", "?item wdt:P31 wd:Q15056995 ; wdt:P279 wd:Q2165278 .", 150, 1, "model"),
     # sailing classes (Laser, Optimist...), famous ship classes, kinds of boat, boat and jet ski makers
     ("boat", "classes", "?item wdt:P31 wd:Q1307792 .", 150, 1, "model"),
-    ("boat", "ships", "?item wdt:P31 wd:Q559026 .", 250, 8, "model"),
+    ("boat", "ships", "?item wdt:P31 wd:Q559026 .", 250, 8, "ship"),
     ("boat", "types", f"VALUES ?c {{{{ {_vals('Q35872', 'Q1075310', 'Q622416', 'Q170173', 'Q171529', 'Q179246')} }}}} ?item wdt:P279 ?c .", 200, 3, "type"),
     ("boat", "makers", f"VALUES ?p {{{{ {_vals('Q35872', 'Q170173', 'Q1075310', 'Q622416')} }}}} ?item wdt:P1056 ?p .", 120, 1, "maker"),
     # trucks, tractors, buses, vans and pick-ups of note, all-terrain vehicles
@@ -433,6 +435,8 @@ def _vehicle_item(q_: str, d: dict, family: str, kind: str) -> Item | None:
     fr = d.get("fr") if d.get("fr") and d.get("fr") != label else None
     meta = {"family": family, "kind": kind, "maker": maker, "description": d.get("itemDescription"),
             **({"aliases": aliases} if aliases else {}), **({"fr": fr} if fr else {}), **wikidata_specs(d)}
+    if family == "air" and meta.get("seats", 0) > 900:  # the largest airliner holds 853: a small one with 1,100 is a slip
+        del meta["seats"]
     return Item(
         id=f"cars:{q_}", title=label, subtitle=" · ".join(x for x in (maker, year) if x),
         image=commons_image(d.get("img")), url=f"https://en.wikipedia.org/wiki/Special:Search?search={label.replace(' ', '%20')}",
@@ -482,6 +486,7 @@ def cars(families: list[str] | None = None) -> list[Item]:
     specced = apply_car_specs(items)
     add_specs(items)
     new_prices(items)
+    add_picks(items, families)
     items = tidy(items)
     log.info("dream garage: %d (%d with a price, %d with curated specs) %s", len(items), priced, specced,
              " ".join(f"{k}={v}" for k, v in family_counts(items).items()))
