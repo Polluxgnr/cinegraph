@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import { loadExtra } from "./data";
-import { currentLang } from "./i18n";
+import { currentLang, dateLocale, type Lang } from "./i18n";
 import { kmBetween } from "./tips";
 import type { Entity } from "./types";
 
@@ -85,6 +85,6 @@ export function eventsFor(place: Entity, at: { lat: number; lon: number } | null
   });
 }
 
-export const monthName = (m: number, lang = currentLang()) => new Date(2024, m, 1).toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { month: "long" });
-export const fmtDate = (d: string, lang = currentLang()) =>
-  new Date(`${d}T12:00`).toLocaleDateString(lang === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
+export const monthName = (m: number, lang?: Lang) => new Date(2024, m, 1).toLocaleDateString(dateLocale(lang), { month: "long" });
+export const fmtDate = (d: string) =>
+  new Date(`${d}T12:00`).toLocaleDateString(dateLocale(), { day: "numeric", month: "short", year: "numeric" });

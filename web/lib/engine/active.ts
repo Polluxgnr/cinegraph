@@ -22,22 +22,22 @@ const K = 32;
 const LAMBDA = 1;
 const SIGMA2 = 0.5;
 
-const projCache = new Map<DomainData, { Z: Float32Array }>();
+const projCache = new WeakMap<DomainData, { Z: Float32Array }>();
 
 function reduced(d: DomainData) {
   let c = projCache.get(d);
   if (c || !d.emb) return c;
-  const P = projection(d.emb.dim, K);
+  const { q, dim } = d.emb;
+  const P = projection(dim, K);
   const Z = new Float32Array(d.entities.length * K);
   for (let i = 0; i < d.entities.length; i++) {
-    const v = d.emb.row(i);
-    let n = 0;
-    for (let k = 0; k < K; k++) {
-      let s = 0;
-      for (let j = 0; j < v.length; j++) s += v[j] * P[j * K + k];
-      Z[i * K + k] = s;
-      n += s * s;
+    // the row's own scale cancels out: the projection is normalised below
+    for (let j = 0, o = i * dim, z = i * K; j < dim; j++) {
+      const v = q[o + j];
+      if (v) for (let k = 0, p = j * K; k < K; k++) Z[z + k] += v * P[p + k];
     }
+    let n = 0;
+    for (let k = 0; k < K; k++) n += Z[i * K + k] ** 2;
     n = Math.sqrt(n) || 1;
     for (let k = 0; k < K; k++) Z[i * K + k] /= n;
   }

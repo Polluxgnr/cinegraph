@@ -2,7 +2,7 @@
  * Answering = remembering + learning. The ranker sees the item's features as they were when you
  * answered, takes one SGD step towards your answer, and the tag bandit updates its arms.
  */
-import { loadSpace as loadDomain } from "../custom";
+import { loadWhole as loadDomain } from "../custom"; // learning from half-loaded features would teach the wrong lesson
 import type { DomainData } from "../data";
 import { ACTION_VALUE, type Action, emptyState, type Feedback, getState, recordFeedback, type State, update } from "../store";
 import { scoreOne } from "./recommend";
@@ -11,38 +11,49 @@ import { ENGINE, FEATURES, outdated, sgdStep, weights } from "./score";
 /** The bandit has one arm per tag; a title feeds its three main ones. */
 const armTags = (d: DomainData, row: number) => d.entities[row].tags.slice(0, 3).map((x) => x.toLowerCase());
 
+/** Learning may wait for a download; your answer doesn't: after this long it is saved alone. */
+const PATIENCE = 800;
+
 export async function answer(
   key: string,
   domain: string,
   action: Action,
   extra: { chips?: string[]; rating?: number; source?: string } = {},
 ) {
-  const d = await loadDomain(domain, [key]);
-  const s = getState();
+  const at = Date.now();
+  const loading = loadDomain(domain, [key]).catch(() => null);
+  const ready = await Promise.race([loading, new Promise<null>((r) => setTimeout(() => r(null), PATIENCE))]);
+  const before = getState();
+  const learned = ready && lesson(ready, before, key, domain, action, extra.rating);
+  recordFeedback({ key, domain, action, at, predicted: learned?.predicted, ...extra }, learned?.teach);
+  if (ready) return;
+  const d = await loading;
+  const late = d && lesson(d, before, key, domain, action, extra.rating);
+  if (late) update((s) => {
+    late.teach(s);
+    for (const f of [s.feedback[key], ...s.history.slice(-50)]) if (f?.key === key && f.at === at) f.predicted = late.predicted;
+  });
+}
+
+/** What the engine expected of this answer, from what it knew just before, and what the answer teaches it. */
+function lesson(d: DomainData, s: State, key: string, domain: string, action: Action, rating?: number) {
   const row = d.index.get(key);
-  let predicted: number | undefined;
-  if (row != null) {
-    const rec = scoreOne(d, s, row);
-    predicted = rec.p;
-    let v = ACTION_VALUE[action];
-    if (extra.rating != null) v = Math.max(-1, Math.min(1, (extra.rating - 3) / 2));
-    if (v != null && action !== "ok") {
-      const y = (v + 1) / 2;
-      const cur = s.learned.ranker[domain];
-      const n = outdated(cur, domain) ? 0 : cur?.n ?? 0;
-      const w = sgdStep(weights(cur, domain), rec.scored.x, y, n, domain);
-      const tags = armTags(d, row);
-      update((st) => {
-        st.learned.ranker[domain] = { w, n: n + 1, v: ENGINE };
-        const arms = (st.learned.arms[domain] ??= {});
-        for (const t of tags) {
-          const [a, b] = arms[t] ?? [1, 1];
-          arms[t] = [a + y, b + (1 - y)];
-        }
-      });
+  if (row == null) return null;
+  const rec = scoreOne(d, s, row);
+  const v = rating != null ? Math.max(-1, Math.min(1, (rating - 3) / 2)) : ACTION_VALUE[action];
+  const teach = (st: State) => {
+    if (v == null || action === "ok") return;
+    const y = (v + 1) / 2;
+    const cur = st.learned.ranker[domain];
+    const n = outdated(cur, domain) ? 0 : cur?.n ?? 0;
+    st.learned.ranker[domain] = { w: sgdStep(weights(cur, domain), rec.scored.x, y, n, domain), n: n + 1, v: ENGINE };
+    const arms = (st.learned.arms[domain] ??= {});
+    for (const t of armTags(d, row)) {
+      const [a, b] = arms[t] ?? [1, 1];
+      arms[t] = [a + y, b + (1 - y)];
     }
-  }
-  recordFeedback({ key, domain, action, predicted, ...extra });
+  };
+  return { predicted: rec.p, teach };
 }
 
 /**

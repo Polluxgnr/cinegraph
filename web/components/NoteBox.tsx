@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 import { setNote, useStore } from "@/lib/store";
 
 /** Your own comment on anything: what you thought, who recommended it, where to eat it... Synced with the rest. */
@@ -14,7 +14,7 @@ export default function NoteBox({ k, domain }: { k: string; domain: string }) {
     return note ? (
       <div className="border-t border-line pt-3 text-sm" data-testid="note">
         <p className="mb-1 flex items-center justify-between text-xs text-muted">
-          <span>{T("My comment")} · {new Date(note.at).toLocaleDateString(T.lang)}</span>
+          <span>{T("My comment")} · {new Date(note.at).toLocaleDateString(dateLocale())}</span>
           <button className="hover:text-ink" onClick={() => { setText(note.text); setEditing(true); }}>{T("Edit")}</button>
         </p>
         <p className="whitespace-pre-wrap text-ink/90">{note.text}</p>

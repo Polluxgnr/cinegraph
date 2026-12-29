@@ -1,7 +1,7 @@
 """Size budget of what the app downloads first, after each data build (compressed, as the browser receives it).
 
 Writes a table to the GitHub job summary and a warning annotation for any file over its cap; never fails the build:
-the data must still publish. Caps leave ~15% headroom over the November 2026 sizes.
+the data must still publish. Caps leave ~15% headroom over the December 2026 sizes (29,000 titles).
 Usage: python scripts/size_budget.py <site-data dir>
 """
 import gzip
@@ -10,10 +10,10 @@ import sys
 from pathlib import Path
 
 BUDGET_KB = {
-    "films/catalog.core.json": 2500,  # first screen of Films (the extras load after)
-    "films/emb.i8": 3300,
-    "films/taste.i8": 1400,
-    "films/people.json": 800,
+    "films/catalog.core.json": 4000,  # first screen of Films (the extras load after)
+    "films/emb.i8": 5600,
+    "films/taste.i8": 1500,
+    "films/people.json": 1250,
     "places/items.json": 1100,
     "places/emb.i8": 1300,
     "cars/items.json": 900,

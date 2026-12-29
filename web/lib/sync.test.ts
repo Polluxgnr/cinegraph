@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyState, type Feedback, type State } from "./store";
-import { merge } from "./sync";
+import { merge } from "./merge";
 
 const fb = (key: string, action: Feedback["action"], at: number): Feedback => ({ key, domain: "films", action, at });
 
@@ -114,7 +114,7 @@ describe("trip calendar export", () => {
 
 describe("taste settings travel, device settings don't", () => {
   it("takes follows and swipe filters from the side that changed them last", async () => {
-    const { mergeSettings } = await import("./sync");
+    const { mergeSettings } = await import("./merge");
     const local = { space: "films", platforms: [], lang: "fr", hideBlocked: true, blocked: [], theme: "light", following: { "Denis Villeneuve": 1 }, tasteAt: 100 } as never;
     const remote = { space: "music", platforms: [], lang: "fr", hideBlocked: true, blocked: [], theme: "dark", following: { "Greta Gerwig": 1 }, swipeFilters: { kind: "tv" }, tasteAt: 200 } as never;
     const m = mergeSettings(local, remote) as unknown as Record<string, unknown>;
@@ -130,7 +130,7 @@ describe("taste settings travel, device settings don't", () => {
 
 describe("follows merge per person", () => {
   it("keeps follows made on both devices, and a later unfollow", async () => {
-    const { mergeSettings } = await import("./sync");
+    const { mergeSettings } = await import("./merge");
     const base = { space: "films", platforms: [], lang: "fr", hideBlocked: true, blocked: [] };
     const phone = { ...base, tasteAt: 300, following: { "Greta Gerwig": 1 }, followAt: { "Greta Gerwig": 300, "Denis Villeneuve": 250 } } as never;
     const laptop = { ...base, tasteAt: 200, following: { "Denis Villeneuve": 1, "Wes Anderson": 1 }, followAt: { "Denis Villeneuve": 200, "Wes Anderson": 200 } } as never;

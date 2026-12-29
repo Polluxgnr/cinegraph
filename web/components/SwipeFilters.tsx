@@ -19,7 +19,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return <button className="chip text-xs" data-on={on} onClick={onClick}>{children}</button>;
+  return <button className="chip text-xs" data-on={on} aria-pressed={on} onClick={onClick}>{children}</button>;
 }
 
 /** "Filters" button + panel above the films & series deck. Changes apply to the next card. */
@@ -65,7 +65,7 @@ export default function SwipeFiltersBar({ d }: { d: FilmData }) {
               <Row label={T("Type")}>
                 <Chip on={!f.kind} onClick={() => set({ kind: undefined })}>{T("All")}</Chip>
                 <Chip on={f.kind === "movie"} onClick={() => set({ kind: "movie" })}>{T("Films")}</Chip>
-                <Chip on={f.kind === "tv"} onClick={() => set({ kind: "tv" })}>{T("Series")}</Chip>
+                <Chip on={f.kind === "tv"} onClick={() => set({ kind: "tv" })}>{T("TV series")}</Chip>
               </Row>
               <Row label={T("Genres (any of)")}>
                 {genres.map((g) => <Chip key={g} on={!!f.genres?.includes(g)} onClick={() => toggleGenre(g)}>{T(g)}</Chip>)}
@@ -82,7 +82,7 @@ export default function SwipeFiltersBar({ d }: { d: FilmData }) {
               </Row>
               <Row label={T("Decades")}>
                 {DECADES.map((y) => (
-                  <Chip key={y} on={!!f.decades?.includes(y)} onClick={() => toggleDecade(y)}>{y === 1970 ? T("Before 1980") : `${String(y).slice(2)}s`}</Chip>
+                  <Chip key={y} on={!!f.decades?.includes(y)} onClick={() => toggleDecade(y)}>{y === 1970 ? T("Before 1980") : T("{n}s", { n: T.lang === "fr" ? y : String(y).slice(2) })}</Chip>
                 ))}
               </Row>
               <Row label={T("Length")}>

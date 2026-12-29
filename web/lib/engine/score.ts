@@ -6,11 +6,12 @@
  * each time you answer, using the features the item had at that moment. Its probability is
  * the "match %" and the predicted stars on every card.
  */
-import { t } from "../i18n";
+import { t, tagName } from "../i18n";
 import { isFilmData, type DomainData, type FilmData } from "../data";
 import type { Film } from "../types";
 import { sigmoid } from "./linalg";
-import { compact, crowdRating } from "../text";
+import { crowdRating } from "../text";
+import { compact, fmtNum } from "../format";
 import { KNOBS } from "./knobs";
 import type { Anchor, Profile } from "./profile";
 
@@ -62,7 +63,7 @@ export const FILM_W: number[] = [
   0.5, 0.5, 1.44, -0.05, 0.6, 0, 0.5,
 ];
 /** Raise it when films' features or weights change: what was learned on the old ones is then relearned from your history. */
-export const ENGINE = 2;
+export const ENGINE = 3;
 
 // ------------------------------------------------------------------ knowledge graph (films)
 export interface GraphPath {
@@ -77,19 +78,27 @@ const REL_W: Record<string, number> = {
   source: 0.9, influence: 0.7, location: 0.25, subject: 0.4,
 };
 
-interface FilmGraph {
-  df: Map<string, number>; // entity -> number of titles carrying it
-}
-let graphCache: { data: FilmData; g: FilmGraph } | null = null;
+/** What links two titles: a person (their index), or a prefixed name ("coll:…", "aw:…", "src:…"). */
+export type EntityId = number | string;
 
-export function entitiesOf(f: Film): [string, string][] {
-  const out: [string, string][] = [];
+/** How many titles carry each of them. */
+interface FilmGraph {
+  people: Uint32Array;
+  other: Map<string, number>;
+}
+let graphCache: { films: Film[]; g: FilmGraph } | null = null;
+
+/** Who really directed it. A series lists everyone who shot an episode: past two names, none of them says much about it. */
+export const leads = (f: Film): number[] => (f.k === "tv" && (f.dir?.length ?? 0) > 2 ? [] : f.dir ?? []);
+
+export function entitiesOf(f: Film): [string, EntityId][] {
+  const out: [string, EntityId][] = [];
   if (f.coll) out.push(["saga", `coll:${f.coll}`]);
-  f.dir?.forEach((p) => out.push(["director", `p:${p}`]));
-  f.cre?.forEach((p) => out.push(["creator", `p:${p}`]));
-  f.wri?.forEach((p) => out.push(["writer", `p:${p}`]));
-  f.cast?.slice(0, 6).forEach((p) => out.push(["cast", `p:${p}`]));
-  f.mus?.forEach((p) => out.push(["composer", `p:${p}`]));
+  leads(f).forEach((p) => out.push(["director", p]));
+  f.cre?.forEach((p) => out.push(["creator", p]));
+  f.wri?.forEach((p) => out.push(["writer", p]));
+  f.cast?.slice(0, 6).forEach((p) => out.push(["cast", p]));
+  f.mus?.forEach((p) => out.push(["composer", p]));
   f.aw?.forEach((a) => out.push(["award", `aw:${a}`]));
   f.src?.forEach((a) => out.push(["source", `src:${a}`]));
   f.inf?.forEach((a) => out.push(["influence", `inf:${a}`]));
@@ -99,23 +108,36 @@ export function entitiesOf(f: Film): [string, string][] {
 }
 
 function filmGraph(d: FilmData): FilmGraph {
-  if (graphCache?.data === d) return graphCache.g;
-  const df = new Map<string, number>();
-  for (const f of d.films) for (const [, e] of entitiesOf(f)) df.set(e, (df.get(e) ?? 0) + 1);
-  graphCache = { data: d, g: { df } };
+  if (graphCache?.films === d.films) return graphCache.g;
+  const people = new Uint32Array(d.people.length);
+  const other = new Map<string, number>();
+  const count = (kind: string, values: (string | number)[] | undefined) => values?.forEach((v) => other.set(kind + v, (other.get(kind + v) ?? 0) + 1));
+  for (const f of d.films) {
+    for (const ids of [leads(f), f.cre, f.wri, f.mus]) if (ids) for (const p of ids) people[p]++;
+    if (f.cast) for (let i = 0; i < f.cast.length && i < 6; i++) people[f.cast[i]]++;
+    if (f.coll) other.set(`coll:${f.coll}`, (other.get(`coll:${f.coll}`) ?? 0) + 1);
+    count("aw:", f.aw);
+    count("src:", f.src);
+    count("inf:", f.inf);
+    count("loc:", f.loc);
+    count("sub:", f.sub);
+  }
+  graphCache = { films: d.films, g: { people, other } };
   return graphCache.g;
 }
+const titlesWith = (g: FilmGraph, e: EntityId): number => (typeof e === "number" ? g.people[e] : g.other.get(e)) || 1;
 
-export function entityLabel(d: FilmData, e: string): string {
+export function entityLabel(d: FilmData, e: EntityId): string {
+  if (typeof e === "number") return d.people[e] ?? "?";
   const [t, v] = [e.slice(0, e.indexOf(":")), e.slice(e.indexOf(":") + 1)];
-  if (t === "p") return d.people[Number(v)] ?? "?";
   if (t === "coll") return d.collectionOf.get(v)?.name ?? v;
   return v;
 }
 
+export type AnchorIndex = Map<EntityId, { a: Anchor; rel: string }[]>;
 /** Index: entity -> anchors carrying it (anchors are few, so this is cheap per request). */
-export function anchorIndex(d: FilmData, p: Profile): Map<string, { a: Anchor; rel: string }[]> {
-  const idx = new Map<string, { a: Anchor; rel: string }[]>();
+export function anchorIndex(d: FilmData, p: Profile): AnchorIndex {
+  const idx: AnchorIndex = new Map();
   for (const a of p.anchors) {
     if (Math.abs(a.w) < 0.25) continue;
     for (const [rel, e] of entitiesOf(d.films[a.row])) {
@@ -130,18 +152,20 @@ export function anchorIndex(d: FilmData, p: Profile): Map<string, { a: Anchor; r
 export function graphScore(
   d: FilmData,
   f: Film,
-  idx: Map<string, { a: Anchor; rel: string }[]>,
+  idx: AnchorIndex,
 ): { score: number; best: GraphPath | null } {
+  if (!idx.size) return { score: 0, best: null };
   const g = filmGraph(d);
+  const self = d.index.get(`films:${f.id}`);
   let score = 0;
   let best: GraphPath | null = null;
   const perAnchor = new Map<string, number>();
   for (const [rel, e] of entitiesOf(f)) {
     const hits = idx.get(e);
     if (!hits) continue;
-    const idf = 1 / Math.log(2 + (g.df.get(e) ?? 1));
+    const idf = 1 / Math.log(2 + titlesWith(g, e));
     for (const h of hits) {
-      if (h.a.row === d.index.get(`films:${f.id}`)) continue;
+      if (h.a.row === self) continue;
       const w = (REL_W[rel] ?? 0.3) * (h.rel === rel ? 1 : 0.4) * idf * h.a.w;
       const cur = perAnchor.get(h.a.key) ?? 0;
       if (Math.abs(cur) > 1.2) continue; // one anchor can't dominate
@@ -175,7 +199,7 @@ export function explainPath(p: GraphPath): string {
 export interface Ctx {
   d: DomainData;
   p: Profile;
-  idx?: Map<string, { a: Anchor; rel: string }[]>;
+  idx?: AnchorIndex;
   listed: Set<string>;
   sagaNext: Set<string>;
   now: number;
@@ -270,7 +294,7 @@ export function features(c: Ctx, row: number): Scored {
     x[F.sub_aff] = subAffinity(f, p);
     let pa = 0;
     let pn = 0;
-    for (const pid of [...(f.dir ?? []), ...(f.cre ?? []), ...(f.wri ?? []), ...(f.cast ?? []).slice(0, 6)]) {
+    for (const pid of [...leads(f), ...(f.cre ?? []), ...(f.wri ?? []), ...(f.cast ?? []).slice(0, 6)]) {
       const v = p.people?.get(pid);
       if (v != null) {
         pa += v;
@@ -397,7 +421,8 @@ export function baseline(d: DomainData): number {
 }
 const centre = (x: number, b: number) => (x - b) / (1 - b);
 
-function cos(d: DomainData, i: number, j: number): number {
+/** Cosine between two rows of a domain. */
+export function cos(d: DomainData, i: number, j: number): number {
   const m = d.emb!;
   let acc = 0;
   for (let k = 0, oi = i * m.dim, oj = j * m.dim; k < m.dim; k++) acc += m.q[oi + k] * m.q[oj + k];
@@ -506,6 +531,25 @@ export function sgdStep(w: number[], x: Float32Array, y: number, n: number, doma
 
 export const stars = (p: number) => Math.round((0.5 + 4.5 * p) * 2) / 2;
 
+/** Of the films you liked, the one whose fans rate this one highest (not the one whose story is closest). */
+function closestByRatings(d: FilmData, p: Profile, id: number): Anchor | null {
+  const r = d.cfIndex.get(id);
+  if (r == null || !d.cf) return null;
+  const v = d.cf.row(r);
+  const size = (x: Float32Array) => Math.sqrt(x.reduce((a, b) => a + b * b, 0)) || 1;
+  let best: Anchor | null = null, top = 0.35;
+  for (const a of p.pos.slice(0, 150)) {
+    const ar = d.cfIndex.get(d.films[a.row].id);
+    if (ar == null || ar === r || ar >= d.cfReal) continue;
+    const cosine = d.cf.dot(ar, v) / (size(d.cf.row(ar)) * size(v));
+    if (cosine > top) {
+      top = cosine;
+      best = a;
+    }
+  }
+  return best;
+}
+
 export function explain(s: Scored, c: Ctx, p: number): string {
   // a shared subject only says something when few titles have it ("chess", not "technology")
   if (s.path && s.path.weight > (s.path.rel === "subject" ? 0.16 : 0.06)) {
@@ -519,17 +563,20 @@ export function explain(s: Scored, c: Ctx, p: number): string {
     if (who != null) return t("With {name}, whom you follow", { name: c.d.people[who] });
   }
   if (x[F.saga_next] > 0) return t("Next in a saga you started");
-  if (x[F.cf] > 0.3 && s.nearest) return t("People who loved {title} rate this highly", { title: s.nearest.title });
+  if (x[F.cf] > 0.3 && f0 && isFilmData(c.d)) {
+    const near = closestByRatings(c.d, c.p, f0.id);
+    return near ? t("People who loved {title} rate this highly", { title: near.title }) : t("People with your taste rate this highly");
+  }
   if (s.nearest && x[F.emb_max_pos] > 0.55) {
     const e = c.d.entities[s.row];
     const a = c.d.entities[s.nearest.row];
     const shared = e.tags.filter((t) => a.tags.includes(t) && !GENERIC.has(t.toLowerCase())).slice(0, 2);
-    return shared.length ? t("Like {title}: {tags}", { title: a.title, tags: shared.join(", ") }) : t("Close in tone to {title}", { title: a.title });
+    return shared.length ? t("Like {title}: {tags}", { title: a.title, tags: shared.map((x) => tagName(x).toLowerCase()).join(", ") }) : t("Close in tone to {title}", { title: a.title });
   }
   if (x[F.tag_aff] > 0.2) {
     const e = c.d.entities[s.row];
     const tag = e.tags.find((tg) => (c.p.tagAff.get(tg.toLowerCase()) ?? 0) > 0.2);
-    if (tag) return t("You tend to like {tag}", { tag: t(tag).toLowerCase() });
+    if (tag) return t("You tend to like {tag}", { tag: tagName(tag).toLowerCase() });
   }
   const e = c.d.entities[s.row];
   if (c.p.n < 8) {
@@ -537,7 +584,7 @@ export function explain(s: Scored, c: Ctx, p: number): string {
     const cr = crowdRating(f);
     if (cr && cr.n >= 200) {
       const votes = compact(cr.n);
-      return cr.v >= 7.5 ? t("Acclaimed: {va}/10 on {src} from {votes} ratings", { va: cr.v.toFixed(1), votes, src: cr.src }) : t("Rated {va}/10 on {src} by {votes} people", { va: cr.v.toFixed(1), votes, src: cr.src });
+      return cr.v >= 7.5 ? t("Acclaimed: {va}/10 on {src} from {votes} ratings", { va: fmtNum(cr.v, 1), votes, src: cr.src }) : t("Rated {va}/10 on {src} by {votes} people", { va: fmtNum(cr.v, 1), votes, src: cr.src });
     }
     if (e.item?.meta?.custom) return t("You saved this");
     return p > 0.6 ? t("Popular in this space") : t("Helps us learn your taste");

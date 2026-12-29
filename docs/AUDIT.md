@@ -17,6 +17,37 @@ engine is far below the blend on this test because the test users are cold (a fe
 starts from the crowd. The last tuning changed nothing measurable here; it was aimed at your real answers (the
 "known title" model went from AUC 0.731 to 0.745, the taste model from 0.623 to 0.641).
 
+## Full audit: speed, French, access, guards (December 2026)
+
+| On a phone four times slower than this PC | Before | After |
+|---|---|---|
+| Second visit: first pick, then the rows under it | 38.9 s | **about 2 s**, then 5 s |
+| First picks on a first visit | over 40 s | **16.3 s** |
+| Poster wall ready | 14.2 s | **8.2 s** |
+| Search answers | 20.7 s | **10.6 s** |
+| Longest freeze when typing a search early | 3.2 s | **0.2 to 0.7 s** |
+| Layout shift of the home page | 0.123 | **0** |
+
+**Your answers.** Two devices or two tabs could overwrite each other's lists, imports and undo; merging now keeps both
+sides. Deleting then restoring within the same millisecond lost the item. Linking a device asks before it replaces anything.
+
+**French.** About 250 texts were missing or shown in English; `scripts/i18n-keys.mjs` now fails CI when one is.
+
+**Access.** Text reaches 4.5:1 in the light theme of every space, dialogs keep the focus and close with Escape, buttons
+are large enough for a thumb, each page has its own title, and Back finds the search as you left it.
+
+**Engine.** A series no longer credits every episode's director, sagas skip what isn't out, and "people who loved X"
+names a title that really is close. Held-out users: HR@10 0.707, against 0.700 before.
+
+**Tried and dropped.** Counting only informative answers in the confidence lowered the score.
+
+**Weekly build.** A lost database would have renumbered every title and attached your ratings to other films: see
+"Guards around the weekly build" in ARCHITECTURE.md. A TMDB outage no longer writes titles off, streaming offers that
+ended disappear, coming films get their trailer when it exists, and the sources are read side by side.
+
+**Limits.** The site shares its origin with the owner's other GitHub Pages sites: only a domain of its own would isolate
+its storage. Recipes from TheMealDB stay in English.
+
 ## Films: a new engine, sub-genres and a library (December 2026)
 
 **What was wrong.** The weekly evaluation showed collaborative filtering finding hidden favourites 88.6% of the time

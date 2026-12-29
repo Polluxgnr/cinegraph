@@ -1,6 +1,9 @@
 "use client";
 
-import { countryName, dateLocale, filmOverview, itemDescription, languageName, useT } from "@/lib/i18n";
+import BackLink from "@/components/BackLink";
+import NotFound from "@/components/NotFound";
+import Waiting from "@/components/Waiting";
+import { countryName, dateLocale, filmOverview, itemDescription, languageName, useT, tagName } from "@/lib/i18n";
 
 import Link from "next/link";
 import { useEffect, useMemo } from "react";
@@ -13,7 +16,8 @@ import { type DomainData, type FilmData, isFilmData } from "@/lib/data";
 import { actionLabel, DOMAIN } from "@/lib/domains";
 import { answer } from "@/lib/engine/learn";
 import { recommend, scoreOne } from "@/lib/engine/recommend";
-import { useDomain, useQueryParam, useFilmExtras } from "@/lib/hooks";
+import { useDomain, useFilmExtras, useQueryParam, useTitle } from "@/lib/hooks";
+import { useTaste } from "@/lib/useRecs";
 import { useMissing } from "@/lib/useWide";
 import { addVault, getState, setList, setProgress, useLoaded, useStore } from "@/lib/store";
 import { crowdRating, exploreLinks, fmtRuntime, itemFacts } from "@/lib/text";
@@ -39,6 +43,7 @@ import PlaceClimate from "@/components/PlaceClimate";
 import { PlaceBudget, PlaceEvents, PlaceTips } from "@/components/PlaceTravel";
 import { deezerArtistId } from "@/lib/deezer";
 import { watchOptions } from "@/lib/watch";
+import { fmtNum } from "@/lib/format";
 
 const LINK_LABEL: Record<string, string> = {
   senscritique: "SensCritique", allocine: "AlloCiné", letterboxd: "Letterboxd", imdb: "IMDb", wikipedia: "Wikipedia",
@@ -48,15 +53,15 @@ const LINK_LABEL: Record<string, string> = {
 };
 
 export default function ItemPage() {
-  const T = useT();
   const [k] = useQueryParam("k");
   const domain = k?.split(":")[0] ?? "films";
-  const { data: d } = useDomain(domain);
+  const load = useDomain(domain);
+  const d = load.data;
   const missing = useMissing(d, k);
   if (!k) return null;
-  if (!d) return <div className="card h-96 animate-pulse" />;
+  if (!d) return <Waiting load={load} />;
   const row = d.index.get(k);
-  if (row == null) return missing ? <p className="card p-4">{T("Not found in the catalogue.")}</p> : <div className="card h-96 animate-pulse" />;
+  if (row == null) return missing.absent ? <NotFound /> : <Waiting load={missing} />;
   return <Detail key={k} d={d} row={row} />;
 }
 
@@ -65,9 +70,10 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
   const T = useT();
   const e = d.entities[row];
   useFilmDetails(e.film);
+  useTitle(e.title);
   const cfg = DOMAIN[e.domain];
   const loaded = useLoaded();
-  const version = useStore((s) => s.updatedAt);
+  const version = useTaste();
   const fb = useStore((s) => s.feedback[e.key]);
   const listed = useStore((s) => s.lists[e.key]);
   // staying a while on a page says something about what you're into; noted on the way out, so nothing moves meanwhile
@@ -103,23 +109,25 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
 
   const f = e.film;
   const backdrop = f?.bd;
+  const still = f && (backdrop ?? e.image); // the poster, blurred, until the picture arrives: nothing moves then
   return (
     <div className="space-y-10">
-      {backdrop && (
+      <div className="-mb-8"><BackLink /></div>
+      {still && (
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[75vh] overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element -- TMDB backdrop */}
-          <img src={backdrop} alt="" className="hero-backdrop h-full w-full object-cover object-top opacity-60" />
+          <img src={still} alt="" className={`h-full w-full object-cover object-top opacity-60 ${backdrop ? "hero-backdrop" : "scale-110 blur-2xl"}`} />
           <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/70 to-bg/20" />
           <div className="absolute inset-0 bg-gradient-to-r from-bg/80 to-transparent" />
         </div>
       )}
-      <div className={`relative grid gap-6 md:grid-cols-[280px_1fr] ${backdrop ? "pt-[22vh] md:pt-[28vh]" : ""}`}>
+      <div className={`relative grid gap-6 md:grid-cols-[280px_1fr] ${still ? "pt-[22vh] md:pt-[28vh]" : ""}`}>
         <Poster3D className="mx-auto w-52 self-start md:w-full">
           <EntityImage e={e} aspect={cfg?.aspect ?? "2/3"} big />
         </Poster3D>
         <div className="space-y-4">
           <div>
-            {!f && <p className="text-xs uppercase tracking-[0.2em] text-muted">{cfg?.emoji} {cfg?.label}</p>}
+            {!f && <p className="text-xs uppercase tracking-[0.2em] text-muted">{cfg?.emoji} {T(cfg?.label ?? "")}</p>}
             <h1 className="font-display text-4xl leading-tight md:text-6xl">{e.title}</h1>
             {f?.ot && f.ot !== e.title && <p className="text-muted">{f.ot}</p>}
             {!f && e.subtitle && <p className="text-muted">{e.subtitle}</p>}
@@ -135,7 +143,7 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
 
           <div className="card space-y-3 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-muted">{fb ? `${T("Your answer")}: ${actionLabel(e.domain, fb.action)}${fb.chips?.length ? ` (${fb.chips.join(", ")})` : ""}` : T("What do you think?")}</p>
+              <p className="text-sm text-muted">{fb ? `${T("Your answer")}: ${actionLabel(e.domain, fb.action)}${fb.chips?.length ? ` (${fb.chips.map((c) => T(c)).join(", ")})` : ""}` : T("What do you think?")}</p>
               <div className="flex gap-2">
                 <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => setList(e.key, e.domain, listed ? null : "want")}>{listed ? T("✓ On my list") : T("+ My list")}</button>
                 <button className="btn-ghost px-3 py-1.5 text-xs" onClick={() => addVault({ title: e.title, url: e.item?.url ?? f?.links?.wikipedia, tags: [e.domain, ...e.tags.slice(0, 3)], domain: e.domain, image: e.image })}>{T("Save to vault")}</button>
@@ -171,7 +179,7 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
             <div key={k}><p className="text-[11px] uppercase tracking-[0.14em] text-muted">{T(k)}</p><p className="font-display text-xl">{v}</p></div>
           ))}
           <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2 lg:col-span-4">
-            <p className="text-[11px] text-muted">{T("Approximate figures from the manufacturer, rounded (config/car_specs.yaml).")}</p>
+            <p className="text-[11px] text-muted">{T("Approximate figures from the manufacturer, rounded.")}</p>
             <CompareButton k={e.key} />
           </div>
         </section>
@@ -193,7 +201,7 @@ function Trailer({ e }: { e: Entity }) {
       <h2 className="mb-3 font-display text-2xl">{T("Trailer")}</h2>
       {key ? (
         <div className="aspect-video max-w-3xl overflow-hidden rounded-2xl border border-line bg-black">
-          <iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${key}?rel=0`} title={`${e.title} trailer`}
+          <iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${key}?rel=0`} title={T("{title} trailer", { title: e.title })}
                   allow="encrypted-media; picture-in-picture; fullscreen" allowFullScreen loading="lazy" />
         </div>
       ) : (
@@ -238,7 +246,7 @@ function FilmFacts({ d, row }: { d: FilmData; row: number }) {
     ["Based on", (f.src ?? []).join(", ")],
     ["Influenced by", (f.inf ?? []).join(", ")],
     ["Set in", (f.loc ?? []).join(", ")],
-    ["Community rating", (() => { const cr = crowdRating(f); return cr ? `${cr.v.toFixed(1)}/10 (${cr.n.toLocaleString()} votes, ${cr.src})` : ""; })()],
+    ["Community rating", (() => { const cr = crowdRating(f); return cr ? `${fmtNum(cr.v, 1)}/10 (${cr.n.toLocaleString(dateLocale())} ${T("votes")}, ${cr.src})` : ""; })()],
   ];
   const watch = watchOptions(f, platforms);
   return (
@@ -266,7 +274,7 @@ function FilmFacts({ d, row }: { d: FilmData; row: number }) {
           <div key={k}><dt className="text-xs text-muted">{T(k)}</dt><dd className="line-clamp-3">{v}</dd></div>
         ))}
       </dl>
-      {f.kw?.length ? <p className="text-xs leading-relaxed text-muted">{f.kw.slice(0, 20).join(" · ")}</p> : null}
+      {f.kw?.length && T.lang === "en" ? <p className="text-xs leading-relaxed text-muted">{f.kw.slice(0, 20).join(" · ")}</p> : null}
       <Links links={f.links} />
       <Explore e={d.entities[row]} />
     </div>
@@ -288,7 +296,7 @@ function ItemFacts({ e }: { e: import("@/lib/types").Entity }) {
                   allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen />
         </div>
       )}
-      <div className="flex flex-wrap gap-1.5">{(it.tags ?? []).slice(0, 8).map((t) => <span key={t} className="chip">{t}</span>)}</div>
+      <div className="flex flex-wrap gap-1.5">{(it.tags ?? []).slice(0, 8).map((t) => <span key={t} className="chip">{tagName(t, T.lang)}</span>)}</div>
       {itemDescription(meta) && <p className="text-ink/90">{itemDescription(meta)}</p>}
       {Array.isArray(meta.ingredients) && <RecipeView e={e} />}
       {it.date && <p className="text-xs text-muted">{new Date(it.date).toLocaleDateString(dateLocale())}</p>}
@@ -341,7 +349,7 @@ function SeriesTracker({ k, seasons }: { k: string; seasons: number }) {
                className="w-16 rounded-lg border border-line bg-panel px-2 py-1" />
       </label>
       <button className="btn-ghost px-3 py-1 text-xs" onClick={() => setProgress(k, season, episode + 1)}>{T("+1 episode")}</button>
-      {seasons > 0 && <Progress className="w-full" value={Math.min(1, (season - 1) / seasons)} label={`${season - 1} of ${seasons} seasons done`} />}
+      {seasons > 0 && <Progress className="w-full" value={Math.min(1, (season - 1) / seasons)} label={T("{n} of {all} seasons done", { n: season - 1, all: seasons })} />}
     </div>
   );
 }
@@ -366,7 +374,7 @@ function CompareButton({ k }: { k: string }) {
   const on = list.includes(k);
   return (
     <div className="flex items-center gap-2">
-      <button className="chip text-xs" data-on={on} onClick={() => toggleCompare(k)} data-testid="compare-toggle">{on ? T("✓ In comparison") : T("+ Compare")}</button>
+      <button className="chip text-xs" data-on={on} aria-pressed={on} onClick={() => toggleCompare(k)} data-testid="compare-toggle">{on ? T("✓ In comparison") : T("+ Compare")}</button>
       {list.length > 0 && <Link className="text-xs text-accent hover:underline" href="/compare/">{T("Open comparison ({n})", { n: list.length })} →</Link>}
     </div>
   );

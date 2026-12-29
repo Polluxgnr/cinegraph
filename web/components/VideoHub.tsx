@@ -50,7 +50,7 @@ export function VideoCategories({ d }: { d: DomainData }) {
     <section data-testid="video-categories">
       <h2 className="mb-3 font-display text-3xl">{T("Categories")}</h2>
       <div className="no-scrollbar -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4">
-        {cats.map((n) => <button key={n} className="chip shrink-0" data-on={cat === n} onClick={() => setCat(n)}>{T(n)} <span className="text-muted">{counts.get(n)}</span></button>)}
+        {cats.map((n) => <button key={n} className="chip shrink-0" data-on={cat === n} aria-pressed={cat === n} onClick={() => setCat(n)}>{T(n)} <span className="text-muted">{counts.get(n)}</span></button>)}
       </div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{(recs ?? []).map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}</div>
     </section>
@@ -89,9 +89,9 @@ export function Channels({ d }: { d: DomainData }) {
       {open && (
         <>
           <div className="no-scrollbar -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4">
-            <button className="chip shrink-0 text-xs" data-on={!cat} onClick={() => setCat(null)}>{T("All")} <span className="text-muted">{channels.length}</span></button>
+            <button className="chip shrink-0 text-xs" data-on={!cat} aria-pressed={!cat} onClick={() => setCat(null)}>{T("All")} <span className="text-muted">{channels.length}</span></button>
             {VIDEO_THEMES.map(([n]) => n).filter((n) => channels.some((c) => c.cats.has(n))).map((n) => (
-              <button key={n} className="chip shrink-0 text-xs" data-on={cat === n} onClick={() => setCat(cat === n ? null : n)}>{T(n)}</button>
+              <button key={n} className="chip shrink-0 text-xs" data-on={cat === n} aria-pressed={cat === n} onClick={() => setCat(cat === n ? null : n)}>{T(n)}</button>
             ))}
           </div>
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import Waiting from "@/components/Waiting";
 import { Face } from "@/components/CastStrip";
 import RecCard from "@/components/RecCard";
 import { type FilmData, isFilmData } from "@/lib/data";
@@ -16,8 +17,9 @@ interface Row { name: string; i?: number; role?: Role; titles: number[] }
 
 /** Everyone you follow (directors, writers, actors...), what of theirs you haven't seen, and who to add. */
 export default function PeoplePage() {
-  const { data } = useDomain("films");
-  if (!data) return <div className="card h-96 animate-pulse" />;
+  const load = useDomain("films");
+  const { data } = load;
+  if (!data) return <Waiting load={load} />;
   return isFilmData(data) ? <People d={data} /> : null;
 }
 
@@ -65,7 +67,7 @@ function People({ d }: { d: FilmData }) {
         <section className="space-y-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <h2 className="mr-3 font-display text-2xl md:text-3xl">{T("You follow")} <span className="text-base text-muted">{followed.length}</span></h2>
-            {roles.length > 1 && [null, ...roles].map((r) => <button key={r ?? "all"} className="chip text-xs" data-on={role === r} onClick={() => setRole(r)}>{T(r ?? "All")}</button>)}
+            {roles.length > 1 && [null, ...roles].map((r) => <button key={r ?? "all"} className="chip text-xs" data-on={role === r} aria-pressed={role === r} onClick={() => setRole(r)}>{T(r ?? "All")}</button>)}
           </div>
           <Grid d={d} rows={shown} testid="people-followed" />
         </section>

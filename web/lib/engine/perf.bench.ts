@@ -1,50 +1,54 @@
-// Profiles the engine on the real exported catalogue (needs public/data): `npm run perf`.
+// Times what a phone does before the first screen, on a real exported catalogue: `CINEGRAPH_DATA=<folder with films/> npm run perf`.
 import { readFileSync } from "node:fs";
 import { it } from "vitest";
-import { type FilmData, filmEntity, QMatrix } from "../data";
-import { emptyState } from "../store";
-import type { Film } from "../types";
+import { decodeCols, expandFilm, type FilmData, filmEntity, fromColumns, norms, QMatrix } from "../data";
 import { likelySeen } from "../library";
-import { buildProfile } from "./profile";
-import { context, recommend, scoreOne } from "./recommend";
+import { searchPeople } from "../people";
+import { emptyState, type State } from "../store";
+import { recommend, scoreOne } from "./recommend";
 
-const dir = "public/data/films/";
-function qm(p: string) {
-  const q = new Int8Array(readFileSync(dir + p + ".i8").buffer.slice(0));
-  const s = new Float32Array(readFileSync(dir + p + ".scale.f32").buffer.slice(0));
+const dir = `${process.env.CINEGRAPH_DATA ?? "public/data"}/films/`;
+const read = (f: string) => JSON.parse(readFileSync(dir + f, "utf-8"));
+function matrix(p: string) {
+  const q = new Int8Array(readFileSync(`${dir}${p}.i8`).buffer.slice(0));
+  const s = new Float32Array(readFileSync(`${dir}${p}.scale.f32`).buffer.slice(0));
   return new QMatrix(q, s, q.length / s.length);
 }
 
-it("profile the engine", () => {
-  const films: Film[] = JSON.parse(readFileSync(dir + "catalog.json", "utf-8"));
-  const emb = qm("emb");
-  const cf = qm("cf");
-  const cfIds: number[] = JSON.parse(readFileSync(dir + "cf_ids.json", "utf-8"));
-  const entities = films.map(filmEntity);
-  const d: FilmData = {
-    name: "films", label: "f", entities, index: new Map(entities.map((e, i) => [e.key, i])), emb,
-    norms: new Float32Array(emb.rows).map((_, i) => emb.norm(i)), films, people: JSON.parse(readFileSync(dir + "people.json", "utf-8")),
-    collections: JSON.parse(readFileSync(dir + "collections.json", "utf-8")), collectionOf: new Map(), cf, cfIndex: new Map(cfIds.map((id, i) => [id, i])), cfReal: cfIds.length, subgenres: [],
-  };
-  d.collections.forEach((c) => d.collectionOf.set(c.key, c));
-  const s = emptyState();
-  for (const i of [10, 50, 90, 130, 170]) s.feedback[entities[i].key] = { key: entities[i].key, domain: "films", action: "liked", at: i };
-  const t = (label: string, fn: () => unknown) => {
+it("times the first screen", () => {
+  const t = <T,>(label: string, fn: () => T): T => {
     const a = performance.now();
-    fn();
-    process.stderr.write(`PERF ${label} ${Math.round(performance.now() - a)} ms
-`);
+    const out = fn();
+    process.stderr.write(`PERF ${label.padEnd(34)} ${Math.round(performance.now() - a)} ms\n`);
+    return out;
   };
-  t("profile", () => buildProfile(d, s));
-  t("profile 2", () => buildProfile(d, s));
-  t("context", () => context(d, s));
-  t("scoreOne", () => scoreOne(d, s, 300));
-  t("poster wall", () => likelySeen(d, s));
-  t("recommend", () => recommend(d, s, { n: 20 }));
-  // a films Home: ~10 rankings in a row on one memory of 300 answers
-  const big = emptyState();
-  for (let i = 0; i < 300; i++) { const k = entities[i * 37 % entities.length].key; big.feedback[k] = { key: k, domain: "films", action: i % 3 ? "liked" : "disliked", at: i }; }
-  t("home: 10 rankings", () => { for (let i = 0; i < 10; i++) recommend(d, big, { n: 16, filter: i % 2 ? (e) => e.film?.k === "movie" : undefined }); });
-  t("home: 10 rankings again", () => { for (let i = 0; i < 10; i++) recommend(d, big, { n: 16, filter: i % 2 ? (e) => e.film?.k === "movie" : undefined }); });
-  t("my list: 50 scoreOne", () => { for (let i = 0; i < 50; i++) scoreOne(d, big, i * 11); });
-});
+  const text = readFileSync(`${dir}catalog.core.json`, "utf-8");
+  const raw = t("parse the catalogue", () => JSON.parse(text));
+  const films = t("columns to films", () => fromColumns(decodeCols(raw)));
+  t("poster addresses and links", () => films.forEach(expandFilm));
+  const entities = t("films to entities", () => films.map((f) => filmEntity(f)));
+  const [emb, cf, taste, collections] = [matrix("emb"), matrix("taste"), read("taste.json"), read("collections.json")];
+  const d: FilmData = {
+    name: "films", label: "Films", entities, index: new Map(entities.map((e, i) => [e.key, i])), emb, norms: t("vector lengths", () => norms(emb)), films, people: read("people.json"),
+    collections, collectionOf: new Map(collections.map((c: { key: string }) => [c.key, c])), cf, cfIndex: new Map(taste.ids.map((id: number, i: number) => [id, i])), cfReal: taste.real, subgenres: read("subgenres.json"),
+    ...(taste.gram ? { gram: taste.gram } : {}),
+  };
+  const known = films.map((f, i) => [i, f.vc ?? 0]).sort((a, b) => b[1] - a[1]).slice(0, 1200).map(([i]) => i);
+  const memory = (n: number): State => {
+    const s = emptyState();
+    for (let i = 0; i < n; i++) {
+      const key = entities[known[(i * 37) % known.length]].key;
+      s.feedback[key] = { key, domain: "films", action: i % 4 ? "liked" : "disliked", at: Date.now() - i * 36e5 };
+    }
+    return s;
+  };
+  for (const n of [0, 5, 300]) {
+    const s = memory(n);
+    const first = t(`${n} answers: first ranking`, () => recommend(d, s, { n: 16 }));
+    t(`${n} answers: nine more rows`, () => { for (let i = 0; i < 9; i++) recommend(d, s, { n: 14, filter: (e) => !!e.film?.g?.includes(["Drama", "Comedy", "Action"][i % 3]) }); });
+    t(`${n} answers: 50 match scores`, () => { for (let i = 0; i < 50; i++) scoreOne(d, s, i * 11); });
+    t(`${n} answers: poster wall`, () => likelySeen(d, s));
+    process.stderr.write(`TOP ${first.slice(0, 8).map((r) => `${r.entity.title} ${Math.round(r.p * 100)}`).join(", ")}\n`);
+  }
+  for (const q of ["v", "vi", "vil", "vill", "villeneuve", "vilneuve denis"]) t(`people: "${q}"`, () => searchPeople(d, q));
+}, 120_000);

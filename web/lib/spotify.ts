@@ -6,7 +6,8 @@
  */
 import { asset, loadDomain } from "./data";
 import { normTitle } from "./text";
-import { getState, recordFeedback, update } from "./store";
+import { getState, recordMany, update } from "./store";
+import { t } from "./i18n";
 
 const SCOPES = "user-top-read playlist-read-private playlist-read-collaborative user-library-read";
 
@@ -23,7 +24,7 @@ export function spotifyToken(): string | null {
 /** Tracks of a Spotify playlist (needs a connected session). */
 export async function spotifyPlaylist(id: string): Promise<{ name: string; image?: string; tracks: { title: string; artist: string; url?: string }[] }> {
   const token = spotifyToken();
-  if (!token) throw new Error("Connect Spotify first (Import & connect), then come back");
+  if (!token) throw new Error(t("Connect Spotify first (Import & connect), then come back"));
   const get = async (url: string) => {
     const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     if (!r.ok) throw new Error(`Spotify: ${r.status}`);
@@ -50,7 +51,7 @@ function b64url(buf: ArrayBuffer): string {
 
 export async function startLogin() {
   const clientId = getState().settings.spotifyClientId;
-  if (!clientId) throw new Error("Paste your Spotify Client ID first");
+  if (!clientId) throw new Error(t("Paste your Spotify Client ID first"));
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)).buffer);
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
   sessionStorage.setItem("spotify_verifier", verifier);
@@ -114,13 +115,10 @@ export async function finishLogin(code: string): Promise<string> {
   let matched = 0;
   if (music) {
     const byName = new Map(music.entities.map((e) => [normTitle(e.title), e]));
-    artists.forEach((a, i) => {
+    matched = recordMany(artists.flatMap((a, i) => {
       const e = byName.get(normTitle(a.name));
-      if (e && !getState().feedback[e.key]) {
-        recordFeedback({ key: e.key, domain: "music", action: i < 15 ? "loved" : "liked", source: "spotify" });
-        matched++;
-      }
-    });
+      return e && !getState().feedback[e.key] ? [{ key: e.key, domain: "music", action: i < 15 ? "loved" as const : "liked" as const, source: "spotify" }] : [];
+    }));
   }
-  return `${artists.length} favourite artists (top + liked songs), ${saved.length} liked songs, ${tracks.items.length} top tracks, ${playlists.items.length} playlists; ${matched} artists matched to the catalogue.`;
+  return t("{artists} favourite artists, {songs} liked songs, {playlists} playlists; {n} artists found in the catalogue.", { artists: artists.length, songs: saved.length, playlists: playlists.items.length, n: matched });
 }

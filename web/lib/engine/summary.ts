@@ -3,6 +3,7 @@ import { isFilmData, type DomainData } from "../data";
 import { ACTION_VALUE, type State } from "../store";
 import { buildProfile } from "./profile";
 import { FEATURES, priorWeights, weights } from "./score";
+import { languageName, t, tagName } from "../i18n";
 
 export interface TasteSummary {
   domain: string;
@@ -20,15 +21,10 @@ export interface TasteSummary {
 }
 
 const AXES: { label: [string, string]; neg: string[]; pos: string[] }[] = [
-  { label: ["Light", "Dark"], neg: ["comedy", "family", "animation", "music"], pos: ["thriller", "horror", "crime", "war"] },
+  { label: ["Light-hearted", "Dark"], neg: ["comedy", "family", "animation", "music"], pos: ["thriller", "horror", "crime", "war"] },
   { label: ["Visceral", "Cerebral"], neg: ["action", "adventure", "horror"], pos: ["mystery", "science fiction", "documentary", "history"] },
   { label: ["Grounded", "Escapist"], neg: ["documentary", "history", "drama", "crime"], pos: ["fantasy", "science fiction", "animation", "adventure"] },
 ];
-
-const LANG: Record<string, string> = {
-  en: "English", fr: "French", ko: "Korean", ja: "Japanese", es: "Spanish", de: "German", it: "Italian",
-  he: "Hebrew", da: "Danish", sv: "Swedish", no: "Norwegian", zh: "Chinese", hi: "Hindi", pt: "Portuguese",
-};
 
 export function summarise(d: DomainData, s: State): TasteSummary {
   const p = buildProfile(d, s);
@@ -76,23 +72,23 @@ export function summarise(d: DomainData, s: State): TasteSummary {
     out.languages = [...(p.lang ?? new Map()).entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6)
-      .map(([l, v]) => [LANG[l] ?? l, v]);
+      .map(([l, v]) => [languageName(l), v]);
     out.decades = [...(p.decade ?? new Map()).entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
-      .map(([dec, v]) => [`${dec}s`, v]);
+      .map(([dec, v]) => [t("{n}s", { n: dec }), v]);
     out.runtime = p.runtimePref?.mean;
   }
   return out;
 }
 
-export function summaryText(t: TasteSummary): string {
+export function summaryText(taste: TasteSummary): string {
+  const list = (all: [string, number][], n: number) => all.slice(0, n).map(([x]) => tagName(x)).join(", ");
   const parts: string[] = [];
-  if (t.likedTags.length) parts.push(`You lean towards ${t.likedTags.slice(0, 4).map(([x]) => x).join(", ")}`);
-  if (t.dislikedTags.length) parts.push(`and away from ${t.dislikedTags.slice(0, 3).map(([x]) => x).join(", ")}`);
-  let s = parts.join(" ") + (parts.length ? "." : "");
-  if (t.people.length) s += ` Names that keep coming back: ${t.people.slice(0, 3).map(([x]) => x).join(", ")}.`;
-  if (t.languages.length > 1) s += ` In original version you favour ${t.languages[0][0]}.`;
-  if (t.runtime) s += ` Your sweet spot is around ${Math.round(t.runtime)} minutes.`;
-  return s || "Answer a few cards and your taste profile will appear here.";
+  if (taste.likedTags.length) parts.push(t("You lean towards {tags}.", { tags: list(taste.likedTags, 4) }));
+  if (taste.dislikedTags.length) parts.push(t("You steer clear of {tags}.", { tags: list(taste.dislikedTags, 3) }));
+  if (taste.people.length) parts.push(t("Names that keep coming back: {names}.", { names: list(taste.people, 3) }));
+  if (taste.languages.length > 1) parts.push(t("Original language you like best: {language}.", { language: taste.languages[0][0] }));
+  if (taste.runtime) parts.push(t("Your sweet spot is around {n} minutes.", { n: Math.round(taste.runtime) }));
+  return parts.join(" ") || t("Answer a few cards and your taste profile will appear here.");
 }

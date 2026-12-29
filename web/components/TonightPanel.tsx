@@ -1,10 +1,11 @@
 "use client";
 
+import Waiting from "@/components/Waiting";
 import { useT } from "@/lib/i18n";
 
 import { useState } from "react";
 import RecCard from "@/components/RecCard";
-import { MOODS, moodMatch } from "@/lib/engine/query";
+import { MOODS, moodMatch } from "@/lib/moods";
 import { useFilms } from "@/lib/hooks";
 import { useStore } from "@/lib/store";
 import { useRecs } from "@/lib/useRecs";
@@ -15,7 +16,8 @@ const HINT: Record<string, string> = { tense: "gripping", laugh: "dark, sharp hu
 /** Tonight: mood x length x your platforms, on the films Home (/tonight/ leads there). */
 export default function TonightPanel({ compact = false }: { compact?: boolean }) {
   const T = useT();
-  const films = useFilms().data;
+  const load = useFilms();
+  const films = load.data;
   const platforms = useStore((s) => s.settings.platforms);
   const [mood, setMood] = useState<string | null>(null);
   const [kind, setKind] = useState<"any" | "movie" | "tv">("any");
@@ -48,7 +50,7 @@ export default function TonightPanel({ compact = false }: { compact?: boolean })
       </header>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {Object.entries(MOODS).map(([id, m]) => (
-          <button key={id} onClick={() => setMood(mood === id ? null : id)} data-on={mood === id}
+          <button key={id} onClick={() => setMood(mood === id ? null : id)} data-on={mood === id} aria-pressed={mood === id}
                   className="card p-3 text-left transition hover:border-accent data-[on=true]:border-accent data-[on=true]:bg-accent/10">
             <span className="block font-display text-2xl">{T(m.label)}</span>
             <span className="text-xs text-muted">{T(HINT[id])}</span>
@@ -56,18 +58,26 @@ export default function TonightPanel({ compact = false }: { compact?: boolean })
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {(["any", "movie", "tv"] as const).map((k) => <button key={k} className="chip" data-on={kind === k} onClick={() => setKind(k)}>{k === "any" ? T("Film or series") : k === "movie" ? T("Film") : T("Series")}</button>)}
+        {(["any", "movie", "tv"] as const).map((k) => <button key={k} className="chip" data-on={kind === k} aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "any" ? T("Film or series") : k === "movie" ? T("Film") : T("TV series")}</button>)}
         <span className="mx-1 h-5 w-px bg-line" />
-        {[null, 100, 120, 150].map((r) => <button key={String(r)} className="chip" data-on={maxRt === r} onClick={() => setMaxRt(r)}>{r ? `≤ ${Math.floor(r / 60)}h${r % 60 ? String(r % 60).padStart(2, "0") : ""}` : T("Any length")}</button>)}
+        {[null, 100, 120, 150].map((r) => <button key={String(r)} className="chip" data-on={maxRt === r} aria-pressed={maxRt === r} onClick={() => setMaxRt(r)}>{r ? `≤ ${Math.floor(r / 60)}h${r % 60 ? String(r % 60).padStart(2, "0") : ""}` : T("Any length")}</button>)}
         <span className="mx-1 h-5 w-px bg-line" />
-        <button className="chip" data-on={mine} onClick={() => setMine(!mine)}>{mine ? T("My platforms only") : T("Anywhere")}</button>
+        <button className="chip" data-on={mine} aria-pressed={mine} onClick={() => setMine(!mine)}>{mine ? T("My platforms only") : T("Anywhere")}</button>
       </div>
       {mine && !hasProviders && films && (
         <p className="card p-4 text-sm text-muted">{T("Streaming availability arrives with the TMDB crawl (add the TMDB key as a GitHub secret, see README). Showing everything meanwhile.")}</p>
       )}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {recs ? recs.map((r) => <RecCard key={r.entity.key} r={r} />) : Array.from({ length: 6 }).map((_, i) => <div key={i} className="card aspect-[2/3] animate-pulse" />)}
-      </div>
+      {load.error && !films ? <Waiting load={load} /> : compact ? (
+        <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
+          {recs ? recs.map((r) => <div key={r.entity.key} className="w-36 shrink-0 md:w-44"><RecCard r={r} showWhy={false} /></div>)
+            : Array.from({ length: 6 }).map((_, i) => <div key={i} className="card aspect-[2/3] w-36 shrink-0 animate-pulse md:w-44" />)}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {recs ? recs.map((r) => <RecCard key={r.entity.key} r={r} />) : Array.from({ length: 6 }).map((_, i) => <div key={i} className="card aspect-[2/3] animate-pulse" />)}
+        </div>
+      )}
+      {recs && !recs.length && <p className="text-sm text-muted">{T("Nothing fits all of this at once: try another mood, a longer film or every platform.")}</p>}
     </section>
   );
 }

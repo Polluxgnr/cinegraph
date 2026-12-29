@@ -99,6 +99,8 @@ def get_embedder() -> Embedder:
         try:
             return FastEmbedder(s.embed_model)
         except Exception as e:  # noqa: BLE001 - e.g. offline on first run
+            if db.fetchone("SELECT 1 AS x FROM title_embeddings WHERE model LIKE 'fastembed:%' LIMIT 1"):
+                raise  # falling back would recompute the whole catalogue in a poorer space
             log.warning("fastembed unavailable (%s); falling back to LSA", e)
     return LsaEmbedder()
 

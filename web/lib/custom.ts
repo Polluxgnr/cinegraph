@@ -6,11 +6,12 @@
  * Good enough for "a deep-house track" to land near deep-house artists, which is all the
  * profile needs; the item keeps its own tags for tag affinity.
  */
-import { type DomainData, loadDomain, QMatrix } from "./data";
+import { type DomainData, loadDomain, QMatrix, wholeFilms } from "./data";
 import { getState } from "./store";
 import type { CustomItem } from "./store";
 import type { Entity } from "./types";
 import { ensureWide, mine } from "./wide";
+import { t } from "./i18n";
 
 const STOP = new Set(["the", "and", "les", "des", "une", "with", "for", "from", "that", "this", "film", "video", "official", "de", "la", "le", "du", "et", "en", "a", "of", "in", "on"]);
 
@@ -58,7 +59,7 @@ export function customEntity(c: CustomItem): Entity {
     key: c.id,
     domain: c.domain,
     title: c.title,
-    subtitle: c.subtitle ?? (c.url ? hostOf(c.url) : "added by you"),
+    subtitle: c.subtitle ?? (c.url ? hostOf(c.url) : t("added by you")),
     image: c.image,
     pop: 0,
     tags: c.tags,
@@ -133,6 +134,12 @@ export function withCustom(d: DomainData, all: CustomItem[]): DomainData {
 }
 
 /** Engine-facing loader: catalogue + your custom items; for films, also your titles beyond the main catalogue (and `also`). */
+export async function loadWhole(name: string, also: string[] = []): Promise<DomainData> {
+  if (name === "films") await wholeFilms();
+  return loadSpace(name, also);
+}
+
+/** The same without waiting for the vectors on a first visit (see loadFilms). */
 export async function loadSpace(name: string, also: string[] = []): Promise<DomainData> {
   if (name === "films") {
     const d = await loadDomain(name);

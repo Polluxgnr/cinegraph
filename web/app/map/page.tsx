@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { detailHref } from "@/components/RecCard";
+import { askYes } from "@/lib/dialog";
 import { useT } from "@/lib/i18n";
 import { useDomain, useQueryParam } from "@/lib/hooks";
 import { coordOf } from "@/lib/spots";
@@ -59,9 +60,9 @@ export default function TipsMap() {
       </header>
 
       <div className="flex flex-wrap gap-1.5" data-testid="tip-filters">
-        <button className="chip text-xs" data-on={!cat} onClick={() => setCat(null)}>{T("All")} · {tips.length}</button>
+        <button className="chip text-xs" data-on={!cat} aria-pressed={!cat} onClick={() => setCat(null)}>{T("All")} · {tips.length}</button>
         {TIP_CATEGORIES.map(([id, label, emoji]) => (
-          <button key={id} className="chip text-xs" data-on={cat === id} onClick={() => setCat(cat === id ? null : id)}>{emoji} {T(label)}{counts[id] ? ` · ${counts[id]}` : ""}</button>
+          <button key={id} className="chip text-xs" data-on={cat === id} aria-pressed={cat === id} onClick={() => setCat(cat === id ? null : id)}>{emoji} {T(label)}{counts[id] ? ` · ${counts[id]}` : ""}</button>
         ))}
       </div>
 
@@ -172,7 +173,7 @@ function TipRow({ t, on, onFocus }: { t: Tip; on: boolean; onFocus: () => void }
           <p className="truncate text-[11px] text-muted">{T(c.label)}{t.where ? ` · ${t.where}` : ""}{t.source === "agora" ? " · Agora" : ""}</p>
         </button>
         <button className="px-1 text-xs text-muted hover:text-ink" onClick={() => setEdit(!edit)} title={T("Edit")}>✎</button>
-        <button className="px-1 text-xs text-muted hover:text-nope" onClick={() => confirm(T("Remove this tip?")) && removeTip(t.id)} title={T("Remove")}>✕</button>
+        <button className="px-1 text-xs text-muted hover:text-nope" onClick={async () => { if (await askYes({ title: T("Remove this tip?"), text: t.title, yes: T("Remove"), danger: true })) removeTip(t.id); }} aria-label={`${T("Remove")}: ${t.title}`}>✕</button>
       </div>
       {edit ? (
         <div className="space-y-1.5">

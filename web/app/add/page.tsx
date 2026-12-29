@@ -37,6 +37,7 @@ export default function AddPage() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [other, setOther] = useState<string | null>(null); // the link looks like it belongs to another space
 
   // in films the catalogue is matched instead (posters, cast... come from TMDB)
   const filmHits = useMemo(() => {
@@ -51,7 +52,8 @@ export default function AddPage() {
     setUrl(u);
     if (!/^https?:\/\//.test(u)) return;
     const g = guessSpace(u);
-    if (g && g !== space && DOMAIN[g]) setMsg(`This looks like ${DOMAIN[g].label}. `);
+    if (g && g !== space && DOMAIN[g]) setOther(g);
+    else setOther(null);
     setBusy(true);
     const m = await linkMeta(u);
     setBusy(false);
@@ -75,14 +77,14 @@ export default function AddPage() {
       tags: tags.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean), note: note || undefined, source: "manual" }]);
     // let the merged catalogue include the new item before learning from it
     setTimeout(() => answer(id, space, feel, { source: "added" }), 50);
-    setMsg(`Added “${title.trim()}” to ${cfg.label}.`);
+    setMsg(T("“{title}” added to {space}.", { title: title.trim(), space: T(cfg.label) }));
     setUrl(""); setTitle(""); setImage(undefined); setSubtitle(""); setTags(""); setNote("");
   }
 
   return (
     <div key={space} className="rise max-w-3xl space-y-6">
       <header>
-        <h1 className="font-display text-4xl md:text-5xl">{T("Add to")}{" "}{cfg.label}</h1>
+        <h1 className="font-display text-4xl md:text-5xl">{T("Add to")}{" "}{T(cfg.label)}</h1>
         <p className="text-sm text-muted">
           {space === "films" ? T("Find a film or series and tell us how you feel about it.") : T("Paste a link (brand site, track, playlist, recipe blog, video, article) or just type a name. It joins your taste profile.")}
         </p>
@@ -90,32 +92,32 @@ export default function AddPage() {
 
       {space !== "films" && (
         <div className="card space-y-3 p-4">
-          <input value={url} onChange={(e) => preview(e.target.value.trim())} placeholder="https://…" autoFocus
+          <input value={url} onChange={(e) => preview(e.target.value.trim())} placeholder="https://…" aria-label={T("Link")}
                  className="w-full rounded-lg border border-line bg-panel px-3 py-2.5 outline-none focus:border-accent" />
           <div className="flex gap-3">
             {image ? <img src={image} alt="" className="h-24 w-24 shrink-0 rounded-xl object-cover" referrerPolicy="no-referrer" /> :
               <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl bg-panel-2 text-3xl">{busy ? "…" : cfg.emoji}</div>}
             <div className="flex-1 space-y-2">
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={T("Name / title")}
+              <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label={T("Name / title")} placeholder={T("Name / title")}
                      className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
-              <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder={T("tags: e.g. techno, minimal, berlin")}
+              <input value={tags} onChange={(e) => setTags(e.target.value)} aria-label={T("Tags")} placeholder={T("tags: e.g. techno, minimal, berlin")}
                      className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
             </div>
           </div>
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder={T("Why you like it (helps your profile and your second brain)")}
                     className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
-          {msg?.startsWith("This looks like") && (
-            <p className="text-xs text-accent">{msg}<button className="underline" onClick={() => { const g = guessSpace(url); if (g) setSpace(g); setMsg(null); }}>{T("Switch space")}</button></p>
+          {other && (
+            <p className="text-xs text-accent">{T("This looks like: {space}.", { space: T(DOMAIN[other].label) })} <button className="underline" onClick={() => { setSpace(other); setOther(null); }}>{T("Switch space")}</button></p>
           )}
           <div className="grid grid-cols-3 gap-2">
-            {FEEL.map(([a, l]) => <button key={a} className="btn-ghost" disabled={!title.trim()} onClick={() => save(a)}>{l}</button>)}
+            {FEEL.map(([a, l]) => <button key={a} className="btn-ghost" disabled={!title.trim()} onClick={() => save(a)}>{T(l)}</button>)}
           </div>
         </div>
       )}
 
       {space === "films" && (
         <div className="space-y-3">
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={T("Search a film or series…")} autoFocus
+          <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label={T("Search a film or series…")} placeholder={T("Search a film or series…")}
                  className="w-full rounded-xl border border-line bg-panel px-4 py-3 outline-none focus:border-accent" />
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
             {[...filmHits, ...wide].map((e) => (
@@ -128,7 +130,7 @@ export default function AddPage() {
         </div>
       )}
 
-      {msg && !msg.startsWith("This looks like") && <p className="text-sm text-like">{msg}</p>}
+      {msg && <p className="text-sm text-like" role="status">{msg}</p>}
 
       {custom.length > 0 && (
         <section>
@@ -141,13 +143,13 @@ export default function AddPage() {
                   <p className="truncate text-sm font-semibold">{c.title}</p>
                   <p className="truncate text-xs text-muted">{c.tags.join(", ") || c.subtitle}</p>
                 </Link>
-                <button className="px-2 text-xs text-muted hover:text-nope" onClick={() => removeCustom(c.id)}>✕</button>
+                <button className="px-2 text-xs text-muted hover:text-nope" aria-label={T("Remove {name}", { name: c.title })} onClick={() => removeCustom(c.id)}>✕</button>
               </li>
             ))}
           </ul>
         </section>
       )}
-      <p className="text-xs text-muted">{T("Spaces:")}{" "}{DOMAINS.map((x) => x.short).join(" · ")}{T(". Link previews come from noembed.com / microlink.io.")}</p>
+      <p className="text-xs text-muted">{T("Spaces:")}{" "}{DOMAINS.map((x) => T(x.short)).join(" · ")}{T(". Link previews come from noembed.com / microlink.io.")}</p>
     </div>
   );
 }

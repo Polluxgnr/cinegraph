@@ -4,7 +4,7 @@ import Link from "next/link";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { type WikiBio, type WikiKind, wikiBio } from "@/lib/artistBio";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 import { athleteHref, type League, matchSummary, type Summary, teamHref } from "@/lib/sports";
 import { getState, setSettings } from "@/lib/store";
 
@@ -30,7 +30,6 @@ export function Unavailable({ err, retry }: { err: string; retry: () => void }) 
     <div className="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm" role="alert" data-testid="sports-unavailable">
       <p className="text-muted">
         {network ? T("ESPN's scores service isn't answering right now. It usually comes back within minutes.") : T("This couldn't be loaded.")}
-        <span className="block text-[11px] text-muted">{err}</span>
       </p>
       <button className="btn-ghost px-3 py-1.5" onClick={retry}>↻ {T("Try again")}</button>
     </div>
@@ -108,7 +107,7 @@ export function MatchDetail({ league, id, full = false }: { league: League; id: 
               <MaybeLink href={teamLink(f.team)} className="truncate text-muted">{f.team}</MaybeLink>
               <span className="flex gap-0.5">
                 {f.results.split("").map((r, i) => (
-                  <b key={i} className={`grid h-4 w-4 place-items-center rounded text-[9px] text-black ${r === "W" ? "bg-emerald-400" : r === "L" ? "bg-rose-400" : "bg-zinc-400"}`}>{r}</b>
+                  <b key={i} className={`grid h-4 w-4 place-items-center rounded text-[9px] text-black ${r === "W" ? "bg-emerald-400" : r === "L" ? "bg-rose-400" : "bg-zinc-400"}`}>{T(r)}</b>
                 ))}
               </span>
             </p>
@@ -116,7 +115,7 @@ export function MatchDetail({ league, id, full = false }: { league: League; id: 
         </div>
       )}
       {tabs.length > 1 && (
-        <div className="flex gap-1">{tabs.map(([k, l]) => <button key={k} className="chip px-2 py-0.5 text-[11px]" data-on={cur === k} onClick={() => setTab(k)}>{T(l)}</button>)}</div>
+        <div className="flex gap-1">{tabs.map(([k, l]) => <button key={k} className="chip px-2 py-0.5 text-[11px]" data-on={cur === k} aria-pressed={cur === k} onClick={() => setTab(k)}>{T(l)}</button>)}</div>
       )}
       {cur === "events" && (
         <ol className="space-y-1">
@@ -167,7 +166,7 @@ export function MatchDetail({ league, id, full = false }: { league: League; id: 
           {data.leaders.map((l) => <div key={l.team}><p className="font-semibold">{l.team}</p>{l.lines.map((x) => <p key={x} className="text-muted">{x}</p>)}</div>)}
         </div>
       )}
-      {(data.venue || data.attendance) && <p className="text-muted">{data.venue ? `📍 ${data.venue}` : ""}{data.attendance ? ` · ${data.attendance.toLocaleString()} ${T("spectators")}` : ""}</p>}
+      {(data.venue || data.attendance) && <p className="text-muted">{data.venue ? `📍 ${data.venue}` : ""}{data.attendance ? ` · ${data.attendance.toLocaleString(dateLocale())} ${T("spectators")}` : ""}</p>}
       {full && data.link && <p className="text-xs text-muted">{T("Source")}: <a className="hover:text-accent" href={data.link} target="_blank" rel="noreferrer">ESPN ↗</a></p>}
     </motion.div>
   );

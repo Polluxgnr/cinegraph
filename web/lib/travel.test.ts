@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eventsFor, eventTiming, type PlaceEvent } from "./events";
 import { emptyState } from "./store";
-import { merge } from "./sync";
+import { merge } from "./merge";
 import { guessCategory, tipsNear } from "./tips";
 import { airport, dayCost, flightEstimate, flightLinks, nearestAirport } from "./travel";
 import type { Entity } from "./types";

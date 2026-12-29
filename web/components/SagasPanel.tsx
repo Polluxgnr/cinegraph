@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Waiting from "@/components/Waiting";
 import SeenTile from "@/components/SeenTile";
 import { Progress } from "@/components/RecCard";
 import { useFilms } from "@/lib/hooks";
@@ -15,7 +16,8 @@ const PAGE = 20;
 /** Franchises in release order: tick what you've seen, one by one or the whole saga at once. */
 export default function SagasPanel({ embedded = false }: { embedded?: boolean }) {
   const T = useT();
-  const films = useFilms().data;
+  const load = useFilms();
+  const films = load.data;
   const loaded = useLoaded();
   const [q, setQ] = useState("");
   const [state, setState] = useState<SagaState>("all");
@@ -26,13 +28,13 @@ export default function SagasPanel({ embedded = false }: { embedded?: boolean })
     <div className="space-y-5" data-testid="sagas">
       {!embedded && <h1 className="font-display text-4xl md:text-5xl">{T("Sagas")}</h1>}
       <div className="flex flex-wrap items-center gap-1.5">
-        {FILTERS.map(([k, l]) => <button key={k} className="chip" data-on={state === k} onClick={() => { setState(k); setN(PAGE); }}>{T(l)}</button>)}
+        {FILTERS.map(([k, l]) => <button key={k} className="chip" data-on={state === k} aria-pressed={state === k} onClick={() => { setState(k); setN(PAGE); }}>{T(l)}</button>)}
         <input value={q} onChange={(e) => { setQ(e.target.value); setN(PAGE); }} type="search" placeholder={T("Search a saga or a title…")} aria-label={T("Search a saga or a title…")}
                className="ml-auto w-full rounded-lg border border-line bg-panel px-3 py-1.5 text-sm outline-none focus:border-accent sm:w-64" />
       </div>
       <p className="text-sm text-muted">{T("Tap a poster to say you've seen it, then how it was.")}</p>
       {films && loaded && !rows.length && <p className="card p-4 text-sm text-muted">{q ? T("No saga by that name.") : T("No saga here yet.")}</p>}
-      {!films && <div className="h-64 animate-pulse rounded-2xl bg-panel" />}
+      {!films && <Waiting load={load} />}
       <div className="space-y-8">
         {rows.slice(0, n).map(({ c, items }) => <SagaStrip key={c.key} c={c} items={items} />)}
       </div>

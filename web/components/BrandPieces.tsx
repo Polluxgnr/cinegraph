@@ -9,7 +9,7 @@ import PieceFromLink from "@/components/PieceFromLink";
 import { detailHref } from "@/components/RecCard";
 import type { DomainData } from "@/lib/data";
 import { addCustom, recordFeedback } from "@/lib/store";
-import { fmtPrice } from "@/lib/text";
+import { fmtPrice } from "@/lib/format";
 import type { Entity } from "@/lib/types";
 
 export const CATEGORIES = ["outerwear", "tops", "pants", "sneakers", "shoes", "bags", "accessories", "eyewear", "fragrance"] as const;
@@ -116,7 +116,7 @@ function AddPiece({ brand }: { brand: string }) {
           tags: ["piece", cat, brand.toLowerCase()], meta: { kind: "piece", brand, ...(Number(price) > 0 ? { price: Number(price) } : {}) }, source: "manual",
         }]);
         recordFeedback({ key: id, domain: "brands", action: "want", source: "manual" });
-        setDone(`${brand} ${name.trim()} added to your list`);
+        setDone(T("{t} saved to your list", { t: `${brand} ${name.trim()}` }));
         setName(""); setPrice(""); setUrl("");
       }}>
         <input value={name} onChange={(ev) => setName(ev.target.value)} placeholder={T("e.g. Goggle jacket in navy")} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />

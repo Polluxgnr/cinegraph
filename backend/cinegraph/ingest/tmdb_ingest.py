@@ -22,7 +22,7 @@ import httpx
 from .. import db
 from ..config import get_settings
 from ..textnorm import norm_title
-from .tmdb_client import TMDBClient
+from .tmdb_client import TMDBClient, TMDBError
 
 log = logging.getLogger(__name__)
 
@@ -286,6 +286,10 @@ def upsert_details(conn, title_id: int, parsed: dict, region: str) -> None:
 
 
 # ----------------------------------------------------------------- crawl
+NOT_FOUND = "404 not found"
+OUTAGE = 100  # that many failures in a row, and nothing read: TMDB is down or refuses the key
+
+
 def refresh(rotation: int = 2500) -> int:
     """Puts titles back in the crawl's queue: every week what is unreleased, just out or still running (dates, seasons
     and streaming move), and the `rotation` least recently read of the rest."""
@@ -295,6 +299,9 @@ def refresh(rotation: int = 2500) -> int:
                WHERE details_fetched_at < now() - interval '6 days'
                  AND (release_date > current_date - 60 OR (release_date IS NULL AND status <> 'Released')
                       OR extra->>'in_production' = 'true')""").rowcount
+        # an outage is not the title's fault: only the ones TMDB answered "not found" for stay out
+        n += conn.execute("""UPDATE titles SET tmdb_attempts = 0
+               WHERE details_fetched_at IS NULL AND tmdb_attempts >= 3 AND tmdb_error <> %s""", (NOT_FOUND,)).rowcount
         n += conn.execute(
             """UPDATE titles SET details_fetched_at = NULL, tmdb_attempts = 0 WHERE id IN (
                  SELECT id FROM titles WHERE details_fetched_at < now() - interval '120 days'
@@ -308,17 +315,18 @@ async def _crawl_async(limit: int | None, batch: int, client: TMDBClient | None 
     own = client is None
     client = client or TMDBClient(s.tmdb_api_key, rate=s.tmdb_rate_limit)
     done = failed = 0
+    skip: list[int] = []  # no answer in this run: asked again in the next one
     try:
         while limit is None or done + failed < limit:
             take = batch if limit is None else min(batch, limit - done - failed)
             rows = db.fetchall(
                 """
                 SELECT id, kind, tmdb_id FROM titles
-                WHERE details_fetched_at IS NULL AND tmdb_attempts < 3
+                WHERE details_fetched_at IS NULL AND tmdb_attempts < 3 AND NOT (id = ANY(%s))
                 ORDER BY (source = 'tmdb') ASC, popularity DESC NULLS LAST, id
                 LIMIT %s
                 """,
-                (take,),
+                (skip, take),
             )
             if not rows:
                 break
@@ -334,15 +342,18 @@ async def _crawl_async(limit: int | None, batch: int, client: TMDBClient | None 
                 for r, payload, err in results:
                     if payload is None:
                         failed += 1
+                        skip.append(r["id"])
                         conn.execute(
-                            "UPDATE titles SET tmdb_attempts = tmdb_attempts + 1, tmdb_error = %s WHERE id = %s",
-                            (err or "404 not found", r["id"]),
+                            "UPDATE titles SET tmdb_attempts = tmdb_attempts + %s, tmdb_error = %s WHERE id = %s",
+                            (int(err is None), err or NOT_FOUND, r["id"]),
                         )
                         continue
                     upsert_details(conn, r["id"], parse_details(r["kind"], payload, s.tmdb_region), s.tmdb_region)
                     done += 1
                 conn.commit()
             log.info("tmdb crawl: %d fetched, %d failed", done, failed)
+            if not done and failed >= OUTAGE:
+                raise TMDBError(f"no answer for {failed} titles: {results[-1][2] or NOT_FOUND}")
     finally:
         if own:
             await client.close()
@@ -514,15 +525,17 @@ def pick_trailer(videos: list[dict]) -> str | None:
 
 async def _trailers_async(limit: int | None, batch: int = 100) -> dict:
     """Trailer YouTube key per title (French first, then any language), stored in titles.extra.trailer.
-    Titles already tried are skipped, so weekly runs only fetch new titles."""
+    Weekly runs fetch new titles, and look again for the trailer of what is coming or just out."""
     s = get_settings()
-    found = tried = 0
+    found = 0
+    seen: list[int] = []
     async with TMDBClient(s.tmdb_api_key, rate=s.tmdb_rate_limit) as client:
-        while limit is None or tried < limit:
+        while limit is None or len(seen) < limit:
             rows = db.fetchall(
                 """SELECT t.id, t.kind, t.tmdb_id FROM titles t JOIN title_embeddings e ON e.title_id = t.id
-                   WHERE t.tmdb_id IS NOT NULL AND NOT (t.extra ? 'trailer_tried')
-                   ORDER BY t.popularity DESC NULLS LAST LIMIT %s""", (batch,))
+                   WHERE t.tmdb_id IS NOT NULL AND NOT (t.id = ANY(%s)) AND (NOT (t.extra ? 'trailer_tried')
+                     OR (NOT (t.extra ? 'trailer') AND t.release_date > current_date - 90))
+                   ORDER BY t.popularity DESC NULLS LAST LIMIT %s""", (seen, batch))
             if not rows:
                 break
 
@@ -534,20 +547,21 @@ async def _trailers_async(limit: int | None, batch: int = 100) -> dict:
                     if not key:
                         en = await client.get(path) or {}
                         key = pick_trailer(en.get("results", []))
-                    return r, key
-                except Exception:  # noqa: BLE001
+                    return r, {"trailer_tried": True, **({"trailer": key} if key else {})}
+                except Exception as e:  # noqa: BLE001 - asked again in the next run
+                    log.info("trailer of %s %s: %s", r["kind"], r["tmdb_id"], e)
                     return r, None
 
             results = await asyncio.gather(*(one(r) for r in rows))
             with db.connect() as conn:
-                for r, key in results:
-                    patch = {"trailer_tried": True, **({"trailer": key} if key else {})}
-                    conn.execute("UPDATE titles SET extra = extra || %s::jsonb WHERE id = %s", (json.dumps(patch), r["id"]))
-                    found += bool(key)
+                for r, patch in results:
+                    if patch:
+                        conn.execute("UPDATE titles SET extra = extra || %s::jsonb WHERE id = %s", (json.dumps(patch), r["id"]))
+                        found += "trailer" in patch
                 conn.commit()
-            tried += len(rows)
-            log.info("trailers: %d tried, %d found", tried, found)
-    return {"tried": tried, "found": found}
+            seen += [r["id"] for r in rows]
+            log.info("trailers: %d tried, %d found", len(seen), found)
+    return {"tried": len(seen), "found": found}
 
 
 def trailers(limit: int | None = None) -> dict:
@@ -556,35 +570,38 @@ def trailers(limit: int | None = None) -> dict:
 
 async def _french_async(limit: int | None, batch: int = 100) -> dict:
     """French title and synopsis of every catalogue title (TMDB fr-FR), stored in titles.extra.fr.
-    Titles already tried are skipped, so weekly runs only fetch new titles."""
+    Weekly runs fetch new titles, and look again for the synopsis of what is coming or just out."""
     s = get_settings()
-    done = tried = 0
+    done = 0
+    seen: list[int] = []
     async with TMDBClient(s.tmdb_api_key, rate=s.tmdb_rate_limit) as client:
-        while limit is None or tried < limit:
+        while limit is None or len(seen) < limit:
             rows = db.fetchall(
                 """SELECT t.id, t.kind, t.tmdb_id FROM titles t JOIN title_embeddings e ON e.title_id = t.id
-                   WHERE t.tmdb_id IS NOT NULL AND NOT (t.extra ? 'fr_tried')
-                   ORDER BY t.popularity DESC NULLS LAST LIMIT %s""", (batch,))
+                   WHERE t.tmdb_id IS NOT NULL AND NOT (t.id = ANY(%s)) AND (NOT (t.extra ? 'fr')
+                     OR (NOT (t.extra->'fr' ? 'ov') AND t.release_date > current_date - 90))
+                   ORDER BY t.popularity DESC NULLS LAST LIMIT %s""", (seen, batch))
             if not rows:
                 break
 
             async def one(r):
                 try:
                     d = await client.get(f"/{'tv' if r['kind'] == 'tv' else 'movie'}/{r['tmdb_id']}", language="fr-FR") or {}
-                    return r, {"t": d.get("title") or d.get("name"), "ov": d.get("overview")}
-                except Exception:  # noqa: BLE001
+                    return r, {k: v for k, v in (("t", d.get("title") or d.get("name")), ("ov", d.get("overview"))) if v}
+                except Exception as e:  # noqa: BLE001 - asked again in the next run
+                    log.info("french %s %s: %s", r["kind"], r["tmdb_id"], e)
                     return r, None
 
             results = await asyncio.gather(*(one(r) for r in rows))
             with db.connect() as conn:
                 for r, fr in results:
-                    patch = {"fr_tried": True, **({"fr": {k: v for k, v in fr.items() if v}} if fr else {})}
-                    conn.execute("UPDATE titles SET extra = extra || %s::jsonb WHERE id = %s", (json.dumps(patch), r["id"]))
-                    done += bool(fr and fr.get("t"))
+                    if fr is not None:
+                        conn.execute("UPDATE titles SET extra = extra || %s::jsonb WHERE id = %s", (json.dumps({"fr": fr}), r["id"]))
+                        done += "t" in fr
                 conn.commit()
-            tried += len(rows)
-            log.info("french: %d tried, %d found", tried, done)
-    return {"tried": tried, "found": done}
+            seen += [r["id"] for r in rows]
+            log.info("french: %d tried, %d found", len(seen), done)
+    return {"tried": len(seen), "found": done}
 
 
 def french(limit: int | None = None) -> dict:

@@ -1,6 +1,6 @@
 "use client";
 
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 /* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useMemo, useState } from "react";
@@ -31,10 +31,10 @@ export default function Vault() {
     const md = await buildDossier();
     try {
       await navigator.clipboard.writeText(md);
-      setCopied(`Copied (${Math.round(md.length / 1000)}k characters): paste it into Claude`);
+      setCopied(T("Copied: paste it into Claude"));
     } catch {
       downloadBlob("my-taste-dossier.md", new Blob([md], { type: "text/markdown" }));
-      setCopied("Downloaded instead");
+      setCopied(T("Downloaded instead"));
     }
     setTimeout(() => setCopied(null), 4000);
   }
@@ -82,18 +82,18 @@ export default function Vault() {
         </div>
       </header>
       <form className="card grid gap-2 p-4 md:grid-cols-[2fr_1.5fr_1fr_auto]" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://… (Marmiton recipe, Pinterest pin, video, article…)" className="rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={T("Title")} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
-        <input value={tags} onChange={(e) => setTags(e.target.value)} placeholder={T("tags, comma, separated")} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
+        <input value={url} onChange={(e) => setUrl(e.target.value)} aria-label={T("Link")} placeholder={`https://… ${T("(Marmiton recipe, Pinterest pin, video, article…)")}`} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label={T("Title")} placeholder={T("Title")} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
+        <input value={tags} onChange={(e) => setTags(e.target.value)} aria-label={T("Tags")} placeholder={T("tags, comma, separated")} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
         <button className="btn">{T("Save")}</button>
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={T("Idea / note (Markdown welcome)")} rows={2} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent md:col-span-4" />
-        {domainGuess && <p className="text-xs text-muted md:col-span-4">{T("Filed under")}{" "}{DOMAINS.find((d) => d.name === domainGuess)?.label}</p>}
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} aria-label={T("Idea / note (Markdown welcome)")} placeholder={T("Idea / note (Markdown welcome)")} rows={2} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent md:col-span-4" />
+        {domainGuess && <p className="text-xs text-muted md:col-span-4">{T("Filed under")}{" "}{T(DOMAINS.find((d) => d.name === domainGuess)?.label ?? "")}</p>}
       </form>
       <div className="flex flex-wrap items-center gap-1.5">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Search…")} className="mr-2 rounded-lg border border-line bg-panel px-3 py-1.5 text-sm outline-none focus:border-accent" />
-        <button className="chip" data-on={!filter} onClick={() => setFilter(null)}>{T("All (")}{vault.length})</button>
-        {DOMAINS.filter((d) => vault.some((v) => v.domain === d.name)).map((d) => <button key={d.name} className="chip" data-on={filter === d.name} onClick={() => setFilter(d.name)}>{d.emoji} {d.short}</button>)}
-        {allTags.map((t) => <button key={t} className="chip text-xs" data-on={filter === t} onClick={() => setFilter(filter === t ? null : t)}>#{t}</button>)}
+        <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label={T("Search…")} placeholder={T("Search…")} className="mr-2 rounded-lg border border-line bg-panel px-3 py-1.5 text-sm outline-none focus:border-accent" />
+        <button className="chip" data-on={!filter} aria-pressed={!filter} onClick={() => setFilter(null)}>{T("All (")}{vault.length})</button>
+        {DOMAINS.filter((d) => vault.some((v) => v.domain === d.name)).map((d) => <button key={d.name} className="chip" data-on={filter === d.name} aria-pressed={filter === d.name} onClick={() => setFilter(d.name)}>{d.emoji} {T(d.short)}</button>)}
+        {allTags.map((t) => <button key={t} className="chip text-xs" data-on={filter === t} aria-pressed={filter === t} onClick={() => setFilter(filter === t ? null : t)}>#{t}</button>)}
       </div>
       {loaded && !vault.length && <p className="text-sm text-muted">{T("Empty. Paste a link above, or use “Save to vault” on any card.")}</p>}
       <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
@@ -103,7 +103,7 @@ export default function Vault() {
             <div className="min-w-0 flex-1">
               {v.url ? <a href={v.url} target="_blank" rel="noreferrer" className="line-clamp-2 font-semibold hover:text-accent">{v.title}</a> : <p className="font-semibold">{v.title}</p>}
               {v.note && <p className="mt-1 line-clamp-4 whitespace-pre-line text-sm text-ink/80">{v.note}</p>}
-              <p className="mt-1 text-[11px] text-muted">{v.tags.map((t) => `#${t}`).join(" ")} · {new Date(v.created).toLocaleDateString("fr-FR")}</p>
+              <p className="mt-1 text-[11px] text-muted">{v.tags.map((t) => `#${t}`).join(" ")} · {new Date(v.created).toLocaleDateString(dateLocale())}</p>
             </div>
             <button onClick={() => removeVault(v.id)} className="self-start text-xs text-muted hover:text-nope" aria-label={T("Delete")}>✕</button>
           </li>

@@ -24,19 +24,22 @@ export function useWideSearch(d: DomainData | null, q: string, limit = 24): { it
   return { items: found.items.filter((e) => !d?.index.has(e.key)).slice(0, limit), busy: found.q !== query };
 }
 
-/** One title by its key: `true` once we know the catalogue doesn't have it, neither the loaded part nor the rest. */
-export function useMissing(d: DomainData | null, key: string | null): boolean {
-  const [checked, setChecked] = useState<string | null>(null);
+/** One title by its key: `absent` once we know the catalogue doesn't have it, neither the loaded part nor the rest;
+ * `error` when the rest couldn't be asked. */
+export function useMissing(d: DomainData | null, key: string | null): { absent: boolean; error: string | null; retry: () => void } {
+  const [checked, setChecked] = useState<{ key: string | null; found: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const absent = !!d && !!key && !d.index.has(key);
   useEffect(() => {
     if (!absent) return;
     let live = true;
-    ensureWide([key!]).catch(() => {}).then(() => live && setChecked(key));
+    ensureWide([key!]).then((found) => live && setChecked({ key, found }));
     return () => {
       live = false;
     };
-  }, [absent, key]);
-  return absent && checked === key;
+  }, [absent, key, attempt]);
+  const done = absent && checked?.key === key;
+  return { absent: done && checked!.found, error: done && !checked!.found ? "offline" : null, retry: () => { setChecked(null); setAttempt((n) => n + 1); } };
 }
 
 /** What you answered or listed beyond the main catalogue is part of your library: loaded with it. */

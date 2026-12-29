@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { addCustom, recordFeedback, removeCustom, toggleTripSpot, useStore } from "@/lib/store";
 import { coordOf, fetchSpots, GROUP_COLOR, radiusOf, rankSpots, type Spot } from "@/lib/spots";
 import type { Entity } from "@/lib/types";
+import { fmtNum } from "@/lib/format";
 
 const GROUP_ICON: Record<string, string> = {
   "Museums & art": "🏛️", "Sacred places": "🕌", "Nature & views": "🌿", "Landmarks & history": "🏰",
@@ -88,9 +89,9 @@ export default function PlaceSpots({ e }: { e: Entity }) {
         {trip?.spots.length ? <Link href={`/trips/?id=${trip.id}`} className="btn px-3 py-1.5 text-sm">{T("Plan the trip ·")}{" "}{trip.spots.length} {T("spots →")}</Link> : null}
       </div>
       <div className="flex flex-wrap gap-1.5">
-        <button className="chip" data-on={!group} onClick={() => setGroup(null)}>{T("All")}</button>
+        <button className="chip" data-on={!group} aria-pressed={!group} onClick={() => setGroup(null)}>{T("All")}</button>
         {groups.map((g) => (
-          <button key={g} className="chip" data-on={group === g} onClick={() => setGroup(group === g ? null : g)}>
+          <button key={g} className="chip" data-on={group === g} aria-pressed={group === g} onClick={() => setGroup(group === g ? null : g)}>
             <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: GROUP_COLOR[g] }} />{T(g)}{pref.get(g) ? " ★" : ""}
           </button>
         ))}
@@ -113,11 +114,11 @@ export default function PlaceSpots({ e }: { e: Entity }) {
                 {s.img && <img src={s.img} alt={s.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
                                onError={(ev) => { (ev.currentTarget as HTMLImageElement).style.display = "none"; }} />}
                 <span className="absolute left-2 top-2 h-2.5 w-2.5 rounded-full ring-2 ring-black/60" style={{ background: GROUP_COLOR[s.group] }} />
-                {s.film && <span className="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-0.5 text-[10px] text-accent">🎬 {s.film}</span>}
+                {s.film && <span className="absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-0.5 text-[11px] text-white">🎬 {s.film}</span>}
               </a>
               <div className="flex flex-1 flex-col gap-1 p-2.5">
                 <p className="line-clamp-2 text-sm font-medium leading-snug">{s.name}</p>
-                <p className="line-clamp-2 text-[11px] text-muted">{[T(s.group), s.dist ? `${s.dist.toFixed(1)} km` : "", s.desc].filter(Boolean).join(" · ")}</p>
+                <p className="line-clamp-2 text-[11px] text-muted">{[T(s.group), s.dist ? `${fmtNum(s.dist, 1)} km` : "", s.desc].filter(Boolean).join(" · ")}</p>
                 <div className="mt-auto flex gap-1.5 pt-1">
                   <button className="btn-ghost shrink-0 px-2 py-1 text-xs" title={T("I'd go: teaches your taste")} aria-label={T("I'd go: teaches your taste")} onClick={() => {
                     if (star) return removeCustom(star.id);

@@ -1,12 +1,13 @@
 "use client";
 
 import { useFilmExtras } from "@/lib/hooks";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import type { Film } from "@/lib/types";
 import { sparql } from "@/lib/wikidata";
+import { fmtNum } from "@/lib/format";
 
 /**
  * Where a film's reputation comes from, source by source, live from open data: review scores Wikidata records
@@ -21,7 +22,7 @@ export function display(v: string, method = ""): { value: string; pct: number | 
   const pct = toPct(v);
   if (pct == null) return { value: v, pct };
   if (/%\s*$/.test(v) || /tomatometer|popcorn|audience score|positive/i.test(method)) return { value: `${pct}%`, pct };
-  return { value: `${(pct / 10).toFixed(1)}/10`, pct };
+  return { value: `${fmtNum(pct / 10, 1)}/10`, pct };
 }
 
 /** Wikidata method labels (English) -> short, translatable names. */
@@ -105,9 +106,9 @@ export default function FilmSources({ f }: { f: Film }) {
 
   const all: Score[] = [
     // IMDb from its official dataset (refreshed with each weekly build) beats Wikidata's dated copy
-    ...(f.ir && f.ic ? [{ source: "IMDb", method: T("users · {n} votes", { n: f.ic.toLocaleString() }), value: `${f.ir.toFixed(1)}/10`, pct: Math.round(f.ir * 10), url: f.links?.imdb }] : []),
-    ...(f.va && f.vc ? [{ source: "TMDB", method: T("audience · {n} votes", { n: f.vc.toLocaleString() }), value: `${f.va.toFixed(1)}/10`, pct: Math.round(f.va * 10), url: f.links?.tmdb }] : []),
-    ...(f.mlr && f.mlc ? [{ source: "MovieLens", method: T("{n} individual ratings", { n: f.mlc.toLocaleString() }), value: `${(f.mlr * 2).toFixed(1)}/10`, pct: Math.round(f.mlr * 20), url: undefined }] : []),
+    ...(f.ir && f.ic ? [{ source: "IMDb", method: T("users · {n} votes", { n: f.ic.toLocaleString(dateLocale()) }), value: `${fmtNum(f.ir, 1)}/10`, pct: Math.round(f.ir * 10), url: f.links?.imdb }] : []),
+    ...(f.va && f.vc ? [{ source: "TMDB", method: T("audience · {n} votes", { n: f.vc.toLocaleString(dateLocale()) }), value: `${fmtNum(f.va, 1)}/10`, pct: Math.round(f.va * 10), url: f.links?.tmdb }] : []),
+    ...(f.mlr && f.mlc ? [{ source: "MovieLens", method: T("{n} individual ratings", { n: f.mlc.toLocaleString(dateLocale()) }), value: `${fmtNum(f.mlr * 2, 1)}/10`, pct: Math.round(f.mlr * 20), url: undefined }] : []),
     ...(scores ?? []).filter((x) => !(f.ir && x.source === "IMDb")),
   ].sort((a, b) => (ORDER.indexOf(a.source) + 1 || 99) - (ORDER.indexOf(b.source) + 1 || 99));
   const reviews: [string, string | undefined][] = [

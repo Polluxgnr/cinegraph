@@ -1,6 +1,7 @@
 "use client";
 
-import { useT } from "@/lib/i18n";
+import Waiting from "@/components/Waiting";
+import { useT, dateLocale } from "@/lib/i18n";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -12,7 +13,8 @@ import type { DomainData } from "@/lib/data";
 import { actionLabel, DOMAIN } from "@/lib/domains";
 import { useFilmsVersion, useQueryParam, useSpace } from "@/lib/hooks";
 import { scoreOne } from "@/lib/engine/recommend";
-import { type Feedback, getState, type ListEntry, recordFeedback, setList, useLoaded, useStore } from "@/lib/store";
+import { type Feedback, getState, type ListEntry, forgetAnswer, markSeen, setList, useLoaded, useStore } from "@/lib/store";
+import { Verdicts } from "@/components/SeenTile";
 import LibraryPanel from "@/components/LibraryPanel";
 import SagasPanel from "@/components/SagasPanel";
 import { fmtRuntime } from "@/lib/text";
@@ -21,6 +23,7 @@ type Tab = "want" | "watching" | "library" | "loved" | "history" | "sagas";
 const TABS: Tab[] = ["want", "watching", "library", "loved", "history", "sagas"];
 /** Tabs with a panel of their own, over the film catalogue only. */
 const PANELS = new Set<Tab>(["library", "sagas"]);
+const NONE: Record<string, ListEntry> = {};
 type Sort = "added" | "release" | "match" | "title" | "length";
 
 export default function Lists() {
@@ -37,12 +40,16 @@ export default function Lists() {
   const loaded = useLoaded();
   const [data, setData] = useState<Record<string, DomainData>>({});
 
+  // just ticked as seen: it stays in place while you say how it was
+  const [ticked, setTicked] = useState<{ tab: Tab; rows: Record<string, ListEntry> }>({ tab, rows: {} });
+  const fresh = ticked.tab === tab ? ticked.rows : NONE;
+
   const rows: (ListEntry | Feedback)[] = useMemo(() => {
     if (PANELS.has(tab)) return [];
-    if (tab === "want" || tab === "watching") return Object.values(lists).filter((l) => l.status === tab);
+    if (tab === "want" || tab === "watching") return [...Object.values(lists).filter((l) => l.status === tab && !fresh[l.key]), ...Object.values(fresh)];
     if (tab === "loved") return Object.values(feedback).filter((f) => f.action === "fav" || f.action === "loved" || (f.rating ?? 0) >= 4.5);
     return Object.values(feedback);
-  }, [tab, lists, feedback]);
+  }, [tab, lists, feedback, fresh]);
   const domains = useMemo(() => [...new Set(rows.map((r) => r.domain))], [rows]);
   const perSpace = useMemo(() => {
     const c: Record<string, number> = {};
@@ -54,9 +61,11 @@ export default function Lists() {
     : t === "loved" ? Object.values(feedback).filter((f) => f.action === "fav" || f.action === "loved" || (f.rating ?? 0) >= 4.5).length
       : t === "history" ? Object.keys(feedback).length : 0);
 
+  const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
-    domains.filter((d) => !data[d]).forEach((d) => loadDomain(d).then((dd) => setData((x) => ({ ...x, [d]: dd }))).catch(() => {}));
-  }, [domains, data]);
+    if (failed) return;
+    domains.filter((d) => !data[d]).forEach((d) => loadDomain(d).then((dd) => setData((x) => (x[d] === dd ? x : { ...x, [d]: dd }))).catch(() => setFailed(d)));
+  }, [domains, data, failed]);
   const version = useFilmsVersion(true);
   useEffect(() => {
     if (version) void loadDomain("films").then((films) => setData((x) => (x.films ? { ...x, films } : x))).catch(() => {});
@@ -106,22 +115,28 @@ export default function Lists() {
       </header>
       <div className="flex flex-wrap gap-1.5">
         {([["want", dom === "films" ? "Watchlist" : "Saved"], ["watching", "In progress"], ...(space === "films" ? [["library", "Library"], ["sagas", "Sagas"]] : []), ["loved", "Loved"], ["history", "Diary"]] as [Tab, string][]).map(([t, l]) => (
-          <button key={t} className="chip" data-on={tab === t} onClick={() => setTab(t)}>{T(l)}{tabCount(t) ? <span className="ml-1 text-muted">{tabCount(t)}</span> : null}</button>
+          <button key={t} className="chip" data-on={tab === t} aria-pressed={tab === t} onClick={() => setTab(t)}>{T(l)}{tabCount(t) ? <span className="ml-1 text-muted">{tabCount(t)}</span> : null}</button>
         ))}
       </div>
       {tab === "sagas" && <SagasPanel embedded />}
       {tab === "library" && <LibraryPanel />}
       {!PANELS.has(tab) && rows.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5" data-testid="list-spaces">
-          <button className="chip text-xs" data-on={dom === "all"} onClick={() => setPicked("all")}>{T("All")} <span className="text-muted">{rows.length}</span></button>
+          <button className="chip text-xs" data-on={dom === "all"} aria-pressed={dom === "all"} onClick={() => setPicked("all")}>{T("All")} <span className="text-muted">{rows.length}</span></button>
           {Object.entries(perSpace).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
-            <button key={k} className="chip text-xs" data-on={dom === k} onClick={() => setPicked(k)}>{DOMAIN[k]?.emoji} {T(DOMAIN[k]?.short ?? k)} <span className="text-muted">{n}</span></button>
+            <button key={k} className="chip text-xs" data-on={dom === k} aria-pressed={dom === k} onClick={() => setPicked(k)}>{DOMAIN[k]?.emoji} {T(DOMAIN[k]?.short ?? k)} <span className="text-muted">{n}</span></button>
           ))}
           <input value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder={T("Find in my list")}
                  className="ml-auto min-w-40 rounded-lg border border-line bg-panel px-3 py-1 text-sm outline-none focus:border-accent" />
         </div>
       )}
       {loaded && !rows.length && !PANELS.has(tab) && <p className="card p-4 text-sm text-muted">{T("Nothing here yet. Swipe, or tap “+ My list” on any card.")}</p>}
+      {!PANELS.has(tab) && (failed || (!loaded || (rows.length > 0 && domains.some((d) => !data[d])))) && (
+        <Waiting load={{ error: failed, retry: () => setFailed(null) }} className="card h-28" />
+      )}
+      {loaded && rows.length > 0 && !items.length && !PANELS.has(tab) && domains.every((d) => data[d]) && (
+        <p className="card p-4 text-sm text-muted">{q.trim() ? T("Nothing on this list matches “{q}”.", { q: q.trim() }) : T("Nothing in this space yet.")}</p>
+      )}
       <ul className="grid gap-2 md:grid-cols-2">
         {items.map(({ r, e, rec, at }) => (
           <li key={e.key} className="card flex gap-3 overflow-hidden p-2">
@@ -139,13 +154,20 @@ export default function Lists() {
               {rec && <Match p={rec.p} film={rec.entity.film} compact />}
               {notes[e.key] && <p className="mt-1 line-clamp-2 text-xs italic text-ink/80">“{notes[e.key].text}”</p>}
               <p className="mt-auto pt-1 text-[11px] text-muted">
-                {"action" in r ? actionLabel(r.domain, r.action) : r.status === "watching" ? T("In progress") : T("On my list")} · {new Date(at).toLocaleDateString(T.lang)}
+                {"action" in r ? actionLabel(r.domain, r.action) : r.status === "watching" ? T("In progress") : T("On my list")} · {new Date(at).toLocaleDateString(dateLocale())}
               </p>
             </div>
-            {"status" in r && (
+            {"status" in r && fresh[r.key] && (
+              <div className="flex shrink-0 flex-col items-end gap-2 self-center text-xs" data-testid="list-verdict">
+                <span className="text-muted">{T("How was it?")}</span>
+                <Verdicts k={r.key} domain={r.domain} onPick={() => setTicked({ tab, rows: Object.fromEntries(Object.entries(fresh).filter(([k]) => k !== r.key)) })} />
+                <button className="rounded px-2 py-0.5 text-muted hover:text-ink" onClick={() => { forgetAnswer(r.key); setTicked({ tab, rows: Object.fromEntries(Object.entries(fresh).filter(([k]) => k !== r.key)) }); }}>{T("Undo")}</button>
+              </div>
+            )}
+            {"status" in r && !fresh[r.key] && (
               <div className="flex shrink-0 flex-col items-end gap-1 self-start text-xs">
                 <button className="rounded px-2 py-0.5 text-muted hover:bg-panel-2 hover:text-ink" data-testid="list-seen"
-                        onClick={() => { recordFeedback({ key: r.key, domain: r.domain, action: "liked", source: "list" }); setList(r.key, r.domain, null); }}>
+                        onClick={() => { setTicked({ tab, rows: { ...fresh, [r.key]: r } }); markSeen([r.key], r.domain); }}>
                   ✓ {T(DOMAIN[r.domain]?.seen ?? "Seen it")}
                 </button>
                 {r.domain === "films" && e.film?.k === "tv" && (

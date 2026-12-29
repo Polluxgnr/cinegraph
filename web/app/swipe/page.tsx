@@ -1,6 +1,7 @@
 "use client";
 
-import { useT, itemDescription } from "@/lib/i18n";
+import Waiting from "@/components/Waiting";
+import { useT, itemDescription, tagName } from "@/lib/i18n";
 
 import { animate, motion, useMotionValue, useTransform } from "motion/react";
 import Link from "next/link";
@@ -29,15 +30,14 @@ export default function SwipePage() {
 
 /** Most films one hasn't seen, so a card at a time wastes answers: films get a wall of posters instead. */
 function Wall() {
-  const T = useT();
-  const { data, error } = useDomain("films");
-  if (error) return <p className="card p-4 text-sm text-nope">{T("Couldn't load")} {T("Films & series")}: {error}</p>;
-  return data && isFilmData(data) ? <FilmWall d={data} /> : <div className="h-96 animate-pulse rounded-2xl bg-panel" />;
+  const load = useDomain("films");
+  return load.data && isFilmData(load.data) ? <FilmWall d={load.data} /> : <Waiting load={load} />;
 }
 
 function Deck({ domain }: { domain: string }) {
   const T = useT();
-  const { data: d, error } = useDomain(domain);
+  const load = useDomain(domain);
+  const d = load.data;
   const loaded = useLoaded();
   const version = useStore((s) => s.updatedAt);
   const [skip, setSkip] = useState<Set<string>>(new Set());
@@ -86,7 +86,7 @@ function Deck({ domain }: { domain: string }) {
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
-      if ((ev.target as HTMLElement)?.tagName === "INPUT") return;
+      if (ev.ctrlKey || ev.metaKey || ev.altKey || (ev.target as HTMLElement)?.closest?.("input, textarea, select, dialog, [contenteditable]")) return;
       if (ev.key === "ArrowRight") decide("liked", {}, [1, 0]);
       else if (ev.key === "ArrowLeft") decide("disliked", {}, [-1, 0]);
       else if (ev.key === "ArrowUp") decide("loved", {}, [0, -1]);
@@ -100,11 +100,11 @@ function Deck({ domain }: { domain: string }) {
   });
 
   function undo() {
-    const last = undoLast();
+    const last = undoLast(domain);
     if (last) setSkip(new Set());
   }
 
-  if (error) return <p className="card p-4 text-sm text-nope">{T("Couldn't load")}{" "}{T(cfg?.label ?? "")}: {error}</p>;
+  if (load.error && !d) return <Waiting load={load} />;
   const e = card?.rec.entity;
   return (
     <div className="flex flex-col items-center max-md:h-[calc(100dvh-9.5rem-env(safe-area-inset-bottom))]">
@@ -157,13 +157,19 @@ function Deck({ domain }: { domain: string }) {
               <CardMeta card={card!} />
             </div>
             <div className="absolute right-3 top-3 z-10 flex justify-end"><MediaPreview e={e} /></div>
-            <Stamp o={likeO} text="LIKED" color="var(--like)" className="left-5 top-6 -rotate-12" />
-            <Stamp o={nopeO} text="NOPE" color="var(--nope)" className="right-5 top-6 rotate-12" />
-            <Stamp o={loveO} text="LOVED" color="var(--love)" className="left-1/2 top-1/3 -translate-x-1/2" />
-            <Stamp o={unseenO} text={cfg?.unseen?.toUpperCase() || "SKIP"} color="var(--unseen)" className="left-1/2 top-10 -translate-x-1/2" />
+            <Stamp o={likeO} text={T("LIKED")} color="var(--like)" className="left-5 top-6 -rotate-12" />
+            <Stamp o={nopeO} text={T("NOPE")} color="var(--nope)" className="right-5 top-6 rotate-12" />
+            <Stamp o={loveO} text={T("LOVED")} color="var(--love)" className="left-1/2 top-1/3 -translate-x-1/2" />
+            <Stamp o={unseenO} text={T(cfg?.unseen || "Skip").toUpperCase()} color="var(--unseen)" className="left-1/2 top-10 -translate-x-1/2" />
           </motion.div>
         ) : (
-          <div className="absolute inset-0 animate-pulse rounded-3xl bg-panel-2" />
+          !d || !loaded ? <div className="absolute inset-0 animate-pulse rounded-3xl bg-panel-2" /> : (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-3xl border border-line bg-panel p-6 text-center" data-testid="swipe-end">
+              <p className="font-display text-2xl">{T("You've been through every card.")}</p>
+              {skip.size > 0 && <button className="btn text-sm" onClick={() => setSkip(new Set())}>{T("See the skipped ones again")}</button>}
+              <Link href="/" className="btn-ghost text-sm">{T("See your picks")}</Link>
+            </div>
+          )
         )}
       </div>
       </div>
@@ -175,7 +181,7 @@ function Deck({ domain }: { domain: string }) {
               {cfg.unseenActions.map(([a, l]) => (
                 <button key={a} className="rounded-xl border border-unseen/40 bg-panel py-2 text-[13px] text-unseen hover:bg-panel-2 md:py-2.5 md:text-sm" onClick={() => decide(a, {}, [0, 1])}>{T(l)}</button>
               ))}
-              <button className="col-span-2 text-xs text-muted" onClick={() => setUnseenMode(false)}>{T("← back")}</button>
+              <button className="col-span-2 min-h-10 text-xs text-muted" onClick={() => setUnseenMode(false)}>{T("← back")}</button>
             </div>
           ) : (
             <AnswerPanel key={e.key} e={e} dense onAnswer={(a, extra) => decide(a, extra, a === "loved" || a === "fav" ? [0, -1] : ["disliked", "dropped", "never"].includes(a) ? [-1, 0] : [1, 0])} />
@@ -183,20 +189,15 @@ function Deck({ domain }: { domain: string }) {
         </div>
       )}
 
-      <div className="mt-2 flex w-full shrink-0 items-center justify-between text-xs text-muted md:mt-4">
+      <div className="mt-1 flex w-full shrink-0 items-center justify-between text-xs text-muted md:mt-4">
         <span className="hidden md:inline">{count} {T("this session · ← → ↑ ↓ keys")}</span>
         <span className="md:hidden">{count} {T("this session")}</span>
-        <div className="flex gap-3">
-          {e && <button onClick={() => setSkip((s) => new Set(s).add(e.key))} className="hover:text-ink">{T("Skip")}</button>}
-          <button onClick={undo} className="hover:text-ink">{T("↶ Undo")}</button>
-          {e && <Link href={detailHref(e.key)} className="hover:text-ink">{T("Details")}</Link>}
+        <div className="-mr-2 flex">
+          {e && <button onClick={() => setSkip((s) => new Set(s).add(e.key))} className="min-h-10 px-3 hover:text-ink">{T("Skip")}</button>}
+          <button onClick={undo} className="min-h-10 px-3 hover:text-ink">{T("↶ Undo")}</button>
+          {e && <Link href={detailHref(e.key)} className="inline-flex min-h-10 items-center px-3 hover:text-ink">{T("Details")}</Link>}
         </div>
       </div>
-      {card && (
-        <p className="mt-3 hidden w-full text-[11px] leading-relaxed text-muted md:block">
-          {T("Why this card: uncertainty")}{" "}{card.info.uncertainty}{T(", novelty")}{" "}{card.info.coverage}{T(", likely known")}{" "}{Math.round(card.info.pSeen * 100)}%.
-        </p>
-      )}
     </div>
   );
 }
@@ -208,7 +209,7 @@ function CardMeta({ card }: { card: Card }) {
       <p className="text-[11px] uppercase tracking-[0.18em] text-white/60">{e.subtitle}</p>
       <h2 className="font-display text-2xl leading-tight text-white md:text-3xl">{e.title}</h2>
       <div className="mt-1"><Match p={card.rec.p} film={card.rec.entity.film} /></div>
-      <p className="mt-1 line-clamp-3 text-[13px] text-white/75">{itemDescription(e.item?.meta) ?? e.tags.slice(0, 5).join(" · ")}</p>
+      <p className="mt-1 line-clamp-3 text-[13px] text-white/75">{itemDescription(e.item?.meta) ?? e.tags.slice(0, 5).map((t) => tagName(t)).join(" · ")}</p>
     </>
   );
 }

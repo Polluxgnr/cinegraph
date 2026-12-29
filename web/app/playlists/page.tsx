@@ -1,6 +1,6 @@
 "use client";
 
-import { useT } from "@/lib/i18n";
+import { useT, t, tagName } from "@/lib/i18n";
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -28,7 +28,7 @@ function parse(url: string): { source: "deezer" | "spotify"; id: string } | null
 
 async function load(url: string): Promise<Playlist> {
   const p = parse(url);
-  if (!p) throw new Error("Paste a Deezer or Spotify playlist link");
+  if (!p) throw new Error(t("Paste a Deezer or Spotify playlist link"));
   if (p.source === "deezer") {
     const pl = await dzPlaylist(p.id);
     return { ...p, name: pl.title, image: pl.picture_medium, url: pl.link, tracks: pl.tracks.data.map((t) => ({ title: t.title, artist: t.artist.name, artistId: t.artist.id, url: t.link })) };
@@ -59,7 +59,7 @@ export default function Playlists() {
       const p = await load(u);
       setPl(p);
       update((s) => {
-        s.imports[`playlist:${p.source}:${p.id}`] = { at: Date.now(), summary: `${p.name} · ${p.tracks.length} tracks`, channels: [{ name: p.name, url: u, count: p.tracks.length }] };
+        s.imports[`playlist:${p.source}:${p.id}`] = { at: Date.now(), summary: p.name, channels: [{ name: p.name, url: u, count: p.tracks.length }] };
       });
     } catch (e) {
       const msg = (e as Error).message;
@@ -88,7 +88,7 @@ export default function Playlists() {
         <p className="text-sm text-muted">{T("Paste a Deezer or Spotify playlist: see what it says about your taste, songs that would fit, and the ones that stick out.")}</p>
       </header>
       <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (url.trim()) open(url.trim()); }}>
-        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://open.spotify.com/playlist/… or https://www.deezer.com/playlist/…"
+        <input value={url} onChange={(e) => setUrl(e.target.value)} aria-label={T("Paste a Deezer or Spotify playlist link")} placeholder={T("Paste a Deezer or Spotify playlist link")}
                className="min-w-0 flex-1 rounded-xl border border-line bg-panel px-4 py-3 outline-none focus:border-accent" />
         <button className="btn" disabled={busy}>{busy ? T("Reading…") : T("Open")}</button>
       </form>
@@ -132,7 +132,7 @@ export default function Playlists() {
         </section>
       )}
       {pl && d && <Analysis pl={pl} d={d} />}
-      {!pl && <FreshReleases />}
+      {!pl && <FreshReleases d={d} />}
     </div>
   );
 }
@@ -235,7 +235,7 @@ function Analysis({ pl, d }: { pl: Playlist; d: DomainData }) {
         n++;
       }
     }
-    setLearned(`${n} artists added to your taste`);
+    setLearned(T("{n} artists added to your taste", { n }));
   }
 
   return (
@@ -247,7 +247,7 @@ function Analysis({ pl, d }: { pl: Playlist; d: DomainData }) {
         <div className="flex-1">
           <a href={pl.url} target="_blank" rel="noreferrer" className="font-display text-3xl hover:text-accent">{pl.name}</a>
           <p className="text-sm text-muted">{pl.tracks.length} {T("tracks ·")}{" "}{artists.length} {T("artists ·")}{" "}{pl.source === "spotify" ? T("Spotify") : T("Deezer")}</p>
-          {genres.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{genres.map(([g]) => <span key={g} className="chip text-xs">{g}</span>)}</div>}
+          {genres.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{genres.map(([g]) => <span key={g} className="chip text-xs">{tagName(g)}</span>)}</div>}
         </div>
         <button className="btn-ghost text-sm" onClick={learn}>{learned ?? T("Learn my taste from it")}</button>
       </section>

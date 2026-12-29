@@ -5,10 +5,10 @@ import { normTitle } from "../text";
 import type { Film } from "../types";
 import { nextCard } from "./active";
 import { inverseSPD, sampleBeta, solveSPD } from "./linalg";
-import { buildProfile } from "./profile";
+import { buildProfile, gramMatrix } from "./profile";
 import { ruleParse } from "./query";
-import { recommend, scoreOne } from "./recommend";
-import { DEFAULT_W, FEATURES, predict, sgdStep } from "./score";
+import { mmr, recommend, sagaNext, scoreOne } from "./recommend";
+import { cos, DEFAULT_W, FEATURES, leads, predict, sgdStep } from "./score";
 
 // ------------------------------------------------------------------ fixtures
 function rng(seed = 1) {
@@ -35,7 +35,7 @@ function world(n = 120, dim = 16): DomainData & { films: Film[] } {
       kw: [isCrime ? "heist" : "love"], vc: 1000 - i * 5, pop: 50 - i / 3, rt: 90 + (i % 60), dir: [isCrime ? 1 + (i % 12) : 20 + (i % 12)] }); // a dozen directors per cluster
   }
   const emb = new QMatrix(q, scale, dim);
-  const entities = films.map(filmEntity);
+  const entities = films.map((f) => filmEntity(f));
   const norms = new Float32Array(n).map((_, i) => emb.norm(i));
   return { name: "films", label: "Films", entities, index: new Map(entities.map((e, i) => [e.key, i])), emb, norms,
     films, people: ["?", "Crime Director", "Romance Director"], collections: [], collectionOf: new Map(), cf: null, cfIndex: new Map(), cfReal: 0, subgenres: [] } as DomainData & { films: Film[] };
@@ -172,5 +172,50 @@ describe("diversity", () => {
     const per = new Map<number, number>();
     for (const r of recs) for (const p of r.entity.film!.dir ?? []) per.set(p, (per.get(p) ?? 0) + 1);
     expect(Math.max(...per.values())).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("shortcuts give the same answer as the long way", () => {
+  it("diversity picks what comparing every title with every pick would", () => {
+    const d = world();
+    const r = rng(11);
+    const pool = d.entities.map((_, row) => ({ row, p: r() })).sort((a, b) => b.p - a.p);
+    const naive = (k: number, lambda: number) => {
+      const chosen: typeof pool = [];
+      const rest = [...pool];
+      while (chosen.length < k) {
+        const val = (x: { row: number; p: number }) => lambda * x.p - (1 - lambda) * chosen.reduce((m, c) => Math.max(m, cos(d, x.row, c.row)), 0);
+        const window = rest.slice(0, 4 * k).map(val);
+        chosen.push(...rest.splice(window.indexOf(Math.max(...window)), 1));
+      }
+      return chosen.map((x) => x.row);
+    };
+    expect(mmr(d, pool, 20, 0.6, (x) => x.p).map((x) => x.row)).toEqual(naive(20, 0.6));
+  });
+
+  it("the factors' gram matrix is YᵀY over the rated rows only", () => {
+    const m = world(30, 8).emb!;
+    const G = gramMatrix(m, 20);
+    let want = 0;
+    for (let i = 0; i < 20; i++) want += m.row(i, false)[2] * m.row(i, false)[5];
+    expect(G[2 * 8 + 5]).toBeCloseTo(want, 4);
+    expect(G[5 * 8 + 2]).toBe(G[2 * 8 + 5]);
+  });
+});
+
+describe("links that mean something", () => {
+  it("a series shot by many hands isn't credited to each of them", () => {
+    const show = { id: 1, k: "tv", t: "Show", dir: [1, 2, 3] } as Film;
+    expect(leads(show)).toEqual([]);
+    expect(leads({ ...show, dir: [1] })).toEqual([1]);
+    expect(leads({ ...show, k: "movie" })).toEqual([1, 2, 3]);
+  });
+
+  it("the next title of a saga is one you can watch", () => {
+    const d = world(8) as ReturnType<typeof world> & { collections: unknown };
+    d.films.forEach((f, i) => (f.d = i === 1 ? "2999-01-01" : "2001-01-01"));
+    d.collections = [{ key: "a", name: "A", items: [1, 2, 3] }, { key: "b", name: "B", items: [5, 2, 999] }];
+    // the second is announced only, the third exists; in the other saga nothing is left but announcements
+    expect([...sagaNext(d as never, withAnswers([[0, "loved"], [4, "liked"]]))]).toEqual(["films:3"]);
   });
 });

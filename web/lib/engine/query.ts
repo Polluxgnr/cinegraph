@@ -1,29 +1,13 @@
 /** Natural-language search over films & series: AI parse when a key is set, regex parse otherwise. */
-import { allFilmDetails, type FilmData } from "../data";
+import type { FilmData } from "../data";
 import { aiEnabled, type Intent, parseQueryAI } from "../ai";
-import { normTitle } from "../text";
+import { moodMatch } from "../moods";
+import { normTitle, titlesOf } from "../text";
+import { t } from "../i18n";
 import type { State } from "../store";
 import type { Entity } from "../types";
 import { platformOf } from "../watch";
 import { recommend, type Rec } from "./recommend";
-
-export const MOODS: Record<string, { label: string; genres: string[]; keywords: string[] }> = {
-  tense: { label: "Tense", genres: ["Thriller", "Crime", "War", "Mystery", "Action & Adventure"], keywords: ["suspense", "conspiracy", "heist", "spy", "survival", "serial killer", "investigation", "hostage"] },
-  laugh: { label: "Laugh", genres: ["Comedy"], keywords: ["dark comedy", "black comedy", "satire", "parody", "absurd", "mockumentary"] },
-  mind: { label: "Mind-bending", genres: ["Science Fiction", "Mystery", "Sci-Fi & Fantasy"], keywords: ["time travel", "twist ending", "plot twist", "nonlinear timeline", "dream", "parallel universe", "simulation", "psychological", "thought-provoking"] },
-  horror: { label: "Horror", genres: ["Horror"], keywords: ["supernatural", "haunted house", "ghost", "slasher"] },
-  epic: { label: "Epic", genres: ["War", "History", "Adventure", "Fantasy", "Western"], keywords: ["epic", "battle", "empire", "saga", "space opera", "quest"] },
-};
-
-export function moodMatch(e: Entity, mood: string): number {
-  const m = MOODS[mood];
-  const f = e.film;
-  if (!m || !f) return 0;
-  const g = (f.g ?? []).some((x) => m.genres.includes(x));
-  const k = (f.kw ?? []).filter((x) => m.keywords.includes(x.toLowerCase())).length;
-  if ((mood === "laugh" || mood === "horror") && !g) return 0;
-  return (g ? 0.6 : 0) + Math.min(k, 3) * 0.2;
-}
 
 const MOOD_WORDS: Record<string, string[]> = {
   laugh: ["funnier", "funny", "comedy", "drôle", "drole", "marrant", "humour", "rire", "laugh"],
@@ -63,6 +47,19 @@ export function ruleParse(q: string): Intent {
   return it;
 }
 
+/** A sentence about what you want ("like Fauda but funnier, under 2h") rather than the name of something. */
+export function describes(q: string): boolean {
+  if (q.trim().split(/\s+/).length < 3) return false;
+  const it = ruleParse(q);
+  return it.anchors.length > 0 || !!it.mood || !!it.maxRuntime || it.platforms.length > 0 || !!it.minYear || !!it.maxYear || !!it.language;
+}
+
+/** The best-known title of that name. */
+function named(d: FilmData, name: string): Entity | undefined {
+  const want = normTitle(name);
+  return d.entities.reduce<Entity | undefined>((best, e) => (titlesOf(e).includes(want) && (!best || e.pop > best.pop) ? e : best), undefined);
+}
+
 export interface QueryResult {
   intent: Intent;
   parser: "ai" | "rules";
@@ -72,7 +69,6 @@ export interface QueryResult {
 }
 
 export async function runQuery(d: FilmData, s: State, q: string, n = 12): Promise<QueryResult> {
-  await allFilmDetails(d); // synopses are searched too (one-off ~3 MB, cached)
   let intent: Intent | null = null;
   let parser: "ai" | "rules" = "rules";
   if (aiEnabled()) {
@@ -85,27 +81,21 @@ export async function runQuery(d: FilmData, s: State, q: string, n = 12): Promis
   }
   intent ??= ruleParse(q);
   const notes: string[] = [];
-  const anchors = intent.anchors
-    .map((a) => d.entities.find((e) => normTitle(e.title) === normTitle(a) || normTitle(e.film?.ot) === normTitle(a)))
-    .filter((e): e is Entity => !!e);
+  const anchors = intent.anchors.map((a) => named(d, a)).filter((e): e is Entity => !!e);
   let kind = intent.kind;
   if (kind === "any" && anchors[0]?.film) kind = anchors[0].film.k;
   const hasProviders = d.films.some((f) => f.prov?.length);
   let platforms = intent.platforms;
   if (platforms.length && !hasProviders) {
     platforms = [];
-    notes.push("No streaming data yet (needs the TMDB crawl), so the platform filter was ignored.");
+    notes.push(t("No streaming data yet, so the platform filter was ignored."));
   }
   const boost = new Map<string, number>();
   if (anchors.length && d.emb) {
-    const rows = anchors.map((a) => d.index.get(a.key)!);
+    const liked = anchors.map((a) => d.emb!.row(d.index.get(a.key)!));
     for (let i = 0; i < d.entities.length; i++) {
-      let s2 = 0;
-      for (const r of rows) {
-        const v = d.emb.row(r);
-        s2 += d.emb.dot(i, v) / d.norms[i];
-      }
-      boost.set(d.entities[i].key, 2.5 * (s2 / rows.length));
+      const near = liked.reduce((sum, v) => sum + d.emb!.dot(i, v), 0) / d.norms[i];
+      boost.set(d.entities[i].key, 2.5 * (near / liked.length));
     }
   }
   const vibeWords = intent.vibe.toLowerCase().split(/\W+/).filter((w) => w.length > 4);
@@ -133,6 +123,6 @@ export async function runQuery(d: FilmData, s: State, q: string, n = 12): Promis
       return true;
     },
   });
-  if (anchors.length) for (const it of items) it.why = `Close to ${anchors[0].title} · ${it.why}`;
+  if (anchors.length) for (const it of items) it.why = `${t("Close to {title}", { title: anchors[0].title })} · ${it.why}`;
   return { intent, parser, anchors, items, notes };
 }

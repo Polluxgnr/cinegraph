@@ -1,5 +1,6 @@
 "use client";
 
+import Waiting from "@/components/Waiting";
 import { useT } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -26,7 +27,8 @@ export default function Together() {
   const loaded = useLoaded();
   const profiles = useProfiles();
   const version = useStore((s) => s.updatedAt);
-  const { data: d } = useDomain(space);
+  const load = useDomain(space);
+  const d = load.data;
   const others = profiles.list.filter((p) => p.id !== profiles.active);
   const [partnerId, setPartnerId] = useState<string | null>(null);
   const partner = others.find((p) => p.id === partnerId) ?? others[0];
@@ -83,7 +85,7 @@ export default function Together() {
         await updateProfileState(partner.id, (s) => {
           s.feedback[current.key] = { key: current.key, domain: space, action, at: Date.now(), source: "together" };
           s.history.push(s.feedback[current.key]);
-          s.lists[current.key] = { key: current.key, domain: space, added: Date.now(), status: "want", note: `with ${me.name}` };
+          s.lists[current.key] = { key: current.key, domain: space, added: Date.now(), status: "want", note: T("with {name}", { name: me.name }) };
         });
       }
     }
@@ -94,7 +96,7 @@ export default function Together() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-4xl md:text-5xl">{T("Pick together")}</h1>
-          <p className="text-sm text-muted">{cfg.label} {T("that")}{" "}{me.emoji} {me.name} {T("and")}{" "}{partner.emoji} {partner.name} {T("will both like.")}</p>
+          <p className="text-sm text-muted">{T(cfg.label)} {T("that")}{" "}{me.emoji} {me.name} {T("and")}{" "}{partner.emoji} {partner.name} {T("will both like.")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {others.length > 1 && (
@@ -102,12 +104,14 @@ export default function Together() {
               {others.map((o) => <option key={o.id} value={o.id}>{o.emoji} {o.name}</option>)}
             </select>
           )}
-          <button className="chip" data-on={mode === "list"} onClick={() => setMode("list")}>{T("Best matches")}</button>
-          <button className="chip" data-on={mode === "swipe"} onClick={() => setMode("swipe")}>{T("Swipe to agree")}</button>
+          <button className="chip" data-on={mode === "list"} aria-pressed={mode === "list"} onClick={() => setMode("list")}>{T("Best matches")}</button>
+          <button className="chip" data-on={mode === "swipe"} aria-pressed={mode === "swipe"} onClick={() => setMode("swipe")}>{T("Swipe to agree")}</button>
         </div>
       </header>
 
-      {!pairs.length && <div className="card h-64 animate-pulse" />}
+      {!pairs.length && (d && loaded && partnerState?.id === partner.id
+        ? <p className="card p-5 text-sm text-muted">{T("Nothing you would both like yet. A few more answers from each of you, and this list fills up.")}</p>
+        : <Waiting load={load} className="card h-64" />)}
 
       {mode === "list" && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">

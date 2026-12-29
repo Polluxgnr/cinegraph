@@ -7,7 +7,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BASE } from "@/lib/data";
 import { DOMAIN, DOMAINS } from "@/lib/domains";
-import { useManifest } from "@/lib/hooks";
+import { useDismiss, useManifest, useTitle } from "@/lib/hooks";
+import Sheet from "@/components/Sheet";
 import SyncBadge from "@/components/SyncBadge";
 import ProfileSwitcher from "@/components/ProfileSwitcher";
 import { ACTION_VALUE, setSpace, useProfiles, useStore } from "@/lib/store";
@@ -68,25 +69,32 @@ export default function Nav() {
   const [more, setMore] = useState(false);
   const [moreSheet, setMoreSheet] = useState(false);
   const tr = useT();
+  const menu = useDismiss(more, () => setMore(false));
   const spaces = DOMAINS.filter((d) => !m || d.name === "films" || m.domains[d.name]?.count);
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href.replace(/\/$/, "")));
   const onSports = path.startsWith("/sports");
   const cfg = onSports ? SPORTS_SPACE : DOMAIN[space] ?? DOMAINS[0];
   const moreActive = [...moreTabs(space), ...GLOBAL].some((t) => active(t.href));
+  const here = [...mainTabs(space), ...moreTabs(space), ...GLOBAL, { href: "/compare/", label: "Compare" }, { href: "/sports/", label: "Sports" }].find((t) => t.href !== "/" && active(t.href));
+  useTitle(/^\/(item|person)/.test(path) ? undefined : here ? tr(here.label.replace(/^\+ /, "")) : ""); // those two carry a name of their own
   const profiles = useProfiles();
   const me = profiles.list.find((p) => p.id === profiles.active) ?? profiles.list[0];
 
   // each space has its own accent colour
   const theme = useStore((s) => s.settings.theme ?? "dark");
   useEffect(() => {
-    document.documentElement.dataset.space = space;
-  }, [space]);
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
-  useEffect(() => {
-    document.documentElement.lang = tr.lang;
-  }, [tr.lang]);
+    const root = document.documentElement;
+    root.dataset.space = space;
+    root.dataset.theme = theme;
+    root.lang = tr.lang;
+    // the phone's own bars take the colour of the page
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(root).getPropertyValue("--bg").trim());
+    try {
+      localStorage.setItem("cinegraph:look", JSON.stringify({ space, theme, lang: tr.lang }));
+    } catch {
+      /* private mode: the next page starts dark, then takes its colours */
+    }
+  }, [space, theme, tr.lang]);
 
   return (
     <>
@@ -96,12 +104,12 @@ export default function Nav() {
           Cine<span className="text-accent">Graph</span>
         </Link>
         <ProfileSwitcher />
-        <p className="mb-2 px-3 text-[11px] uppercase tracking-[0.18em] text-muted">{tr("Spaces")}</p>
+        <p className="mb-2 px-3 text-xs text-muted">{tr("Spaces")}</p>
         <SpaceList spaces={spaces} space={space} counts={counts} path={path} />
         <div className="mt-auto space-y-0.5 border-t border-line/60 pt-3">
           <SyncBadge />
           {GLOBAL.filter((g) => g.href === "/settings/").map((g) => (
-            <Link key={g.href} href={g.href} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${active(g.href) ? "bg-panel-2 text-ink" : "text-muted hover:text-ink"}`}>
+            <Link key={g.href} href={g.href} aria-current={active(g.href) ? "page" : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${active(g.href) ? "bg-panel-2 text-ink" : "text-muted hover:text-ink"}`}>
               <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={g.icon} /></svg>
               {tr(g.label)}
             </Link>
@@ -110,63 +118,59 @@ export default function Nav() {
       </aside>
 
       {/* desktop: tabs of the current space */}
-      <header className="fixed left-64 right-0 top-0 z-20 hidden h-14 items-center gap-1 border-b border-line/60 bg-bg/85 px-6 backdrop-blur md:flex">
+      <nav aria-label={tr("Pages of this space")} className="fixed left-64 right-0 top-0 z-20 hidden h-14 items-center gap-1 border-b border-line/60 bg-bg/85 px-6 backdrop-blur md:flex">
         <span className="mr-3 text-sm text-muted">{cfg.emoji} {tr(cfg.label)}</span>
         {!onSports && mainTabs(space).map((t) => (
-          <Link key={t.href} href={t.href} className={`rounded-lg px-3 py-1.5 text-sm transition ${active(t.href) ? "bg-panel-2 text-ink" : "text-muted hover:text-ink"}`}>
+          <Link key={t.href} href={t.href} aria-current={active(t.href) ? "page" : undefined} className={`rounded-lg px-3 py-1.5 text-sm transition ${active(t.href) ? "bg-panel-2 text-ink" : "text-muted hover:text-ink"}`}>
             {tr(t.label)}
           </Link>
         ))}
-        <div className="relative">
+        <div className="relative" ref={menu}>
           <button onClick={() => setMore(!more)} aria-expanded={more} className={`rounded-lg px-3 py-1.5 text-sm transition ${more || moreActive ? "bg-panel-2 text-ink" : "text-muted hover:text-ink"}`}>{tr("More")} ▾</button>
           {more && (
-            <div className="absolute left-0 top-full mt-2 w-60 rounded-2xl border border-line bg-bg/95 p-2 shadow-2xl backdrop-blur" onMouseLeave={() => setMore(false)}>
+            <div className="absolute left-0 top-full mt-2 w-60 rounded-2xl border border-line bg-bg/95 p-2 shadow-2xl backdrop-blur">
               <MoreLinks space={space} active={active} onPick={() => setMore(false)} />
             </div>
           )}
         </div>
-      </header>
+      </nav>
 
       {/* mobile: space switcher on top */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line/60 bg-bg/90 px-4 py-2.5 backdrop-blur md:hidden">
         <Link href="/" className="font-display text-2xl">Cine<span className="text-accent">Graph</span></Link>
         <div className="flex items-center gap-2">
-          <button onClick={() => setSheet(true)} aria-label={`${tr("Profile")}: ${me.name}`} className="grid h-9 w-9 place-items-center rounded-full border border-line bg-panel text-lg">{me.emoji}</button>
-          <button onClick={() => setSheet(true)} className="flex items-center gap-2 rounded-full border border-line bg-panel px-3 py-1.5 text-sm">
+          <button onClick={() => setSheet(true)} aria-label={`${tr("Profile")}: ${tr(me.name)}`} className="grid h-10 w-10 place-items-center rounded-full border border-line bg-panel text-lg">{me.emoji}</button>
+          <button onClick={() => setSheet(true)} className="flex items-center gap-2 min-h-10 rounded-full border border-line bg-panel px-3 py-1.5 text-sm">
             {cfg.emoji} {tr(cfg.short)} <span className="text-muted">▾</span>
           </button>
         </div>
       </header>
       {sheet && (
-        <div className="fixed inset-0 z-50 bg-black/60 md:hidden" onClick={() => setSheet(false)}>
-          <div className="absolute inset-x-0 bottom-0 max-h-[80dvh] overflow-y-auto rounded-t-3xl border-t border-line bg-bg p-4" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-3"><ProfileSwitcher compact /></div>
-            <div className="mb-2"><SyncBadge /></div>
-            <p className="mb-2 px-3 text-[11px] uppercase tracking-[0.18em] text-muted">{tr("Spaces")}</p>
-            <SpaceList spaces={spaces} space={space} counts={counts} path={path} onPick={() => setSheet(false)} />
-          </div>
-        </div>
+        <Sheet label={tr("Spaces")} place="bottom" className="p-4 pb-8" onClose={() => setSheet(false)}>
+          <div className="mb-3"><ProfileSwitcher compact /></div>
+          <div className="mb-2"><SyncBadge /></div>
+          <p className="mb-2 px-3 text-sm text-muted">{tr("Spaces")}</p>
+          <SpaceList spaces={spaces} space={space} counts={counts} path={path} onPick={() => setSheet(false)} />
+        </Sheet>
       )}
       {moreSheet && (
-        <div className="fixed inset-0 z-50 bg-black/60 md:hidden" onClick={() => setMoreSheet(false)}>
-          <div className="absolute inset-x-0 bottom-0 max-h-[80dvh] overflow-y-auto rounded-t-3xl border-t border-line bg-bg p-4 pb-24" onClick={(e) => e.stopPropagation()}>
-            <MoreLinks space={space} active={active} onPick={() => setMoreSheet(false)} />
-          </div>
-        </div>
+        <Sheet label={tr("More")} place="bottom" className="p-4 pb-8" onClose={() => setMoreSheet(false)}>
+          <MoreLinks space={space} active={active} onPick={() => setMoreSheet(false)} />
+        </Sheet>
       )}
 
       {/* mobile: bottom tabs of the current space */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 backdrop-blur md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <nav aria-label={tr("Pages of this space")} className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 backdrop-blur md:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <div className="grid grid-cols-5">
           {mainTabs(space).map((t, i) => (
-            <Link key={t.href} href={t.href} className={`flex flex-col items-center gap-1 py-2.5 text-[11px] ${active(t.href) ? "text-accent" : "text-muted"}`}>
+            <Link key={t.href} href={t.href} aria-current={active(t.href) ? "page" : undefined} className={`flex flex-col items-center gap-1 py-2.5 text-[11px] ${active(t.href) ? "text-accent" : "text-muted"}`}>
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d={MOBILE_ICONS[i]} />
               </svg>
               {tr(t.label)}
             </Link>
           ))}
-          <button onClick={() => setMoreSheet(true)} className={`flex flex-col items-center gap-1 py-2.5 text-[11px] ${moreActive ? "text-accent" : "text-muted"}`}>
+          <button onClick={() => setMoreSheet(true)} aria-haspopup="dialog" className={`flex flex-col items-center gap-1 py-2.5 text-[11px] ${moreActive ? "text-accent" : "text-muted"}`}>
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />
             </svg>
@@ -184,14 +188,14 @@ function MoreLinks({ space, active, onPick }: { space: string; active: (href: st
   return (
     <div className="space-y-3">
       <div>
-        <p className="mb-1 px-2 text-[11px] uppercase tracking-[0.18em] text-muted">{t(DOMAIN[space]?.short ?? "Space")}</p>
+        <p className="mb-1 px-2 text-xs text-muted">{t(DOMAIN[space]?.short ?? "Space")}</p>
         {moreTabs(space).map((l) => (
-          <Link key={l.href} href={l.href} onClick={onPick} className={`block rounded-xl px-3 py-2 text-sm ${active(l.href) ? "bg-panel-2 text-ink" : "text-muted hover:bg-panel hover:text-ink"}`}>{t(l.label)}</Link>
+          <Link key={l.href} href={l.href} onClick={onPick} aria-current={active(l.href) ? "page" : undefined} className={`block rounded-xl px-3 py-2 text-sm ${active(l.href) ? "bg-panel-2 text-ink" : "text-muted hover:bg-panel hover:text-ink"}`}>{t(l.label)}</Link>
         ))}
       </div>
       <div className="border-t border-line pt-2">
         {GLOBAL.map((g) => (
-          <Link key={g.href} href={g.href} onClick={onPick} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${active(g.href) ? "bg-panel-2 text-ink" : "text-muted hover:bg-panel hover:text-ink"}`}>
+          <Link key={g.href} href={g.href} onClick={onPick} aria-current={active(g.href) ? "page" : undefined} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${active(g.href) ? "bg-panel-2 text-ink" : "text-muted hover:bg-panel hover:text-ink"}`}>
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={g.icon} /></svg>
             {t(g.label)}
           </Link>
@@ -224,6 +228,7 @@ function SpaceList({ spaces, space, counts, path, onPick }: {
                 onPick?.();
               }}
               data-space={d.name}
+              aria-current={d.name === space && !path.startsWith("/sports") ? "true" : undefined}
               className={`group flex items-center gap-3 rounded-xl px-3 py-2 text-sm transition ${d.name === space && !path.startsWith("/sports") ? "bg-panel-2 text-ink" : "text-muted hover:bg-panel hover:text-ink"}`}
             >
               <span className="text-lg">{d.emoji}</span>

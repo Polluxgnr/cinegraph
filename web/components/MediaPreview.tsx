@@ -5,6 +5,7 @@ import { noteInterest } from "@/lib/interest";
 import { useT } from "@/lib/i18n";
 
 import { useEffect, useRef, useState } from "react";
+import Sheet from "@/components/Sheet";
 import { deezerArtistId, dzTop, type DzTrack } from "@/lib/deezer";
 import type { Entity } from "@/lib/types";
 
@@ -71,21 +72,14 @@ export default function MediaPreview({ e, className = "" }: { e: Entity; classNa
 
 export function VideoModal({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
   const T = useT();
-  useEffect(() => {
-    const k = (ev: KeyboardEvent) => ev.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
   return (
-    <div className="fixed inset-0 z-[60] grid place-items-center bg-black/85 p-4" onClick={onClose} onPointerDown={(ev) => ev.stopPropagation()}>
-      <div className="w-full max-w-4xl" onClick={(ev) => ev.stopPropagation()}>
-        <div className="aspect-video overflow-hidden rounded-2xl bg-black">
-          <iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`} title={title}
-                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
-        </div>
-        <button className="mt-3 text-sm text-white/70 hover:text-white" onClick={onClose}>{T("Close (Esc)")}</button>
+    <Sheet label={title} place="wide" onClose={onClose}>
+      <div className="aspect-video overflow-hidden rounded-2xl bg-black">
+        <iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`} title={title}
+                allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
       </div>
-    </div>
+      <button className="mt-3 min-h-10 rounded-full bg-black/70 px-4 text-sm text-white" onClick={onClose}>{T("Close")}</button>
+    </Sheet>
   );
 }
 

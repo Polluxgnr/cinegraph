@@ -8,7 +8,7 @@ import { detailHref } from "@/components/RecCard";
 import type { DomainData } from "@/lib/data";
 import { artistBio, type ArtistBio } from "@/lib/artistBio";
 import { dzAlbums, dzArtist, dzRelated, dzTop, type DzAlbum, type DzArtist, type DzTrack } from "@/lib/deezer";
-import { compact } from "@/lib/text";
+import { compact } from "@/lib/format";
 
 /**
  * Everything about an artist, live from Deezer: fans, the most played songs (30 s previews, with
@@ -75,9 +75,9 @@ export default function ArtistPanel({ id, d }: { id: string; d: DomainData }) {
         </section>
       )}
       <div className="flex flex-wrap gap-6 text-sm">
-        <Stat label="Deezer fans" value={compact(a.nb_fan)} />
-        <Stat label="Albums & EPs" value={String(a.nb_album)} />
-        {top[0] && <Stat label="Most played" value={top[0].title_short ?? top[0].title} />}
+        <Stat label={T("Deezer fans")} value={compact(a.nb_fan)} />
+        <Stat label={T("Albums & EPs")} value={String(a.nb_album)} />
+        {top[0] && <Stat label={T("Most played")} value={top[0].title_short ?? top[0].title} />}
       </div>
 
       <section>
@@ -86,7 +86,7 @@ export default function ArtistPanel({ id, d }: { id: string; d: DomainData }) {
           {top.map((t, i) => (
             <li key={t.id} className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-panel">
               <span className="w-5 text-right text-xs tabular-nums text-muted">{i + 1}</span>
-              <button onClick={() => play(t)} disabled={!t.preview} aria-label={playing === t.id ? T("Pause") : `Play ${t.title}`}
+              <button onClick={() => play(t)} disabled={!t.preview} aria-label={playing === t.id ? T("Pause") : T("Play {title}", { title: t.title })}
                       className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-xs text-bg disabled:opacity-30">
                 {playing === t.id ? "❚❚" : "▶"}
               </button>
@@ -94,7 +94,7 @@ export default function ArtistPanel({ id, d }: { id: string; d: DomainData }) {
               {t.album.cover_medium && <img src={t.album.cover_medium} alt="" className="h-9 w-9 rounded" loading="lazy" />}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm">{t.title}</p>
-                <div className="mt-1 h-1 overflow-hidden rounded-full bg-line/60" title={`Deezer popularity rank ${t.rank.toLocaleString("fr-FR")}`}>
+                <div className="mt-1 h-1 overflow-hidden rounded-full bg-line/60" title={T("Popularity on Deezer")}>
                   <div className="h-full rounded-full bg-accent" style={{ width: `${(t.rank / maxRank) * 100}%` }} />
                 </div>
               </div>
@@ -108,7 +108,7 @@ export default function ArtistPanel({ id, d }: { id: string; d: DomainData }) {
 
       {[["Albums", albumsOnly], ["Singles & EPs", singles]].map(([label, list]) => (list as DzAlbum[]).length ? (
         <section key={label as string}>
-          <h2 className="mb-3 font-display text-2xl">{label as string} <span className="text-base text-muted">({(list as DzAlbum[]).length})</span></h2>
+          <h2 className="mb-3 font-display text-2xl">{T(label as string)} <span className="text-base text-muted">({(list as DzAlbum[]).length})</span></h2>
           <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-2">
             {(list as DzAlbum[]).map((al) => (
               <a key={al.id} href={al.link} target="_blank" rel="noreferrer" className="w-32 shrink-0">

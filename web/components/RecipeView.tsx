@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n";
+import Sheet from "@/components/Sheet";
 import { ALLERGEN_ICON, allergensOf, durationsIn, effortOf, formatMinutes, ingredientsOf, instructionsOf, restOf, scaleLine, stepsOf, timeOf } from "@/lib/recipe";
 import type { Entity } from "@/lib/types";
 
@@ -117,7 +118,7 @@ export function Timer({ minutes }: { minutes: number }) {
   const mm = Math.floor(left / 60), ss = left % 60;
   const label = left === total ? `⏲ ${formatMinutes(minutes)}` : left === 0 ? `🔔 ${T("Done")}` : `${on ? "⏸" : "▶"} ${mm}:${String(ss).padStart(2, "0")}`;
   return (
-    <button className="chip text-xs tabular-nums" data-on={on} onClick={() => (left === 0 ? setLeft(total) : setOn(!on))}
+    <button className="chip text-xs tabular-nums" data-on={on} aria-pressed={on} onClick={() => (left === 0 ? setLeft(total) : setOn(!on))}
             style={left > 0 && left < total ? { background: `linear-gradient(90deg, color-mix(in oklab, var(--accent) 30%, transparent) ${100 - (left / total) * 100}%, transparent 0)` } : undefined}>
       {label}
     </button>
@@ -134,22 +135,19 @@ export function CookMode({ title, steps, lines, durations = durationsIn, onClose
     let lock: { release: () => Promise<void> } | undefined;
     (navigator as unknown as { wakeLock?: { request: (t: string) => Promise<typeof lock> } }).wakeLock?.request("screen").then((l) => { lock = l; }).catch(() => {});
     const key = (ev: KeyboardEvent) => {
-      if (ev.key === "ArrowRight" || ev.key === " ") setI((v) => Math.min(steps.length - 1, v + 1));
+      if (ev.key === "ArrowRight" || (ev.key === " " && !(ev.target as HTMLElement).closest("button"))) setI((v) => Math.min(steps.length - 1, v + 1));
       if (ev.key === "ArrowLeft") setI((v) => Math.max(0, v - 1));
-      if (ev.key === "Escape") onClose();
     };
     window.addEventListener("keydown", key);
-    document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", key);
-      document.body.style.overflow = "";
       lock?.release().catch(() => {});
     };
-  }, [steps.length, onClose]);
+  }, [steps.length]);
 
   return (
-    <motion.div className="fixed inset-0 z-[80] flex flex-col bg-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                role="dialog" aria-label={T("Cook mode")} data-testid="cook-mode"
+    <Sheet label={T("Cook mode")} place="full" className="h-full" onClose={onClose}>
+    <div className="flex h-full flex-col" data-testid="cook-mode"
                 onPointerDown={(ev) => { x0.current = ev.clientX; }}
                 onPointerUp={(ev) => {
                   if (x0.current == null) return;
@@ -189,6 +187,7 @@ export function CookMode({ title, steps, lines, durations = durationsIn, onClose
           ? <button className="btn flex-[2] py-3" onClick={() => setI(i + 1)}>{T("Next")} →</button>
           : <button className="btn flex-[2] py-3" onClick={onClose}>{T("Bon appétit")} ✓</button>}
       </footer>
-    </motion.div>
+    </div>
+    </Sheet>
   );
 }

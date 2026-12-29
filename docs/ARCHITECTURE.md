@@ -15,7 +15,7 @@ static assets, and an **on-device engine** (TypeScript, browser) that personalis
 | Embeddings | `recsys/embeddings.py` | `BAAI/bge-small-en-v1.5` via fastembed (ONNX, 384-d) on title + genres + keywords + people + overview; pgvector HNSW. LSA fallback offline. |
 | CF | `recsys/cf.py` | Implicit ALS (Hu, Koren & Volinsky) on MovieLens; item factors exported. |
 | Other domains | `domains/*.py` | YouTube RSS, TheMealDB, Deezer (+ related artists), Wikidata places / cars / brands. One `Item` shape for all. |
-| Export | `export_static.py` | `catalog.json` with compact keys (documented in `manifest.film_keys`), people index, sagas, embeddings and CF factors as **int8 + per-row float32 scale** (384 B/title, cosine error < 1 %), reaction chips per title. |
+| Export | `export_static.py` | `catalog.core.json` and `catalog.extra.json`, by column with compact keys (documented in `manifest.film_keys`), people index, sagas, embeddings and CF factors as **int8 + per-row float32 scale** (384 B/title, cosine error < 1 %), reaction chips per title. |
 
 The DB is carried between CI runs as a `pg_dump` in the private Actions cache (never published), so each weekly run is incremental. If a source
 times out, that domain keeps last week's export.
@@ -126,8 +126,12 @@ on Netflix" and summaries are template-based.
 ## 3. Web app (`web/`)
 Next.js App Router, `output: "export"` (pure static), Tailwind, `motion` for gestures, `react-force-graph-2d`
 for the graph. Query-string routes (`/item/?k=films:123`) keep the export small. PWA: manifest with a share
-target (share a link from any app into the Vault), service worker caching the shell (network-first), the
-catalogue (stale-while-revalidate) and images (cache-first).
+target (share a link from any app into the Vault). The service worker (`public/sw.js`) serves scripts from its
+cache, pages from the network unless it takes over 3 seconds, and the last complete catalogue at once: a newer one is
+downloaded whole behind the page and takes over on the next visit. It keeps the last 400 images.
+
+**First screen.** The last picks shown on a device are kept (`lib/lastPicks.ts`) and drawn at once on the next visit,
+while the catalogue loads in stages: titles first, then vectors, tastes, people and the wide catalogue when needed.
 
 ## 4. Quality
 - Python: pytest (unit + a Postgres end-to-end ranking test) in CI with a pgvector service container.
@@ -150,11 +154,20 @@ half. Results go into `manifest.json` (`eval`), the README badge and the Taste p
 starts from weights scaled by the measured CF/content ratio (`tunePrior`).
 
 ## Catalogue format 3
-`films/catalog.json` keeps what ranking and cards need: link ids (`x`: tmdb, imdb, wikidata, allociné,
+`films/catalog.core.json` keeps what ranking and cards need: link ids (`x`: tmdb, imdb, wikidata, allociné,
 senscritique, letterboxd, wikipedia) instead of URLs, TMDB poster/backdrop paths, 8 keywords, 8 cast. Synopsis,
-full keywords and cast, rent offers, nominations and JustWatch links are in `films/details/<id % 64>.json`,
-fetched when a film is displayed (`filmDetails`). Embeddings are PCA-reduced to 192 dimensions. The loader still
-reads older catalogues.
+full keywords and cast, rent offers, nominations and JustWatch links are in `films/details/<id % detail_shards>.json`,
+fetched when a film is displayed (`filmDetails`). Embeddings are PCA-reduced to 192 dimensions.
+
+## Guards around the weekly build
+What you answer is stored under our own title ids, which come from the build's database. `cinegraph/release.py` protects them:
+- `adopt-ids`, before the crawl: an empty database takes back the ids of the published catalogue, and a restored one
+  must agree with them (at most 1 title in 1,000 may differ), or the build stops;
+- `check-release`, before publishing: files present, vectors of the right size, no part of the films under 90% of last
+  week's, no other space under 50%, no id moved. Otherwise the catalogue online stays.
+
+The database is saved as soon as the crawl is over, so a later failure costs no hours of it. A source that is down keeps
+last week's data and turns the run red at the end. The archive is uploaded beside the old one, then renamed.
 
 ## Security model
 Static site, no backend, so the threats are a malicious script on the page and someone reading the browser's

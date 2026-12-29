@@ -15,7 +15,7 @@ const FILMS = [
 ] as Film[];
 
 function data(): FilmData {
-  const entities = FILMS.map(filmEntity);
+  const entities = FILMS.map((f) => filmEntity(f));
   const emb = new QMatrix(new Int8Array([10, 0, 0, 10, 5, 5, 3, 4]), new Float32Array(4).fill(0.1), 2);
   const collections = [{ key: "tmdb:55", name: "Rama", items: [1, 2] }];
   return { name: "films", label: "Films", films: FILMS, entities, index: new Map(entities.map((e, i) => [e.key, i])), emb, norms: norms(emb), people: ["Agnès Varda", "Denis Villeneuve"],
@@ -143,7 +143,7 @@ describe("release feed", () => {
     const score = (lang: string, answers: [number, Action][] = []) => {
       const d = data();
       const films = d.films.map((f) => (f.id === 4 ? { ...f, lang, va: 9.9, vc: 90000, ir: 9.9, ic: 900000 } : { ...f, lang: "ko" }));
-      const entities = films.map(filmEntity);
+      const entities = films.map((f) => filmEntity(f));
       return buildFeed({ ...d, films, entities }, memory(answers), up, now).find((x) => x.e.key === "films:4")?.reason.kind;
     };
     expect(score("en")).toBe("taste");

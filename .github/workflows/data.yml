@@ -2,7 +2,8 @@ name: Build catalogue
 
 # Weekly (and on demand): refresh the catalogue, retrain the offline models and publish the static
 # data as a release asset. The Postgres state is carried between runs in the Actions cache, so each
-# run is incremental (TMDB crawl and Wikidata enrichment only fetch what's missing).
+# run is incremental (TMDB crawl and Wikidata enrichment only fetch what's missing). A source that is down keeps
+# last week's data and turns the run red at the end; a catalogue that lost data or changed its ids is not published.
 on:
   schedule:
     - cron: "17 3 * * 1"
@@ -38,64 +39,120 @@ jobs:
     env:
       DATABASE_URL: postgresql://cinegraph:cinegraph@127.0.0.1:5433/cinegraph
       DATA_DIR: ${{ github.workspace }}/data
-      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}  # optional: video length, likes, comments
+      HAS_TMDB: ${{ secrets.TMDB_API_KEY != '' }}  # each step gets only the keys it uses
       WIKIDATA_CONTACT: https://github.com/${{ github.repository }}
       MOVIELENS_VARIANT: ml-32m          # 32M ratings from 200k people: the "who likes what" signal
       MOVIELENS_MIN_RATINGS: "800"      # well-known films become new catalogue entries
-      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     defaults:
       run:
         working-directory: backend
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
       - run: uv venv && uv pip install -e .
       - run: sudo apt-get update && sudo apt-get install -y postgresql-client
 
+      - name: Catalogue online now
+        id: online
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ../site-data /tmp/previous/films
+          tags=$(gh api "repos/$GH_REPO/releases" --paginate -q '.[].tag_name')  # GitHub down is not a first build: stops here
+          if ! grep -qx data-latest <<< "$tags"; then echo "first build"; exit 0; fi
+          gh release download data-latest --pattern data.tar.gz --dir /tmp
+          tar -xzf /tmp/data.tar.gz -C ../site-data && rm /tmp/data.tar.gz
+          cp ../site-data/manifest.json /tmp/previous/
+          cp ../site-data/films/catalog.core.json ../site-data/films/catalog.extra.json /tmp/previous/films/
+          echo "found=true" >> "$GITHUB_OUTPUT"
+
       # the database is carried between runs in the (private) Actions cache, never published
       - name: Restore previous database
         uses: actions/cache/restore@v4
         with:
           path: /tmp/db.dump
-          key: cinegraph-db-${{ github.run_id }}
+          key: cinegraph-db-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: cinegraph-db-
       - name: Load it (incremental build)
+        id: load
         run: |
-          if [ -f /tmp/db.dump ]; then pg_restore --no-owner --clean --if-exists -d "$DATABASE_URL" /tmp/db.dump || true; fi
+          if [ -f /tmp/db.dump ]; then
+            # a newer pg_dump writes a setting this server doesn't know: the only error that is fine
+            pg_restore --no-owner --clean --if-exists -d "$DATABASE_URL" /tmp/db.dump 2> /tmp/restore.log || true
+            cat /tmp/restore.log
+            if grep "error:" /tmp/restore.log | grep -qv transaction_timeout; then echo "::error::the saved database could not be read"; exit 1; fi
+            rm /tmp/db.dump
+          fi
           uv run cinegraph init-db
+      - name: Same ids as the catalogue online (people's answers are stored under them)
+        id: ids
+        if: steps.online.outputs.found == 'true'
+        run: uv run cinegraph adopt-ids ../site-data
+
+      - uses: actions/cache@v4
+        with:
+          path: data/models/fastembed
+          key: fastembed-bge-small-en-v1.5
 
       - name: MovieLens (collaborative-filtering signal)
         run: uv run cinegraph ingest movielens
 
       - name: Every film and series on TMDB (titles, dates, posters) and what is due a refresh
-        if: env.TMDB_API_KEY != ''
+        id: discover
+        if: env.HAS_TMDB == 'true'
+        continue-on-error: true
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: uv run cinegraph ingest discover
 
       - name: TMDB (posters, credits, keywords, FR streaming)
-        if: env.TMDB_API_KEY != ''
+        id: tmdb
+        if: env.HAS_TMDB == 'true'
+        continue-on-error: true
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: uv run cinegraph ingest tmdb --top-movies 9000 --top-tv 4500 ${{ inputs.full_tmdb && '--full' || '' }}
 
       - name: Trailers (TMDB videos, new titles only)
-        if: env.TMDB_API_KEY != ''
+        id: trailers
+        if: env.HAS_TMDB == 'true'
+        continue-on-error: true
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: uv run cinegraph ingest trailers
 
       - name: French titles and synopses (TMDB fr-FR, new titles only)
-        if: env.TMDB_API_KEY != ''
+        id: french
+        if: env.HAS_TMDB == 'true'
+        continue-on-error: true
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: uv run cinegraph ingest french
 
       - name: Whole cast and crew (TMDB, new and unfinished titles only)
-        if: env.TMDB_API_KEY != ''
+        id: credits
+        if: env.HAS_TMDB == 'true'
+        continue-on-error: true
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: uv run cinegraph ingest credits
 
       - name: Details of the wide catalogue (time-boxed, resumes next run)
-        if: env.TMDB_API_KEY != ''
+        id: wide
+        if: env.HAS_TMDB == 'true'
+        continue-on-error: true
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: uv run cinegraph ingest wide --minutes 75
 
       - name: Wikidata enrichment + links + Wikipedia images
-        continue-on-error: true  # a Wikidata outage keeps last week's links and facts
+        id: wikidata
+        continue-on-error: true  # an outage keeps last week's links and facts
         run: |
           uv run cinegraph ingest wikidata --tv-bootstrap 1200
           uv run cinegraph ingest links
@@ -107,16 +164,24 @@ jobs:
           uv run cinegraph build wide --minutes 40
           uv run cinegraph build cf
 
+      # as soon as the slow part is over: a failure further down doesn't cost hours of crawl
+      - name: Save the database for the next run
+        if: ${{ !cancelled() && steps.load.outcome == 'success' && steps.ids.outcome != 'failure' }}
+        run: pg_dump -Fc --no-owner -d "$DATABASE_URL" -f /tmp/db.dump
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.load.outcome == 'success' && steps.ids.outcome != 'failure' }}
+        with:
+          path: /tmp/db.dump
+          key: cinegraph-db-${{ github.run_id }}-${{ github.run_attempt }}
+
       - name: Offline evaluation (hidden favourites, 4 methods)
         continue-on-error: true   # a measurement, never a reason to skip publishing the catalogue
         run: uv run cinegraph evaluate --users 2000
 
       - name: Static export (all domains)
-        run: |
-          # start from the previous export so a source that times out keeps last week's data
-          mkdir -p ../site-data
-          if gh release download data-latest --pattern data.tar.gz --dir /tmp 2>/dev/null; then tar -xzf /tmp/data.tar.gz -C ../site-data; fi
-          uv run cinegraph export-static --out ../site-data
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}  # optional: video length, likes, comments
+        run: uv run cinegraph export-static --out ../site-data  # over the one online: a source that times out keeps last week's data
 
       - uses: actions/setup-node@v5
         with:
@@ -125,8 +190,8 @@ jobs:
         continue-on-error: true
         working-directory: web
         run: |
-          npm ci --no-audit --no-fund
-          CINEGRAPH_DATA=../site-data/films CINEGRAPH_EVAL_USERS=$DATA_DIR/eval_users.json CINEGRAPH_EVAL_OUT=/tmp/app-eval.json             npx vitest run --config vitest.replay.config.ts lib/engine/heldout.eval.ts
+          npm ci --ignore-scripts --no-audit --no-fund
+          CINEGRAPH_DATA=../site-data/films CINEGRAPH_EVAL_USERS=$DATA_DIR/eval_users.json CINEGRAPH_EVAL_OUT=/tmp/app-eval.json npx vitest run --config vitest.replay.config.ts lib/engine/heldout.eval.ts
           python3 - <<'PY'
           import json, pathlib
           m = pathlib.Path("../site-data/manifest.json")
@@ -139,19 +204,34 @@ jobs:
         continue-on-error: true
         run: python3 ../scripts/size_budget.py ../site-data
 
+      - name: Is it fit to replace the one online?
+        run: uv run cinegraph check-release ../site-data ${{ steps.online.outputs.found == 'true' && '--previous /tmp/previous' || '' }}
+
       - name: Publish data release (static catalogue only)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          tar -czf /tmp/data.tar.gz -C ../site-data .
+          tar -czf /tmp/data.next.tar.gz -C ../site-data .
           gh release view data-latest >/dev/null 2>&1 || gh release create data-latest --title "Catalogue data" \
             --notes "Static catalogue served by the site. Not source code." --latest=false
-          gh release upload data-latest /tmp/data.tar.gz --clobber
-
-      - name: Dump database for the next run
-        run: pg_dump -Fc --no-owner -d "$DATABASE_URL" -f /tmp/db.dump
-      - uses: actions/cache/save@v4
-        with:
-          path: /tmp/db.dump
-          key: cinegraph-db-${{ github.run_id }}
+          # uploaded beside the old one, then renamed: a failed upload leaves the release as it was
+          gh release upload data-latest /tmp/data.next.tar.gz --clobber
+          asset() { gh api "repos/$GH_REPO/releases/tags/data-latest" -q ".assets[] | select(.name == \"$1\") | .id"; }
+          new=$(asset data.next.tar.gz); old=$(asset data.tar.gz)
+          if [ -n "$old" ]; then gh api -X DELETE "repos/$GH_REPO/releases/assets/$old"; fi
+          for wait in 0 5 20; do
+            sleep $wait
+            if gh api -X PATCH "repos/$GH_REPO/releases/assets/$new" -f name=data.tar.gz --silent; then exit 0; fi
+          done
+          exit 1
 
       - name: Redeploy the site with the new data
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --ref main
+
+      - name: A source was down (the rest is published)
+        if: contains(toJSON(steps.*.outcome), 'failure')
+        run: |
+          echo "::error::A source failed: its data is last week's. See the steps marked in red."
+          exit 1

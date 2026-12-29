@@ -6,7 +6,7 @@ import { BackToSports, useLoad, toggleTeam, WikiCard, Unavailable } from "@/comp
 import { TEAM } from "@/lib/artistBio";
 import AskPeople from "@/components/AskPeople";
 import { useQueryParam } from "@/lib/hooks";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 import { wikiHint, athleteHref, type Game, type League, leagueById, matchHref, sportOf, type Team, team, teamHref } from "@/lib/sports";
 import { useStore } from "@/lib/store";
 
@@ -75,7 +75,7 @@ function Season({ league, games }: { league: League; games: Game[] }) {
           {done.length > 0 && (
             <span className="flex items-center gap-2 text-xs text-muted">
               <span className="tabular-nums">{w}{T("W")} {d}{T("D")} {lo}{T("L")}</span>
-              <span className="flex gap-0.5">{form.split("").map((r, i) => <b key={i} className={`grid h-4 w-4 place-items-center rounded text-[9px] text-black ${r === "W" ? "bg-emerald-400" : r === "L" ? "bg-rose-400" : "bg-zinc-400"}`}>{r}</b>)}</span>
+              <span className="flex gap-0.5">{form.split("").map((r, i) => <b key={i} className={`grid h-4 w-4 place-items-center rounded text-[9px] text-black ${r === "W" ? "bg-emerald-400" : r === "L" ? "bg-rose-400" : "bg-zinc-400"}`}>{T(r)}</b>)}</span>
             </span>
           )}
         </div>
@@ -90,17 +90,18 @@ function Season({ league, games }: { league: League; games: Game[] }) {
 }
 
 function GameList({ league, games }: { league: League; games: Game[] }) {
+  const T = useT();
   return (
     <ul className="divide-y divide-line/50">
       {games.map((g) => (
         <li key={g.id} className="flex items-center gap-3 py-2 text-sm">
-          <span className="w-16 shrink-0 text-xs text-muted">{new Date(g.date).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
-          <span className="w-4 text-xs text-muted">{g.home ? "H" : "A"}</span>
+          <span className="w-16 shrink-0 text-xs text-muted">{new Date(g.date).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" })}</span>
+          <span className="w-4 text-xs text-muted"title={T(g.home ? "Home game" : "Away game")}>{T(g.home ? "H" : "A")}</span>
           {/* eslint-disable-next-line @next/next/no-img-element -- crest */}
           {g.opponentLogo ? <img src={g.opponentLogo} alt="" className="h-5 w-5 object-contain" loading="lazy" /> : <span className="h-5 w-5" />}
           {g.opponentId ? <Link href={teamHref(league, g.opponentId)} className="min-w-0 flex-1 truncate hover:text-accent">{g.opponent}</Link> : <span className="min-w-0 flex-1 truncate">{g.opponent}</span>}
           <Link href={matchHref(league, g.id)} className={`shrink-0 rounded-md px-2 py-0.5 text-xs tabular-nums hover:ring-1 hover:ring-accent ${g.result === "W" ? "bg-emerald-400/20 text-emerald-300" : g.result === "L" ? "bg-rose-400/20 text-rose-300" : "bg-panel-2"}`}>
-            {g.score ?? new Date(g.date).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+            {g.score ?? new Date(g.date).toLocaleTimeString(dateLocale(), { hour: "2-digit", minute: "2-digit" })}
           </Link>
         </li>
       ))}

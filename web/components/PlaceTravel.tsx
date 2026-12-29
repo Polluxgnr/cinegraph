@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { eventDate, eventDesc, eventName, eventsFor, eventTiming, fmtDate, kindEmoji, monthName, type PlaceEvent, useEvents } from "@/lib/events";
-import { useT } from "@/lib/i18n";
+import { useT, dateLocale } from "@/lib/i18n";
 import { coordOf } from "@/lib/spots";
 import { setSettings, useStore } from "@/lib/store";
 import { tipCat, tipsNear } from "@/lib/tips";
@@ -26,7 +26,7 @@ export function HomeAirport({ className = "" }: { className?: string }) {
   );
 }
 
-const eur = (n: number, lang: string) => n.toLocaleString(lang === "fr" ? "fr-FR" : "en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const eur = (n: number) => n.toLocaleString(dateLocale(), { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 
 /** Getting there (flight estimate + searches) and living there (cost of a day), side by side. */
 export function PlaceBudget({ e }: { e: Entity }) {
@@ -49,8 +49,8 @@ export function PlaceBudget({ e }: { e: Entity }) {
         </div>
         {est ? (
           <>
-            <p className="font-display text-3xl tabular-nums" data-testid="flight-estimate">{eur(est.low, lang)} – {eur(est.high, lang)}</p>
-            <p className="text-xs text-muted">{T("Estimated return economy fare · {km} km · about {h} h of flight", { km: est.km.toLocaleString(lang === "fr" ? "fr-FR" : "en-GB"), h: est.hours })}</p>
+            <p className="font-display text-3xl tabular-nums" data-testid="flight-estimate">{eur(est.low)} – {eur(est.high)}</p>
+            <p className="text-xs text-muted">{T("Estimated return economy fare · {km} km · about {h} h of flight", { km: est.km.toLocaleString(dateLocale()), h: est.hours })}</p>
           </>
         ) : at && <p className="text-sm text-muted">{T("Close to home: the train or the car is probably better.")}</p>}
         <div className="flex flex-wrap gap-2 pt-1">
@@ -65,7 +65,7 @@ export function PlaceBudget({ e }: { e: Entity }) {
             {([["Budget", cost[0]], ["Mid-range", cost[1]], ["Comfort", cost[2]]] as const).map(([k, v]) => (
               <div key={k} className="rounded-xl bg-panel-2 px-2 py-3">
                 <p className="text-[11px] uppercase tracking-[0.14em] text-muted">{T(k)}</p>
-                <p className="font-display text-2xl tabular-nums">{eur(v, lang)}</p>
+                <p className="font-display text-2xl tabular-nums">{eur(v)}</p>
               </div>
             ))}
           </div>
@@ -127,9 +127,9 @@ export function EventCard({ ev, compact = false }: { ev: PlaceEvent; compact?: b
       <div className={`min-w-0 flex-1 space-y-0.5 ${compact ? "p-2.5" : "py-2.5 pr-3"}`}>
         <p className="font-medium leading-snug">{kindEmoji(ev.kind)} {eventName(ev, lang)}</p>
         <p className="text-xs text-muted">
-          {[ev.where, ev.months?.length ? ev.months.map((m) => monthName(m, lang)).join(", ") : null].filter(Boolean).join(" · ")}
+          {[ev.where, ev.months?.length ? ev.months.map((m) => monthName(m)).join(", ") : null].filter(Boolean).join(" · ")}
         </p>
-        {when && <p className={`text-xs ${timing === "upcoming" ? "text-like" : "text-muted"}`}>{timing === "upcoming" ? T("Next: {d}", { d: fmtDate(when, lang) }) : T("Took place {d}", { d: fmtDate(when, lang) })}</p>}
+        {when && <p className={`text-xs ${timing === "upcoming" ? "text-like" : "text-muted"}`}>{timing === "upcoming" ? T("Next: {d}", { d: fmtDate(when) }) : T("Took place {d}", { d: fmtDate(when) })}</p>}
         {!compact && eventDesc(ev, lang) && <p className="line-clamp-2 text-xs text-ink/75">{eventDesc(ev, lang)}</p>}
         <a href={`https://www.wikidata.org/wiki/${ev.id}`} target="_blank" rel="noreferrer" className="text-[11px] text-muted hover:text-ink">Wikidata ↗</a>
       </div>
@@ -140,7 +140,6 @@ export function EventCard({ ev, compact = false }: { ev: PlaceEvent; compact?: b
 /** Events and festivals at this destination: a 12-month strip, then upcoming, recurring and past ones. */
 export function PlaceEvents({ e }: { e: Entity }) {
   const T = useT();
-  const lang = T.lang;
   const all = useEvents();
   const at = coordOf(e);
   const evs = useMemo(() => (all ? eventsFor(e, at, all) : []), [all, e, at?.lat, at?.lon]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -162,13 +161,13 @@ export function PlaceEvents({ e }: { e: Entity }) {
       <div className="grid grid-cols-12 gap-1" role="group" aria-label={T("Events by month")}>
         {byMonth.map((n, m) => (
           <button key={m} onClick={() => setMonth(month === m ? null : m)} className={`flex h-16 flex-col items-center justify-end rounded-lg pb-1 ${month === m ? "bg-accent/20" : "hover:bg-panel-2"}`}
-                  aria-label={`${monthName(m, lang)}: ${n}`} aria-pressed={month === m}>
+                  aria-label={`${monthName(m)}: ${n}`} aria-pressed={month === m}>
             <span className="w-2.5 rounded-full bg-accent" style={{ height: `${(n / max) * 32}px`, opacity: n ? 1 : 0.15, minHeight: 3 }} />
-            <span className="text-[11px] capitalize text-muted">{monthName(m, lang).slice(0, 3)}</span>
+            <span className="text-[11px] capitalize text-muted">{monthName(m).slice(0, 3)}</span>
           </button>
         ))}
       </div>
-      {month != null && <p className="text-sm">{T("In {m}", { m: monthName(month, lang) })}: <b>{inMonth.length}</b></p>}
+      {month != null && <p className="text-sm">{T("In {m}", { m: monthName(month) })}: <b>{inMonth.length}</b></p>}
       {upcoming.length > 0 && <div><p className="mb-1.5 text-[11px] uppercase tracking-[0.14em] text-muted">{T("Upcoming")}</p><ul className="grid gap-2 md:grid-cols-2">{upcoming.slice(0, 8).map((x) => <EventCard key={x.id} ev={x} />)}</ul></div>}
       {recurring.length > 0 && <div><p className="mb-1.5 text-[11px] uppercase tracking-[0.14em] text-muted">{T("Every year")}</p><ul className="grid gap-2 md:grid-cols-2">{recurring.slice(0, 10).map((x) => <EventCard key={x.id} ev={x} />)}</ul></div>}
       {gone.length > 0 && (

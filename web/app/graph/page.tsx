@@ -1,5 +1,6 @@
 "use client";
 
+import Waiting from "@/components/Waiting";
 import { useT } from "@/lib/i18n";
 
 import dynamic from "next/dynamic";
@@ -7,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { detailHref } from "@/components/RecCard";
 import type { FilmData } from "@/lib/data";
-import { entitiesOf, entityLabel } from "@/lib/engine/score";
+import { entitiesOf, type EntityId, entityLabel } from "@/lib/engine/score";
 import { useFilms, useQueryParam } from "@/lib/hooks";
 import { type Feedback, useStore } from "@/lib/store";
 
@@ -20,6 +21,9 @@ const COLOR: Record<string, string> = {
   title: "#f3efe7", director: "#f2a93b", writer: "#f2a93b", creator: "#f2a93b", cast: "#ffb86b", composer: "#ffb86b",
   saga: "#ff5d8f", award: "#ffd166", source: "#3ddc97", influence: "#3ddc97", location: "#4cc9f0", subject: "#b892ff",
 };
+
+/** People are plain numbers in the engine; the drawing wants text ids. */
+const nodeId = (e: EntityId) => (typeof e === "number" ? `p:${e}` : e);
 
 /** Built in the browser from the catalogue: your liked titles + every person / saga / award / source
  * shared by at least two of them, or the neighbourhood of one title. */
@@ -36,13 +40,14 @@ function buildGraph(d: FilmData, feedback: Record<string, Feedback>, center: str
     addTitle(row, true);
     const all = entitiesOf(d.films[row]);
     const ents = all.filter(([rel]) => rel !== "cast").concat(all.filter(([r]) => r === "cast").slice(0, 4));
-    for (const [rel, ent] of ents) {
-      nodes.set(ent, { id: ent, label: entityLabel(d, ent), type: rel });
+    for (const [rel, link] of ents) {
+      const ent = nodeId(link);
+      nodes.set(ent, { id: ent, label: entityLabel(d, link), type: rel });
       links.push({ source: center, target: ent });
       let n = 0;
       for (let i = 0; i < d.films.length && n < 4; i++) {
         if (i === row) continue;
-        if (entitiesOf(d.films[i]).some(([, e2]) => e2 === ent)) {
+        if (entitiesOf(d.films[i]).some(([, e2]) => e2 === link)) {
           addTitle(i, ["loved", "liked"].includes(feedback[d.entities[i].key]?.action ?? ""));
           links.push({ source: d.entities[i].key, target: ent });
           n++;
@@ -52,7 +57,7 @@ function buildGraph(d: FilmData, feedback: Record<string, Feedback>, center: str
     return { nodes: [...nodes.values()], links };
   }
   const liked = Object.values(feedback).filter((f) => f.domain === "films" && (f.action === "loved" || f.action === "liked")).slice(-60);
-  const count = new Map<string, { rel: string; titles: string[] }>();
+  const count = new Map<EntityId, { rel: string; titles: string[] }>();
   for (const f of liked) {
     const row = d.index.get(f.key);
     if (row == null) continue;
@@ -62,9 +67,10 @@ function buildGraph(d: FilmData, feedback: Record<string, Feedback>, center: str
       count.set(ent, c);
     }
   }
-  for (const [ent, { rel, titles }] of count) {
+  for (const [link, { rel, titles }] of count) {
     if (titles.length < 2) continue;
-    nodes.set(ent, { id: ent, label: entityLabel(d, ent), type: rel });
+    const ent = nodeId(link);
+    nodes.set(ent, { id: ent, label: entityLabel(d, link), type: rel });
     for (const t of titles) {
       addTitle(d.index.get(t)!, true);
       links.push({ source: t, target: ent });
@@ -75,7 +81,8 @@ function buildGraph(d: FilmData, feedback: Record<string, Feedback>, center: str
 
 export default function GraphPage() {
   const T = useT();
-  const films = useFilms().data;
+  const load = useFilms();
+  const films = load.data;
   const feedback = useStore((s) => s.feedback);
   const [center, setCenter] = useQueryParam("k");
   const router = useRouter();
@@ -108,6 +115,7 @@ export default function GraphPage() {
         {center && <button className="text-sm text-muted hover:text-ink" onClick={() => setCenter(null)}>{T("← my taste graph")}</button>}
       </header>
       <div ref={wrap} className="card relative overflow-hidden">
+        {load.error && !films && <Waiting load={load} />}
         {graph && !graph.nodes.length && <p className="p-6 text-sm text-muted">{T("Like a few films that share people or a saga, and the graph will draw itself.")}</p>}
         {graph && graph.nodes.length > 0 && (
           <ForceGraph2D
