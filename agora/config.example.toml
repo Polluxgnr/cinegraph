@@ -4,6 +4,11 @@
 # its key is set, its local server is running, or its command is installed.
 default_model = "auto"
 
+# ---------------------------------------------------------------- server
+# To ask from your phone: this PC's Tailscale name, then `tailscale serve --bg http://127.0.0.1:8765`.
+[server]
+hosts = []                           # ["my-pc.my-network.ts.net"]
+
 # ---------------------------------------------------------------- models
 # provider = "openai"    -> any OpenAI-compatible endpoint (local or hosted)
 # provider = "anthropic" -> Claude through the official SDK

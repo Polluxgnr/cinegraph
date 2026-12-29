@@ -30,6 +30,12 @@ def reload_config() -> dict[str, Any]:
     return load_config()
 
 
+def extra_hosts() -> list[str]:
+    """Other names this PC answers to ([server] hosts), whole names only: a wildcard would let any website in."""
+    hosts = load_config().get("server", {}).get("hosts", [])
+    return [h.strip().lower() for h in hosts if isinstance(h, str) and h.strip() and "*" not in h]
+
+
 def source_config(name: str) -> dict[str, Any]:
     return load_config()["sources"].get(name, {})
 

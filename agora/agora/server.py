@@ -1,4 +1,5 @@
-"""Local web server: the interface plus a small JSON API. Listens on 127.0.0.1 only."""
+"""Local web server: the interface plus a small JSON API. Listens on 127.0.0.1 only; Tailscale may hand it requests
+from your other devices."""
 from __future__ import annotations
 
 import json
@@ -13,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from . import prompts
-from .config import load_config, read_profile, reload_config, write_profile
+from .config import extra_hosts, load_config, read_profile, reload_config, write_profile
 from .llm import NO_MODEL, get_llm, LLMError, pick_model
 from .models import SearchRequest
 from .pipeline import clarify, run_search
@@ -33,7 +34,8 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="agora", lifespan=lifespan)
 # Only this PC may talk to it by name: a website whose domain is re-pointed at 127.0.0.1 ("DNS rebinding") would
 # otherwise reach the API as if it were the page itself and run searches or rewrite your profile.
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]"])
+# config.toml names the others: this PC as Tailscale calls it, so the phone can ask too.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "[::1]", *extra_hosts()])
 
 # CineGraph (your taste app on GitHub Pages) may ask questions from the browser; nothing else may.
 # Chrome asks public pages for permission before they reach 127.0.0.1 ("local network access"), and the
@@ -47,7 +49,7 @@ async def cors(request, call_next):
 
     origin = request.headers.get("origin")
     ok = origin in ALLOWED_ORIGINS
-    if origin and not ok and request.method not in ("GET", "HEAD", "OPTIONS") and origin != f"http://{request.headers.get('host')}":
+    if origin and not ok and request.method not in ("GET", "HEAD", "OPTIONS") and origin not in {f"{s}://{request.headers.get('host')}" for s in ("http", "https")}:
         # without this header check any website could still send a form: it can't read the answer, but the work would run
         return JSONResponse({"error": "This page may not use Agora"}, status_code=403)
     if request.method == "OPTIONS" and ok:
