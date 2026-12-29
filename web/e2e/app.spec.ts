@@ -131,6 +131,14 @@ test.describe("French browser", () => {
     }
     expect(errors).toEqual([]);
   });
+  test("each page keeps a title of its own", async ({ page }) => {
+    for (const [path, title] of [["/settings/", "Réglages"], ["/events/", "Événements et festivals"], ["/item/?k=films%3A3472", "Interstellar"]]) {
+      await page.goto(path);
+      await expect(page.locator("h1").first()).toBeVisible();
+      await page.waitForTimeout(2000); // the framework used to write its own back a moment later
+      await expect(page).toHaveTitle(`${title} · CineGraph`);
+    }
+  });
 });
 
 test("poster wall: tap what you've seen, then rate only those", async ({ page }) => {

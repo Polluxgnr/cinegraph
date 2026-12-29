@@ -35,7 +35,7 @@ export function moreTabs(space: string): NavLink[] {
   if (space === "films") return [{ href: "/people/", label: "People I follow" }, taste, { href: "/graph/", label: "Taste graph" }];
   if (space === "music") return [taste, { href: "/playlists/", label: "Playlists" }, { href: "/add/", label: "+ Add" }];
   if (space === "recipes") return [{ href: "/my-recipes/", label: "My recipes" }, taste, { href: "/add/", label: "+ Add" }];
-  if (space === "places") return [taste, { href: "/map/", label: "My map" }, { href: "/events/", label: "Events" }, { href: "/trips/", label: "Trips" }, { href: "/add/", label: "+ Add" }];
+  if (space === "places") return [taste, { href: "/map/", label: "My map" }, { href: "/events/", label: "Events & festivals" }, { href: "/trips/", label: "Trips" }, { href: "/add/", label: "+ Add" }];
   return [taste, { href: "/add/", label: "+ Add" }];
 }
 
@@ -75,7 +75,7 @@ export default function Nav() {
   const onSports = path.startsWith("/sports");
   const cfg = onSports ? SPORTS_SPACE : DOMAIN[space] ?? DOMAINS[0];
   const moreActive = [...moreTabs(space), ...GLOBAL].some((t) => active(t.href));
-  const here = [...mainTabs(space), ...moreTabs(space), ...GLOBAL, { href: "/compare/", label: "Compare" }, { href: "/sports/", label: "Sports" }].find((t) => t.href !== "/" && active(t.href));
+  const here = [...mainTabs(space), ...moreTabs(space), ...DOMAINS.flatMap((d) => moreTabs(d.name)), ...GLOBAL, { href: "/compare/", label: "Compare" }, { href: "/sports/", label: "Sports" }].find((t) => t.href !== "/" && active(t.href));
   useTitle(/^\/(item|person)/.test(path) ? undefined : here ? tr(here.label.replace(/^\+ /, "")) : ""); // those two carry a name of their own
   const profiles = useProfiles();
   const me = profiles.list.find((p) => p.id === profiles.active) ?? profiles.list[0];
