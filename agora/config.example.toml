@@ -8,6 +8,8 @@ default_model = "auto"
 # To ask from your phone: this PC's Tailscale name, then `tailscale serve --bg http://127.0.0.1:8765`.
 [server]
 hosts = []                           # ["my-pc.my-network.ts.net"]
+secrets = ""                         # a file outside this folder with your keys, one NAME=value per line:
+                                     # CLAUDE_CODE_OAUTH_TOKEN, GEMINI_API_KEY, YOUTUBE_API_KEY...
 
 # ---------------------------------------------------------------- models
 # provider = "openai"    -> any OpenAI-compatible endpoint (local or hosted)
@@ -85,6 +87,7 @@ context_chars = 150000
 # ---------------------------------------------------------------- search
 [search]
 geocode = true                       # put places on the map via OpenStreetMap (free)
+keep_days = 7                        # the same question asked again within these days gets the kept answer
 
 # Per mode: how many search queries per source, results per query, results read in full,
 # and comments read per result.
@@ -120,21 +123,37 @@ max_upload_mb = 4096
 # Every source can take `enabled = false`.
 
 [sources.reddit]
-# Free key: https://www.reddit.com/prefs/apps -> create app -> type "script".
-# Or set REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET.
+# For an app key made before Reddit closed them to new personal projects. Without one, "Reddit (extracts)" reads what a
+# search engine shows of the threads. Or set REDDIT_CLIENT_ID / REDDIT_CLIENT_SECRET.
 client_id = ""
 client_secret = ""
 username = ""                        # your Reddit username, used in the User-Agent Reddit asks for
+
+[sources.youtube]
+api_key = ""                         # optional and free (YouTube Data API); or set YOUTUBE_API_KEY
+
+[sources.lemmy]
+server = "lemmy.world"
+
+[sources.mastodon]
+server = "mastodon.social"
+
+[sources.x_api]                      # X's paid API: off until you turn it on. Or set X_BEARER_TOKEN
+enabled = false
+token = ""
+monthly_usd = 1.0                    # it stops there until next month
+usd_per_post = 0.005                 # check the price on your X developer page
 
 [sources.web]
 region = ""                          # e.g. "fr-fr" or "us-en"; empty = default
 
 [sources.local]
-folder = "data/imports"              # exported chats (Discord exports, Telegram, notes...)
+folder = "data/imports"              # posts you sent here, your Instagram export, exported chats, notes
 
 # ---------------------------------------------------------------- browser
 # TikTok, Instagram, X, Google Maps and Reddit-without-a-key are read through a real
 # Chrome window logged in as you. Run `python -m agora login` once to sign in.
+# These sources are off until you tick them (or set `enabled = true` under [sources.tiktok] and so on).
 # Use secondary accounts: these sites can restrict accounts that read automatically.
 [browser]
 channel = "chrome"                   # your installed Chrome; "msedge" or "" (Playwright's Chromium) also work

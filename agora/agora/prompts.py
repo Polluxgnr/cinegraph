@@ -16,13 +16,16 @@ PLAN = """You plan searches across social platforms and the web to answer a ques
 people's experience, with facts as a baseline to compare against.
 
 Write search queries tuned to each platform:
-- reddit / reddit_browser / hackernews: natural phrases people use in titles ("anyone done X", "X tips", "X vs Y").
+- reddit / reddit_web / reddit_browser / lemmy / hackernews: natural phrases people use in titles ("anyone done X", "X tips", "X vs Y").
 - tiktok / instagram: 1-4 keywords like a hashtag or caption ("cliff jumping marseille", "calanques").
-- x: short keyword queries, may use quotes or OR.
+- x / x_api: short keyword queries, may use quotes or OR.
+- bluesky: 2-4 keywords, all of them must be in the post.
+- mastodon: one hashtag per query, without the # ("gravelbike"); give [] when no hashtag fits.
+- stackexchange: "<site>: <keywords>" with a site from its description; give [] when none covers the topic.
 - youtube: what a video title would say.
 - gmaps: "<kind of place> <area>" (only useful for physical places; give [] otherwise).
 - web: include at least one factual query (official rules, prices, schedules, documentation, news).
-- local: plain keywords.
+- local: plain keywords, names and places first (posts they liked or saved, chats, notes).
 Also search in the local language when the topic is tied to a place or community that speaks it
 (e.g. French for Marseille, Chinese for China rail). Mix broad and specific queries.
 

@@ -237,7 +237,7 @@ async function loadMeta() {
     if (!list.length) continue;
     html += `<h3>${GROUPS[g]}</h3>`;
     for (const s of list) {
-      const on = s.available && s.enabled && (chosen ? chosen.includes(s.name) : true);
+      const on = s.available && (chosen ? chosen.includes(s.name) : s.enabled);
       html += `<label class="src ${s.available ? "" : "off"}" title="${esc(s.reason || s.description)}">
         <input type="checkbox" value="${esc(s.name)}" ${on ? "checked" : ""} ${s.available ? "" : "disabled"}>
         <span>${esc(s.label)}<small>${esc(s.available ? s.description : s.reason)}</small></span></label>`;

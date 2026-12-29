@@ -2,6 +2,7 @@
 
 Drop files in data/imports/:
 - Discord exports in DiscordChatExporter's JSON format (any server or DM you can see)
+- Posts sent from CineGraph ("Send to Agora") and your Instagram export (`agora import instagram <zip>`)
 - Any JSON list of messages with "content"/"text" fields (Telegram, Slack exports...)
 - .txt / .md / .html files
 
@@ -9,6 +10,7 @@ Searching them never touches the network, so this is also where private material
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -24,7 +26,7 @@ class LocalImports(Source):
     name = "local"
     label = "My imports"
     group = "local"
-    description = "Exported Discord/Telegram chats and notes in data/imports"
+    description = "Posts you sent here, your Instagram likes and saves, exported chats and notes"
 
     _cache: dict[str, tuple[float, list[Document]]] = {}
 
@@ -43,6 +45,9 @@ class LocalImports(Source):
         return True, ""
 
     async def search(self, query, limit):
+        return await asyncio.to_thread(self._search, query, limit)
+
+    def _search(self, query: str, limit: int) -> list[Document]:
         q = terms(query)
         scored = []
         for path in self.files():
@@ -76,6 +81,11 @@ class LocalImports(Source):
                 msgs = [(m.get("timestamp", "")[:10], (m.get("author") or {}).get("name", ""), m.get("content", ""),
                          sum(r.get("count", 0) for r in m.get("reactions") or []))
                         for m in data["messages"] if m.get("content")]
+            elif isinstance(data, list) and any(isinstance(m, dict) and m.get("url") for m in data):  # posts, each with its link
+                return [Document(platform="local", url=str(m["url"]), title=str(m.get("title") or "")[:300],
+                                 text=clip(str(m.get("text") or ""), 20_000), author=str(m.get("author") or ""),
+                                 date=str(m.get("date") or "")[:10] or None, meta={"file": path.name})
+                        for m in data if isinstance(m, dict) and m.get("url")]
             elif isinstance(data, list):
                 where = path.stem
                 msgs = [(str(m.get("date") or m.get("timestamp") or "")[:10], str(m.get("author") or m.get("from") or ""),

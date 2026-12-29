@@ -23,13 +23,14 @@ class Source:
     label: str = ""         # shown in the interface
     group: str = "open"     # open | browser | local
     description: str = ""
+    on_by_default: bool = True
 
     def __init__(self) -> None:
         self.cfg: dict[str, Any] = source_config(self.name)
 
     @property
     def enabled(self) -> bool:
-        return bool(self.cfg.get("enabled", True))
+        return bool(self.cfg.get("enabled", self.on_by_default))
 
     def available(self) -> tuple[bool, str]:
         """(usable right now?, reason if not)."""

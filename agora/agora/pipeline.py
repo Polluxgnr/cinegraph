@@ -36,6 +36,8 @@ def _context_header(req: SearchRequest) -> str:
     profile = read_profile().strip()
     if profile:
         parts.append(f"About the person asking (their profile):\n{profile}")
+    if req.taste.strip():
+        parts.append(f"Their tastes, from their catalogue (use them only where they change the answer):\n{clip(req.taste, 1500)}")
     parts.append(f"Question: {req.question}")
     if req.answers:
         parts.append("Their answers to refining questions:\n" +
@@ -46,7 +48,7 @@ def _context_header(req: SearchRequest) -> str:
 # ---------------------------------------------------------------- 1. clarify
 
 async def clarify(question: str, model: str | None = None) -> dict[str, Any]:
-    llm = get_llm(model)
+    llm = await asyncio.to_thread(get_llm, model)
     req = SearchRequest(question=question)
     out = await llm.chat_json(prompts.CLARIFY, _context_header(req), max_tokens=1500)
     qs = [q for q in out.get("questions", []) if isinstance(q, dict) and q.get("q")][:4]
@@ -189,7 +191,7 @@ async def place_coordinates(places: list[dict], kept: list[Document]) -> None:
 
 async def run_search(req: SearchRequest) -> AsyncIterator[Event]:
     t0 = time.time()
-    llm = get_llm(req.model)
+    llm = await asyncio.to_thread(get_llm, req.model)  # finding a ready model may ask a local server or a command
     settings = mode_settings(req.mode)
     registry = all_sources()
     wanted = req.sources or [n for n, s in registry.items() if s.enabled]
@@ -259,7 +261,7 @@ async def run_search(req: SearchRequest) -> AsyncIterator[Event]:
 
     read_docs = rank(to_read, req.question)  # re-rank now that comments are in
     context, kept = build_context(read_docs, llm.context_chars)
-    yield {"type": "sources", "items": [dict(d.to_dict(), id=i + 1) for i, d in enumerate(kept)]}
+    yield {"type": "sources", "items": [dict(d.to_dict(), id=i + 1, label=registry[d.platform].label) for i, d in enumerate(kept)]}
 
     yield {"type": "status", "message": f"Reading {len(kept)} sources and writing the answer…"}
     system = prompts.SYNTHESIZE.replace("{format}", p["format"])
