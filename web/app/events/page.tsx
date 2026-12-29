@@ -47,7 +47,7 @@ export default function Events() {
       <div className="flex flex-wrap items-center gap-2">
         <select value={month ?? ""} onChange={(e) => setMonth(e.target.value || null)} className="chip bg-transparent text-sm capitalize" aria-label={T("Month")} data-testid="event-month">
           <option value="">{T("Any month")}</option>
-          {Array.from({ length: 12 }, (_, m) => <option key={m} value={m}>{monthName(m)}</option>)}
+          {Array.from({ length: 12 }, (_, m) => <option key={m} value={m}>{monthName(m, T.lang)}</option>)}
         </select>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T("Search an event or a city…")} aria-label={T("Search an event or a city…")} type="search"
                className="min-w-0 flex-1 rounded-xl border border-line bg-panel px-3 py-1.5 text-sm outline-none focus:border-accent" />

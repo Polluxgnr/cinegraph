@@ -14,7 +14,7 @@ export type Lang = "en" | "fr";
 /** Read once: asking the browser again for each of 24,000 titles took longer than parsing them. */
 let browser: Lang | undefined;
 export function browserLang(): Lang {
-  if (typeof navigator === "undefined") return "en";
+  if (typeof window === "undefined") return "en"; // pages are pre-rendered in English (Node has a navigator too: the build machine's language)
   return (browser ??= (navigator.languages?.[0] ?? navigator.language ?? "en").toLowerCase().startsWith("fr") ? "fr" : "en");
 }
 
@@ -61,7 +61,7 @@ export function tagName(tag: string, lang: Lang = currentLang()): string {
   }
   return countries.get(tag.toLowerCase()) ?? tag;
 }
-export const dateLocale = () => (currentLang() === "fr" ? "fr-FR" : "en-GB");
+export const dateLocale = (lang: Lang = currentLang()) => (lang === "fr" ? "fr-FR" : "en-GB");
 
 const noop = () => () => {};
 /** False while React hydrates the pre-rendered (English) HTML, true right after. */
