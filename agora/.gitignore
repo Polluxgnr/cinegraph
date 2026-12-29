@@ -1,6 +1,9 @@
 config.toml
 profile.md
 data/browser-profile/
+data/history/
+data/agora.log
+data/x-spend.json
 data/imports/*
 !data/imports/.gitkeep
 __pycache__/
