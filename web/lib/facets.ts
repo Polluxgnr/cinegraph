@@ -140,13 +140,13 @@ export const ENGINES: [string, RegExp][] = [
   ["Electric", /electric/i],
   ["Hybrid", /hybrid/i],
   ["Rotary", /rotor|wankel|rotary/i],
-  ["V12+", /\b(V12|W16|V16)\b/i],
+  ["V12+", /\b(V12|W12|W16|V16)\b/i],
   ["V10", /\bV10\b/i],
   ["V8", /\bV8\b/i],
   ["V6", /\bV6\b/i],
   ["Flat-6", /flat-6|boxer/i],
   ["Inline-6", /inline-6|straight-6/i],
-  ["4 cylinders or less", /inline-4|inline-5|twin-cylinder|flat-4|inline-3/i],
+  ["4 cylinders or less", /inline-4|inline-5|(twin|two|single)-cylinder|flat-(2|4)|inline-(2|3)/i],
 ];
 /** Engine families of a car (a hybrid V12 is both "Hybrid" and "V12+"). */
 export const engineOf = (e: Entity): string[] => {
@@ -155,24 +155,41 @@ export const engineOf = (e: Entity): string[] => {
 };
 
 export const POWER: [string, number, number][] = [["< 300 hp", 0, 300], ["300–500 hp", 300, 500], ["500–700 hp", 500, 700], ["700–1,000 hp", 700, 1000], ["1,000 hp +", 1000, 1e9]];
-export const hpOf = (e: Entity) => num(e, "hp");
-export const seatsOf = (e: Entity) => num(e, "seats");
 export const driveOf = (e: Entity) => (e.item?.meta?.drive as string | undefined) ?? undefined;
 
-/** The spec line shown on a car's card and page. */
+/** The figures shown on a vehicle's page. A model with several versions has a range: "90–320 hp". */
 export function carSpecs(e: Entity): [string, string][] {
   const m = e.item?.meta ?? {};
   const out: [string, string][] = [];
-  if (m.engine) out.push(["Engine", `${m.engine}${m.litres ? ` · ${m.litres} L` : ""}`]);
-  if (m.hp) out.push(["Power", `${m.hp} ${t("hp")}${m.nm ? ` · ${m.nm} Nm` : ""}`]);
-  if (m.zero100) out.push(["0–100 km/h", `${m.zero100} s`]);
-  if (m.vmax) out.push(["Top speed", `${m.vmax} km/h`]);
-  if (m.kg) out.push(["Weight", `${Number(m.kg).toLocaleString(dateLocale())} kg`]);
-  if (m.kg && m.hp) out.push(["Power-to-weight", `${Math.round((Number(m.hp) / Number(m.kg)) * 1000)} ${t("hp/t")}`]);
+  const n = (k: string) => num(e, k)?.toLocaleString(dateLocale());
+  const span = (k: string) => { const [a, v, b] = [n(`${k}_min`), n(k), n(`${k}_max`)]; return [a, v, b].filter((x, i, all) => x && all.indexOf(x) === i).join("–"); };
+  if (m.type) out.push(["Type", tagName(String(m.type))]);
+  if (m.engine) out.push(["Engine", `${m.engine}${m.litres ? ` · ${n("litres")} L` : ""}`]);
+  if (m.hp) out.push(["Power", `${span("hp")} ${t("hp")}${m.nm ? ` · ${n("nm")} Nm` : ""}`]);
+  if (m.watts || m.peak) out.push(["Motor", [m.watts && `${n("watts")} W`, m.peak && t("{n} W peak", { n: n("peak")! })].filter(Boolean).join(" · ")]);
+  if (m.range) out.push(["Range", t("up to {n} km", { n: n("range")! })]);
+  if (m.wh) out.push(["Battery", `${n("wh")} Wh`]);
+  if (m.zero100) out.push(["0–100 km/h", `${n("zero100")} s`]);
+  if (m.vmax) out.push(["Top speed", `${n("vmax")} km/h`]);
+  if (m.kg) out.push(["Weight", `${span("kg")} kg`]);
+  // one version's power against one version's weight, or nothing
+  if (m.kg && m.hp && !m.hp_min && !m.kg_max) out.push(["Power-to-weight", `${Math.round((Number(m.hp) / Number(m.kg)) * 1000)} ${t("hp/t")}`]);
   if (m.seats) out.push(["Seats", String(m.seats)]);
-  if (m.span) out.push(["Wingspan", `${m.span} m`]);
-  if (m.length) out.push(["Overall length", `${m.length} m`]);
+  if (m.span) out.push(["Wingspan", `${n("span")} m`]);
+  if (m.length) out.push(["Overall length", `${n("length")} m`]);
   if (m.drive) out.push(["Drive", `${tagName(String(m.drive))}${m.gearbox ? ` · ${m.gearbox}` : ""}`]);
   if (m.body) out.push(["Body", tagName(String(m.body))]);
   return out;
+}
+
+export interface Generation { name: string; years?: string; hp?: number; hp_min?: number; kg?: number }
+export const generationsOf = (e: Entity): Generation[] => (Array.isArray(e.item?.meta?.generations) ? (e.item.meta.generations as Generation[]).filter((g) => typeof g?.name === "string") : []);
+
+/** Where a vehicle's figures come from, to say so under them. */
+export function specSource(e: Entity): string {
+  const m = e.item?.meta ?? {};
+  const of = typeof m.specs_of === "string" ? `${t("Figures of the {version}.", { version: m.specs_of })} ` : "";
+  if (m.checked) return `${of}${t("Read on the linked page in {date}; prices move.", { date: new Date(`${m.checked}-01T12:00`).toLocaleDateString(dateLocale(), { month: "long", year: "numeric" }) })}`;
+  if (m.specs_from === "Wikipedia") return `${of}${t("Figures from Wikipedia, all versions together when a range is shown.")}`;
+  return `${of}${t("Approximate figures from the manufacturer, rounded.")}`;
 }

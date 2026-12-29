@@ -717,6 +717,7 @@ test.describe("garage families", () => {
       });
       Object.assign(items[1], { title: "Ducati Monster", subtitle: "Ducati · 1993" });
       items[1].meta = { ...items[1].meta, maker: "Ducati", aliases: ["Il Mostro"], hp: 99 };
+      items[6].meta = { ...items[6].meta, hp: 200 }; // one motorbike in the top range, so the menu offers it
       await route.fulfill({ json: items });
     });
   });
@@ -732,10 +733,26 @@ test.describe("garage families", () => {
     await expect(page.getByTestId("spec-span")).toHaveCount(0); // wingspan is for aircraft
     await page.getByRole("searchbox").fill("mostro");
     await expect(page.locator("main article").first()).toContainText("Ducati Monster");
-    await page.getByTestId("spec-hp").getByRole("button", { name: "50–100 hp" }).click();
+    await page.getByTestId("spec-hp").selectOption("50–100 hp");
     await expect(page.locator("main article").first()).toContainText("Ducati Monster");
-    await page.getByTestId("spec-hp").getByRole("button", { name: "150 hp +" }).click();
+    await page.getByTestId("spec-hp").selectOption("150 hp +");
     await expect(page.getByText("Nothing matches these filters.")).toBeVisible();
+  });
+
+  test("search: opens on car models, with the best ones by figure, and finds every family by name", async ({ page }) => {
+    await open(page, "/discover/?d=cars");
+    await expect(page.locator("h1")).toHaveText("Cars");
+    const power = page.getByTestId("best-hp");
+    await expect(power).toContainText("Most powerful");
+    const figures = (await power.locator("p.text-accent").allTextContents()).map((x) => Number(x.replace(/[^\d.]/g, "")));
+    expect(figures.length).toBeGreaterThan(5);
+    expect(figures).toEqual([...figures].sort((a, b) => b - a));
+    await power.getByRole("button", { name: "See all" }).click();
+    await expect(page.getByTestId("best-hp")).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Sort" })).toHaveValue("best:hp");
+    await page.getByRole("searchbox").fill("mostro"); // a motorbike, looked for from the cars
+    await expect(page.locator("main article").first()).toContainText("Ducati Monster");
+    await expect(page.locator("h1")).toHaveText("Search");
   });
 
   test("home: one chip per family leads to its search", async ({ page }) => {

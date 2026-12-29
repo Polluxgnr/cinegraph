@@ -1,7 +1,7 @@
 import { effortOf, formatMinutes, timeOf } from "./recipe";
 import type { Entity } from "./types";
 import { compact, fmtPrice, priceOf, shopPrice } from "./format";
-import { currentLang, t } from "./i18n";
+import { currentLang, dateLocale, t, tagName } from "./i18n";
 /** Same normalisation as backend/cinegraph/textnorm.py, so matching behaves identically. */
 const ARTICLES = ["the ", "a ", "an ", "le ", "la ", "les ", "l ", "un ", "une ", "el ", "il ", "lo ", "der ", "die ", "das "];
 const ROMAN: [string, string][] = [[" ii", " 2"], [" iii", " 3"], [" iv", " 4"], [" v", " 5"]];
@@ -56,6 +56,9 @@ export function itemFacts(e: { domain: string; item?: { meta?: Record<string, un
   if (num(m.comments)) out.push(`${compact(num(m.comments))} 💬`);
   if (typeof m.engine === "string") out.push(m.engine.replace(/ (petrol|diesel)$/i, ""));
   if (num(m.hp)) out.push(t("{n} hp", { n: num(m.hp) }));
+  if (m.family === "bike" && typeof m.type === "string") out.push(tagName(m.type));
+  if (num(m.range)) out.push(`${num(m.range)} km`);
+  if (num(m.kg) && (m.family === "bike" || m.family === "escooter")) out.push(`${num(m.kg).toLocaleString(dateLocale())} kg`);
   if (e.domain === "recipes" && Array.isArray(m.ingredients)) {
     const r = e as unknown as Entity;
     const minutes = timeOf(r);

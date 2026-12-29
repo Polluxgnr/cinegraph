@@ -3,15 +3,18 @@
  * Family ids match the backend's FAMILIES (backend/cinegraph/domains/wikidata_domains.py); items exported before
  * families existed are cars.
  */
+import { driveOf, engineOf, ENGINES, POWER } from "./facets";
+import { dateLocale, t } from "./i18n";
 import type { Entity } from "./types";
 
-export type Family = "car" | "moto" | "bike" | "scooter" | "skate" | "surf" | "snow" | "air" | "boat" | "utility";
+export type Family = "car" | "moto" | "bike" | "escooter" | "scooter" | "skate" | "surf" | "snow" | "air" | "boat" | "utility";
 
 /** Every family in the order the app shows them. */
 export const FAMILIES: { id: Family; label: string; icon: string }[] = [
   { id: "car", label: "Cars", icon: "🏎️" },
   { id: "moto", label: "Motorbikes", icon: "🏍️" },
   { id: "bike", label: "Bicycles", icon: "🚲" },
+  { id: "escooter", label: "E-scooters", icon: "🛴" },
   { id: "scooter", label: "Scooters", icon: "🛵" },
   { id: "skate", label: "Skate & roller", icon: "🛹" },
   { id: "surf", label: "Surf", icon: "🏄" },
@@ -29,13 +32,22 @@ export const familyOf = (e: Entity): Family => {
 };
 export const familyInfo = (f: Family) => FAMILIES.find((x) => x.id === f)!;
 
-/** "model" (a Ducati Monster), "type" (a gravel bike) or "maker" (Canyon). */
-export type Kind = "model" | "type" | "maker";
-export const KINDS: [Kind, string][] = [["model", "Models"], ["type", "Kinds"], ["maker", "Makers"]];
+/** "model" (a Ducati Monster), "type" (a gravel bike), "maker" (Canyon) or "ship" (a class of warships or liners). */
+export type Kind = "model" | "type" | "maker" | "ship";
+export const KINDS: [Kind, string][] = [["model", "Models"], ["type", "Kinds"], ["maker", "Makers"], ["ship", "Ships"]];
 export const kindOf = (e: Entity): Kind => {
   const k = e.item?.meta?.kind;
-  return k === "type" || k === "maker" ? k : "model";
+  return k === "type" || k === "maker" || k === "ship" ? k : "model";
 };
+
+/** How many of each kind a family (or the whole garage) holds. */
+export function kindCounts(entities: Entity[], family: Family | null): Map<Kind, number> {
+  const out = new Map<Kind, number>();
+  for (const e of entities) if (!family || familyOf(e) === family) out.set(kindOf(e), (out.get(kindOf(e)) ?? 0) + 1);
+  return new Map(KINDS.filter(([k]) => out.has(k)).map(([k]) => [k, out.get(k)!]));
+}
+/** What a family opens on: its models, unless it has next to none (surfboards are known by kind). */
+export const mainKind = (counts: Map<Kind, number>): Kind | null => ((counts.get("model") ?? 0) >= 4 ? "model" : null);
 
 export const specOf = (e: Entity, k: string): number | undefined => {
   const v = e.item?.meta?.[k];
@@ -63,45 +75,110 @@ export function garageNames(e: Entity): string {
   return [e.title, typeof m.fr === "string" ? m.fr : "", ...aliases].join(" ");
 }
 
-/** One family-specific filter: a spec and the ranges people think in. */
-export type SpecFilter = { key: string; label: string; ranges: [string, number, number][] };
+/** One filter of a family: what it is called, its choices, and which vehicles a choice keeps. */
+export type SpecFilter = { key: string; label: string; options: string[]; keeps: (e: Entity, option: string) => boolean };
+type Range = [string, number, number];
+
+/** A filter on a figure. A model sold from 90 to 320 hp belongs to every range it crosses; an unknown figure to none. */
+const ranged = (key: string, label: string, ranges: Range[]): SpecFilter => ({
+  key, label, options: ranges.map(([n]) => n),
+  keeps: (e, option) => {
+    const r = ranges.find(([n]) => n === option);
+    const v = specOf(e, key);
+    return !!r && v != null && (specOf(e, `${key}_max`) ?? v) >= r[1] && (specOf(e, `${key}_min`) ?? v) < r[2];
+  },
+});
+const price = (...ranges: Range[]) => ranged("price", "Price", ranges);
+
+const BIKES: [string, RegExp][] = [
+  ["Road", /\b(road|racing|triathlon|time trial)\b/i], ["Gravel & cyclo-cross", /\b(gravel|cyclo-cross)\b/i], ["Mountain", /\bmountain\b/i],
+  ["City & touring", /\b(city|touring|utility)\b/i], ["Cargo & folding", /\b(cargo|folding|freight)\b/i], ["Electric", /\b(electric|pedelec)\b/i], ["BMX & dirt", /\b(bmx|dirt)\b/i],
+];
+const bikeText = (e: Entity) => [e.item?.meta?.type ?? "", ...(e.item?.meta?.type ? [] : [e.title, ...e.tags])].join(" ");
 
 export const SPEC_FILTERS: Record<Family, SpecFilter[]> = {
-  car: [], // cars keep their own engine / power / seats / drive chips
-  moto: [
-    { key: "hp", label: "Power", ranges: [["< 50 hp", 0, 50], ["50–100 hp", 50, 100], ["100–150 hp", 100, 150], ["150 hp +", 150, 1e9]] },
-    { key: "kg", label: "Weight", ranges: [["< 150 kg", 0, 150], ["150–200 kg", 150, 200], ["200 kg +", 200, 1e9]] },
-    { key: "vmax", label: "Top speed", ranges: [["< 150 km/h", 0, 150], ["150–250 km/h", 150, 250], ["250 km/h +", 250, 1e9]] },
+  car: [
+    price(["< €15,000", 0, 15000], ["€15,000–40,000", 15000, 40000], ["€40,000–100,000", 40000, 1e5], ["€100,000–300,000", 1e5, 3e5], ["€300,000 +", 3e5, 1e12]),
+    ranged("hp", "Power", POWER),
+    { key: "engine", label: "Engine", options: ENGINES.map(([n]) => n), keeps: (e, o) => engineOf(e).includes(o) },
+    { key: "drive", label: "Drive", options: ["RWD", "AWD", "4WD", "FWD"], keeps: (e, o) => (driveOf(e) ?? "").includes(o) },
+    ranged("seats", "Seats", [["2 +", 2, 1e9], ["4 +", 4, 1e9], ["5 +", 5, 1e9]]),
   ],
-  bike: [{ key: "kg", label: "Weight", ranges: [["< 10 kg", 0, 10], ["10–15 kg", 10, 15], ["15 kg +", 15, 1e9]] }],
+  moto: [
+    ranged("hp", "Power", [["< 50 hp", 0, 50], ["50–100 hp", 50, 100], ["100–150 hp", 100, 150], ["150 hp +", 150, 1e9]]),
+    ranged("kg", "Weight", [["< 150 kg", 0, 150], ["150–200 kg", 150, 200], ["200 kg +", 200, 1e9]]),
+    ranged("vmax", "Top speed", [["< 150 km/h", 0, 150], ["150–250 km/h", 150, 250], ["250 km/h +", 250, 1e9]]),
+  ],
+  bike: [
+    { key: "type", label: "Type", options: BIKES.map(([n]) => n), keeps: (e, o) => !!BIKES.find(([n]) => n === o)?.[1].test(bikeText(e)) },
+    price(["< €1,000", 0, 1000], ["€1,000–2,500", 1000, 2500], ["€2,500–5,000", 2500, 5000], ["€5,000 +", 5000, 1e9]),
+    ranged("kg", "Weight", [["< 10 kg", 0, 10], ["10–15 kg", 10, 15], ["15 kg +", 15, 1e9]]),
+  ],
+  escooter: [
+    price(["< €400", 0, 400], ["€400–600", 400, 600], ["€600 +", 600, 1e9]),
+    ranged("range", "Range", [["< 40 km", 0, 40], ["40–60 km", 40, 60], ["60 km +", 60, 1e9]]),
+    ranged("kg", "Weight", [["< 18 kg", 0, 18], ["18–25 kg", 18, 25], ["25 kg +", 25, 1e9]]),
+    ranged("vmax", "Top speed", [["≤ 25 km/h", 0, 26], ["26 km/h +", 26, 1e9]]),
+  ],
   scooter: [
-    { key: "hp", label: "Power", ranges: [["< 5 hp", 0, 5], ["5–15 hp", 5, 15], ["15 hp +", 15, 1e9]] },
-    { key: "vmax", label: "Top speed", ranges: [["≤ 25 km/h", 0, 26], ["25–50 km/h", 26, 51], ["50 km/h +", 51, 1e9]] },
+    ranged("hp", "Power", [["< 5 hp", 0, 5], ["5–15 hp", 5, 15], ["15 hp +", 15, 1e9]]),
+    ranged("vmax", "Top speed", [["≤ 25 km/h", 0, 26], ["25–50 km/h", 26, 51], ["50 km/h +", 51, 1e9]]),
   ],
   skate: [],
-  surf: [{ key: "length", label: "Overall length", ranges: [["< 2 m", 0, 2], ["2–3 m", 2, 3], ["3 m +", 3, 1e9]] }],
+  surf: [ranged("length", "Overall length", [["< 2 m", 0, 2], ["2–3 m", 2, 3], ["3 m +", 3, 1e9]])],
   snow: [],
   air: [
-    { key: "seats", label: "Seats", ranges: [["1–4", 1, 5], ["5–20", 5, 21], ["21–150", 21, 151], ["150 +", 151, 1e9]] },
-    { key: "vmax", label: "Top speed", ranges: [["< 300 km/h", 0, 300], ["300–900 km/h", 300, 900], ["900 km/h +", 900, 1e9]] },
-    { key: "span", label: "Wingspan", ranges: [["< 15 m", 0, 15], ["15–40 m", 15, 40], ["40 m +", 40, 1e9]] },
-    { key: "hp", label: "Power", ranges: [["< 300 hp", 0, 300], ["300 hp +", 300, 1e9]] },
+    ranged("seats", "Seats", [["1–4", 1, 5], ["5–20", 5, 21], ["21–150", 21, 151], ["150 +", 151, 1e9]]),
+    ranged("vmax", "Top speed", [["< 300 km/h", 0, 300], ["300–900 km/h", 300, 900], ["900 km/h +", 900, 1e9]]),
+    ranged("span", "Wingspan", [["< 15 m", 0, 15], ["15–40 m", 15, 40], ["40 m +", 40, 1e9]]),
+    ranged("hp", "Power", [["< 300 hp", 0, 300], ["300 hp +", 300, 1e9]]),
   ],
   boat: [
-    { key: "length", label: "Overall length", ranges: [["< 5 m", 0, 5], ["5–15 m", 5, 15], ["15–100 m", 15, 100], ["100 m +", 100, 1e9]] },
-    { key: "kg", label: "Weight", ranges: [["< 1 t", 0, 1000], ["1–100 t", 1000, 1e5], ["100 t +", 1e5, 1e12]] },
+    ranged("length", "Overall length", [["< 5 m", 0, 5], ["5–15 m", 5, 15], ["15–100 m", 15, 100], ["100 m +", 100, 1e9]]),
+    ranged("kg", "Weight", [["< 1 t", 0, 1000], ["1–100 t", 1000, 1e5], ["100 t +", 1e5, 1e12]]),
   ],
   utility: [
-    { key: "hp", label: "Power", ranges: [["< 150 hp", 0, 150], ["150–400 hp", 150, 400], ["400 hp +", 400, 1e9]] },
-    { key: "kg", label: "Weight", ranges: [["< 3.5 t", 0, 3500], ["3.5–12 t", 3500, 12000], ["12 t +", 12000, 1e9]] },
+    ranged("hp", "Power", [["< 150 hp", 0, 150], ["150–400 hp", 150, 400], ["400 hp +", 400, 1e9]]),
+    ranged("kg", "Weight", [["< 3.5 t", 0, 3500], ["3.5–12 t", 3500, 12000], ["12 t +", 12000, 1e9]]),
   ],
 };
 
-/** True when e's spec falls in the named range of that filter (unknown specs never match). */
-export function inRange(e: Entity, f: SpecFilter, range: string): boolean {
-  const r = f.ranges.find(([n]) => n === range);
-  const v = specOf(e, f.key);
-  return !!r && v != null && v >= r[1] && v < r[2];
+/** The best of a family by one figure: a row on its page, and a way to sort it. */
+export interface Order { id: string; label: string; better: "high" | "low"; value: (e: Entity) => number | undefined; show: (v: number) => string }
+const order = (key: string, label: string, better: Order["better"], show: Order["show"]): Order => ({ id: key, label, better, value: (e) => specOf(e, key), show });
+const figure = (v: number) => v.toLocaleString(dateLocale(), { maximumFractionDigits: 1 });
+const hp = (v: number) => t("{n} hp", { n: figure(v) });
+const unit = (u: string) => (v: number) => `${figure(v)} ${u}`;
+const POWERFUL = order("hp", "Most powerful", "high", hp);
+const FASTEST = order("vmax", "Fastest", "high", unit("km/h"));
+const LIGHTEST = order("kg", "Lightest", "low", unit("kg"));
+
+export const ORDERS: Record<Family, Order[]> = {
+  car: [POWERFUL, FASTEST, LIGHTEST],
+  moto: [POWERFUL, FASTEST, LIGHTEST],
+  bike: [LIGHTEST],
+  escooter: [
+    order("range", "Longest range", "high", unit("km")),
+    LIGHTEST,
+    { id: "range-price", label: "Most range for the price", better: "high", value: (e) => { const [km, eur] = [specOf(e, "range"), specOf(e, "price")]; return km && eur ? (km / eur) * 100 : undefined; }, show: (v) => t("{n} km per €100", { n: figure(v) }) },
+    order("peak", "Most powerful motor", "high", unit("W")),
+  ],
+  scooter: [POWERFUL, FASTEST],
+  skate: [],
+  surf: [],
+  snow: [],
+  air: [FASTEST, order("seats", "Most seats", "high", (v) => t("{n} seats", { n: figure(v) })), order("span", "Widest wingspan", "high", unit("m"))],
+  boat: [order("length", "Longest", "high", unit("m"))],
+  utility: [POWERFUL],
+};
+const ORDER = new Map(Object.values(ORDERS).flat().map((o) => [o.id, o]));
+export const orderBy = (id: string): Order | undefined => ORDER.get(id);
+
+/** The first n of an order, best first (those whose figure is unknown stay out). */
+export function topOf(entities: Entity[], o: Order, n: number): { e: Entity; v: number }[] {
+  const sign = o.better === "high" ? -1 : 1;
+  return entities.flatMap((e) => { const v = o.value(e); return v == null ? [] : [{ e, v }]; })
+    .sort((a, b) => sign * (a.v - b.v) || b.e.pop - a.e.pop).slice(0, n);
 }
 
 /** Items per family, for the chips (families with nothing are left out). */

@@ -2,6 +2,7 @@
 import type { DomainData } from "./data";
 import { blocked, context, recommend, type Rec, scoreOne } from "./engine/recommend";
 import { videoScore } from "./facets";
+import { orderBy } from "./garage";
 import { timeOf } from "./recipe";
 import { euros } from "./format";
 import { holds, relevance, searchText } from "./search";
@@ -9,7 +10,7 @@ import type { State } from "./store";
 import { crowdRating, minutesOf } from "./text";
 import type { Entity } from "./types";
 
-export type Sort = "match" | "date" | "popular" | "rating" | "length" | "liked" | "price-up" | "price-down";
+export type Sort = "match" | "date" | "popular" | "rating" | "length" | "liked" | "price-up" | "price-down" | `best:${string}`; // best:hp = the garage's "Most powerful"
 
 export interface BrowseOptions {
   accept: (e: Entity) => boolean;
@@ -39,6 +40,10 @@ function sortValue(d: DomainData, sort: Exclude<Sort, "match">, today = new Date
     case "liked": return (e) => videoScore(e, d.entities) ?? undefined;
     case "price-up": return (e) => -price(e) || undefined;
     case "price-down": return (e) => price(e) || undefined;
+    default: {
+      const o = orderBy(sort.slice(5));
+      return (e) => { const v = o?.value(e); return v == null ? undefined : o!.better === "high" ? v : -v; };
+    }
   }
 }
 

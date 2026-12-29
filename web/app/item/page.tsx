@@ -32,7 +32,7 @@ import Poster3D from "@/components/Poster3D";
 import AskPeople from "@/components/AskPeople";
 import NoteBox from "@/components/NoteBox";
 import { VideoWithTranscript, youtubeId } from "@/components/Transcript";
-import { carSpecs, cuisineOf, dietOf, mainsOf, variations } from "@/lib/facets";
+import { carSpecs, cuisineOf, dietOf, generationsOf, mainsOf, specSource, variations } from "@/lib/facets";
 import MatchBreakdown from "@/components/MatchBreakdown";
 import BrandPieces from "@/components/BrandPieces";
 import { lineOf } from "@/lib/pieces";
@@ -180,9 +180,22 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
             <div key={k}><p className="text-[11px] uppercase tracking-[0.14em] text-muted">{T(k)}</p><p className="font-display text-xl">{v}</p></div>
           ))}
           <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2 lg:col-span-4">
-            <p className="text-[11px] text-muted">{T("Approximate figures from the manufacturer, rounded.")}</p>
+            <p className="text-[11px] text-muted">{specSource(e)}</p>
             <CompareButton k={e.key} />
           </div>
+        </section>
+      )}
+      {generationsOf(e).length > 1 && (
+        <section>
+          <h2 className="mb-3 font-display text-2xl">{T("Generations")}</h2>
+          <ol className="grid gap-x-8 text-sm sm:grid-cols-2" data-testid="generations">
+            {generationsOf(e).map((x) => (
+              <li key={`${x.name}${x.years}`} className="flex items-baseline justify-between gap-3 border-t border-line py-2">
+                <span>{x.name}{x.hp ? <span className="text-muted"> · {T("{n} hp", { n: x.hp_min && x.hp_min !== x.hp ? `${x.hp_min}–${x.hp}` : x.hp })}</span> : null}</span>
+                <span className="shrink-0 tabular-nums text-muted">{x.years}</span>
+              </li>
+            ))}
+          </ol>
         </section>
       )}
       {recipeBadges.length > 0 && <div className="flex flex-wrap gap-1.5">{recipeBadges.map((b) => <span key={b} className="chip text-xs">{T(b)}</span>)}</div>}
