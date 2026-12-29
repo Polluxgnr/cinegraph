@@ -1,7 +1,7 @@
 "use client";
 
 import PieceFromLink from "@/components/PieceFromLink";
-import { daysUntil, fmtNum } from "@/lib/format";
+import { daysUntil, euros, fmtNum } from "@/lib/format";
 import { useT, dateLocale, tagName } from "@/lib/i18n";
 
 import { motion } from "motion/react";
@@ -421,7 +421,7 @@ function PieceCatalogue({ d }: { d: DomainData }) {
     return { cats: [...c].sort((x, y) => CATEGORIES.indexOf(x[0] as never) - CATEGORIES.indexOf(y[0] as never)), brands: [...b].sort((x, y) => x[0].localeCompare(y[0])) };
   }, [recs]);
   if (!recs?.length) return null;
-  const price = (e: Entity) => (typeof e.item?.meta?.price === "number" ? (e.item.meta.price as number) : null);
+  const price = (e: Entity) => euros(e.item?.meta) || null;
   let list = recs.filter((r) => (!cat || categoryOf(r.entity) === cat) && (!brand || r.entity.item?.meta?.brand === brand));
   if (sort === "price-up") list = [...list].sort((a, b) => (price(a.entity) ?? 1e12) - (price(b.entity) ?? 1e12));
   if (sort === "price-down") list = [...list].sort((a, b) => (price(b.entity) ?? -1) - (price(a.entity) ?? -1));

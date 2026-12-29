@@ -1,6 +1,6 @@
 import { effortOf, formatMinutes, timeOf } from "./recipe";
 import type { Entity } from "./types";
-import { compact, fmtPrice } from "./format";
+import { compact, priceOf, shopPrice } from "./format";
 import { currentLang, t } from "./i18n";
 /** Same normalisation as backend/cinegraph/textnorm.py, so matching behaves identically. */
 const ARTICLES = ["the ", "a ", "an ", "le ", "la ", "les ", "l ", "un ", "une ", "el ", "il ", "lo ", "der ", "die ", "das "];
@@ -65,7 +65,8 @@ export function itemFacts(e: { domain: string; item?: { meta?: Record<string, un
   // places: what a mid-range holiday day costs there (World Bank price levels, see lib/travel.ts)
   if (e.domain === "places" && Array.isArray(m.day) && typeof m.day[1] === "number") out.push(t("≈ {n} € a day", { n: m.day[1] }));
   if (num(m.price)) {
-    const p = fmtPrice(num(m.price), m.price_approx === true);
+    const own = shopPrice(m);
+    const p = priceOf(m) + (own ? ` (${own})` : "");
     out.push(m.kind === "brand" ? t("pieces around {price}", { price: p }) : m.price_kind === "from" ? t("from {price}", { price: p }) : m.price_kind === "market" ? t("{price} (market)", { price: p }) : m.price_kind === "new" ? t("{price} new", { price: p }) : p);
   }
   return out;
