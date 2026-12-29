@@ -20,10 +20,11 @@ XML = """<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>Agora answers CineGraph's questions from this PC.</Description></RegistrationInfo>
   <Triggers>
-    <LogonTrigger>
+    <LogonTrigger><Enabled>true</Enabled><UserId>{user}</UserId><Delay>PT30S</Delay></LogonTrigger>
+    <TimeTrigger>
       <Repetition><Interval>PT5M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>
-      <Enabled>true</Enabled><UserId>{user}</UserId><Delay>PT30S</Delay>
-    </LogonTrigger>
+      <StartBoundary>2026-01-01T00:00:00</StartBoundary><Enabled>true</Enabled>
+    </TimeTrigger>
   </Triggers>
   <Principals><Principal id="Author"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
