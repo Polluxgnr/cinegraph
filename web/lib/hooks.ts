@@ -145,7 +145,13 @@ export function useDismiss(open: boolean, close: () => void) {
 /** The tab's and the history's name for this page; undefined leaves it to the page itself. */
 export function useTitle(name: string | undefined) {
   useEffect(() => {
-    if (name != null) document.title = name ? `${name} · CineGraph` : "CineGraph";
+    if (name == null) return;
+    const wanted = name ? `${name} · CineGraph` : "CineGraph";
+    const put = () => { if (document.title !== wanted) document.title = wanted; };
+    put();
+    const watch = new MutationObserver(put); // Next writes the pre-rendered title back once the page has woken up
+    watch.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
   }, [name]);
 }
 
