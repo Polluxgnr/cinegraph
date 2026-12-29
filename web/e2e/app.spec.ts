@@ -548,7 +548,7 @@ test("video page: transcript from Agora, timestamps jump the player, summary", a
   const key = items[0].id.includes(":") ? items[0].id : `youtube:${items[0].id}`;
   await open(page, `/item/?k=${encodeURIComponent(key)}`);
   const panel = page.getByTestId("transcript");
-  await expect(panel).toContainText("Agora is running");
+  await expect(panel).toContainText("Agora is ready");
   await panel.getByRole("button", { name: "Transcribe this video" }).click();
   await expect(panel).toContainText("Le parlement débat de la loi.");
   await panel.getByRole("button", { name: "1:05" }).click();
@@ -563,7 +563,7 @@ test("video page: transcript from Agora, timestamps jump the player, summary", a
 test("ask page: the transcript panel says when Agora is off", async ({ page }) => {
   await page.route("http://127.0.0.1:8765/**", (r) => r.abort());
   await open(page, "/ask/");
-  await expect(page.getByTestId("transcript")).toContainText("Agora is not running");
+  await expect(page.getByTestId("transcript")).toContainText("Agora doesn't answer");
   await expect(page.getByTestId("transcript")).toContainText("start.cmd");
 });
 
@@ -674,7 +674,63 @@ test("Agora: another PC's address is kept, one the site may not reach is refused
   await expect(form.getByRole("status")).toContainText("can only reach");
   await form.getByLabel("Agora's address").fill("my-pc.net.ts.net");
   await form.getByRole("button", { name: "Save the address" }).click();
-  await expect(page.getByTestId("ask-people")).toContainText("Agora is running");
+  await expect(page.getByTestId("ask-people")).toContainText("Agora is ready");
+  expect(await cspViolations(page)).toEqual([]);
+});
+
+test("Agora: a search goes on without the page, and its answer waits there", async ({ page }) => {
+  const nd = (x: object[]) => ({ contentType: "application/x-ndjson", body: x.map((e) => JSON.stringify(e)).join("\n") + "\n" });
+  const id = "20261229-0123456789ab", question = "Is it worth it?";
+  const job = { type: "job", id, question, created: 1798500000 };
+  let status = "running", asked: Record<string, unknown> | null = null, gone = false;
+  await page.route("http://127.0.0.1:8765/api/meta", (r) => r.fulfill({ json: { ready: "claude", running: status === "running" ? 1 : 0 } }));
+  await page.route("http://127.0.0.1:8765/api/jobs?**", (r) => r.fulfill({ json: { jobs: asked && !gone ? [{ id, question, about: null, created: 1798500000, status, tldr: "Yes [1]", sources: 1 }] : [] } }));
+  await page.route("http://127.0.0.1:8765/api/search", (r) => { asked = r.request().postDataJSON(); return r.abort(); }); // the connection drops at once
+  await page.route(`http://127.0.0.1:8765/api/jobs/${id}`, (r) => {
+    if (r.request().method() === "DELETE") { gone = true; return r.fulfill({ json: { ok: true } }); }
+    status = "done";
+    return r.fulfill(nd([job, { type: "plan" }, { type: "sources", items: [{ id: 1, platform: "bluesky", url: "https://bsky.app/x", title: "A post" }] },
+      { type: "answer", answer: { tldr: "Yes [1].", answer_md: "## Why\n- **Solid** [1]\n\n<img src=x onerror=alert(1)>", followups: ["And used?"] } }]));
+  });
+  await open(page, "/ask/");
+  const panel = page.getByTestId("ask-people");
+  await expect(panel).toContainText("Agora is reading (1)");
+  await panel.getByLabel("Your question").fill(question);
+  await panel.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(panel.getByRole("alert")).toContainText("it goes on");
+  expect(asked).toMatchObject({ question, mode: "quick", fresh: false });
+
+  await page.reload(); // back later: still under way, picked up without a click
+  const answer = page.getByTestId("agora-answer");
+  await expect(answer).toContainText("Solid");
+  await expect(answer.locator("img")).toHaveCount(0);
+  await expect(answer.getByRole("link", { name: "1", exact: true }).first()).toHaveAttribute("href", "https://bsky.app/x");
+  await expect(page.getByTestId("agora-sources")).toContainText("Sources (1)");
+
+  await page.reload(); // finished: it is in the history
+  const past = page.getByTestId("agora-history");
+  await past.getByRole("button", { name: /^Is it worth it/ }).click();
+  await expect(answer).toContainText("And used?");
+  await page.reload();
+  await past.getByRole("button", { name: /^Forget this answer/ }).click();
+  await expect(past).toHaveCount(0);
+  expect(await cspViolations(page)).toEqual([]);
+});
+
+test("Agora: a post sent from the bookmark waits for your click", async ({ page }) => {
+  let sent: unknown = null;
+  await page.route("http://127.0.0.1:8765/api/meta", (r) => r.fulfill({ json: { ready: "claude" } }));
+  await page.route("http://127.0.0.1:8765/api/jobs?**", (r) => r.fulfill({ json: { jobs: [] } }));
+  await page.route("http://127.0.0.1:8765/api/clips", (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { ok: true, replaced: false } }); });
+  const clip = { url: "https://www.instagram.com/p/1/", title: "A place", text: "Go early" };
+  await open(page, `/ask/#clip=${encodeURIComponent(JSON.stringify(clip))}`);
+  const form = page.getByTestId("send-to-agora");
+  await expect(form.getByLabel("Link to the post")).toHaveValue(clip.url);
+  expect(page.url()).not.toContain("clip");
+  expect(sent).toBeNull();
+  await form.getByRole("button", { name: "Send to Agora" }).click();
+  await expect(form).toContainText("Kept on your PC");
+  expect(sent).toEqual(clip);
   expect(await cspViolations(page)).toEqual([]);
 });
 
@@ -1031,7 +1087,7 @@ test("Agora: the page says how to start it, then notices it is up", async ({ pag
   const panel = page.getByTestId("ask-people");
   await expect(panel).toContainText("start.cmd");
   up = true;
-  await expect(panel).toContainText("Agora is running");
+  await expect(panel).toContainText("Agora is ready");
   await expect(panel).toContainText("claude auth login");
 });
 

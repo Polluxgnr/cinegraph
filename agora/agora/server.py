@@ -14,7 +14,9 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from . import prompts
+from .clips import save_clip
 from .config import extra_hosts, load_config, read_profile, reload_config, write_profile
+from .jobs import Jobs
 from .llm import NO_MODEL, get_llm, LLMError, pick_model
 from .models import SearchRequest
 from .pipeline import clarify, run_search
@@ -23,6 +25,7 @@ from .sources.browser import BrowserManager
 from .transcribe import parse_time, settings as transcribe_settings, transcribe, transcript_for_model
 
 WEB = Path(__file__).parent / "web"
+jobs = Jobs()
 
 
 @asynccontextmanager
@@ -58,7 +61,7 @@ async def cors(request, call_next):
         resp = await call_next(request)
     if ok:
         resp.headers["Access-Control-Allow-Origin"] = origin
-        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, OPTIONS"
+        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
         resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
         resp.headers["Access-Control-Allow-Private-Network"] = "true"
         resp.headers["Vary"] = "Origin"
@@ -76,6 +79,18 @@ class SearchIn(BaseModel):
     sources: list[str] | None = None
     mode: str = "standard"
     model: str | None = None
+    taste: str = ""
+    about: str | None = None
+
+
+class SearchAsk(SearchIn):
+    fresh: bool = False  # search again even when the answer is already kept
+
+
+class ClipIn(BaseModel):
+    url: str
+    text: str = ""
+    title: str = ""
 
 
 class SummarizeIn(BaseModel):
@@ -107,6 +122,9 @@ def meta() -> dict[str, Any]:
         "modes": list(cfg["search"].get("modes", {}).keys()) or ["quick", "standard", "deep"],
         "sources": [s.info() for s in all_sources(refresh=True).values()],
         "profile": read_profile(),
+        "running": jobs.running,
+        "address": f"https://{hosts[0]}" if (hosts := extra_hosts()) else None,  # how your other devices reach this PC
+        "kept": len(jobs.history(limit=10_000)),
     }
 
 
@@ -121,15 +139,45 @@ async def api_clarify(body: ClarifyIn):
 
 
 @app.post("/api/search")
-async def api_search(body: SearchIn):
-    req = SearchRequest(**body.model_dump())
+async def api_search(body: SearchAsk):
+    """Starts a search and streams it. Closing the page leaves it running: GET /api/jobs/<id> picks it up again."""
+    req = SearchRequest(**body.model_dump(exclude={"fresh"}))
+    if not req.question.strip():
+        return JSONResponse({"error": "Ask a question"}, status_code=400)
+    job_id = None if body.fresh else jobs.again(req)
+    return _lines(jobs.follow(job_id or jobs.start(req, run_search).id))
 
+
+@app.get("/api/jobs")
+def api_jobs(about: str | None = None, limit: int = 100):
+    return {"jobs": jobs.history(about, max(1, min(limit, 500)))}
+
+
+@app.get("/api/jobs/{job_id}")
+async def api_job(job_id: str):
+    if not jobs.exists(job_id):
+        return JSONResponse({"error": "This search isn't kept here any more"}, status_code=404)
+    return _lines(jobs.follow(job_id))
+
+
+@app.delete("/api/jobs/{job_id}")
+async def api_forget(job_id: str):
+    return {"ok": await jobs.delete(job_id)}
+
+
+@app.post("/api/clips")
+def api_clip(body: ClipIn):
+    """A post you were reading, sent here from your browser: kept on this PC and searched like your other imports."""
+    try:
+        return save_clip(body.url, body.title, body.text)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+def _lines(events):
     async def stream():
-        try:
-            async for event in run_search(req):
-                yield json.dumps(event, ensure_ascii=False, default=str) + "\n"
-        except Exception as e:
-            yield json.dumps({"type": "error", "message": f"{type(e).__name__}: {e}"}) + "\n"
+        async for event in events:
+            yield json.dumps(event, ensure_ascii=False, default=str) + "\n"
 
     return StreamingResponse(stream(), media_type="application/x-ndjson")
 
@@ -197,12 +245,19 @@ def api_profile(body: ProfileIn):
 
 
 def serve(port: int = 8765, open_browser: bool = True) -> None:
+    import socket
     import threading
     import webbrowser
 
     import uvicorn
 
     load_config()
+    with socket.socket() as s:
+        if s.connect_ex(("127.0.0.1", port)) == 0:  # started twice: the first one answers
+            print(f"Something already answers at http://127.0.0.1:{port}. If it is Agora, there is nothing to do.")
+            if open_browser:
+                webbrowser.open(f"http://127.0.0.1:{port}")
+            return
     if open_browser:
         threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

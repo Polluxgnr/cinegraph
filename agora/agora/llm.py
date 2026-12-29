@@ -14,8 +14,12 @@ import json
 import os
 import re
 import shutil
+import socket
+import subprocess
 import tempfile
+import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -135,6 +139,32 @@ class Anthropic(LLM):
         return "".join(b.text for b in resp.content if b.type == "text")
 
 
+TOKEN = "CLAUDE_CODE_OAUTH_TOKEN"  # made once by `claude setup-token`
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Agora runs without a console: a command it starts must not open one
+_signed_in: dict[str, tuple[float, bool]] = {}
+
+
+def _claude_env() -> dict[str, str]:
+    """Started from inside a Claude Code session, the command would try to join it: only your own token goes through."""
+    return {k: v for k, v in os.environ.items() if k == TOKEN or not k.startswith(("CLAUDE", "ANTHROPIC_BASE_URL"))}
+
+
+def signed_in(command: str) -> bool:
+    """Is the `claude` command signed in? Asking takes a second or two, so the answer is kept a while."""
+    if os.environ.get(TOKEN):
+        return True
+    at, yes = _signed_in.get(command, (0.0, False))
+    if time.time() - at < (600 if yes else 60):
+        return yes
+    try:
+        out = subprocess.run([command, "auth", "status"], capture_output=True, timeout=20, env=_claude_env(), creationflags=NO_WINDOW).stdout
+        yes = bool(json.loads(out).get("loggedIn"))
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+        yes = False
+    _signed_in[command] = (time.time(), yes)
+    return yes
+
+
 class ClaudeCode(LLM):
     """The `claude` command in print mode. It reads scraped text, so it runs with nothing to act with: no tools, none of
     your settings, plugins or MCP servers, and an empty folder to work in."""
@@ -144,12 +174,13 @@ class ClaudeCode(LLM):
         if not exe:
             raise LLMError(f"{self.name}: the `claude` command isn't installed (https://claude.com/claude-code)")
         # started from inside a Claude Code session, it would try to join that session
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC_BASE_URL"))}
+        env = _claude_env()
         with tempfile.TemporaryDirectory(prefix="agora-", ignore_cleanup_errors=True) as empty:
             proc = await asyncio.create_subprocess_exec(
                 exe, "-p", "--model", self.model or "sonnet", "--tools", "", "--safe-mode", "--strict-mcp-config",
                 "--no-session-persistence", "--output-format", "json", "--system-prompt", system,
-                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, cwd=empty, env=env)
+                stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, cwd=empty, env=env,
+                creationflags=NO_WINDOW)
             try:
                 out, err = await asyncio.wait_for(proc.communicate(user.encode("utf-8")), self.cfg.get("timeout", 300))
             except asyncio.TimeoutError as e:
@@ -162,6 +193,7 @@ class ClaudeCode(LLM):
         text = str(reply.get("result") or "")
         if reply.get("is_error"):
             if re.search(r"authenticat|log ?in|OAuth|API key", text, re.I):
+                _signed_in.clear()
                 raise LLMError("Claude is signed out on this PC. Open a terminal, run `claude auth login`, then ask again.")
             raise LLMError(f"{self.name}: {text[:300]}")
         if not text.strip():
@@ -211,12 +243,31 @@ def _build(name: str, models: dict[str, Any]) -> LLM:
     return provider(name, mcfg)
 
 
+_quiet: dict[str, float] = {}
+
+
+def listening(base: str) -> bool:
+    """Is a program there at all? Windows takes two seconds to refuse a connection to a closed port, and the site asks often."""
+    if time.time() - _quiet.get(base, 0) < 30:
+        return False
+    url = urlsplit(base)
+    try:
+        with socket.create_connection((url.hostname or "127.0.0.1", url.port or 80), timeout=0.25):
+            return True
+    except OSError:
+        _quiet[base] = time.time()
+        return False
+
+
 def usable(name: str, cfg: dict[str, Any]) -> bool:
-    """Can this model answer right now: its key is set, its local server is up with the model, its command exists."""
+    """Can this model answer right now: its key is set, its local server is up with the model, its command is signed in."""
     if cfg.get("provider") == "claude-code":
-        return shutil.which(cfg.get("command", "claude")) is not None
+        exe = shutil.which(cfg.get("command", "claude"))
+        return exe is not None and signed_in(exe)
     base = cfg.get("base_url", "")
     if "localhost" in base or "127.0.0.1" in base:
+        if not listening(base):
+            return False
         try:
             r = httpx.get(f"{base.rstrip('/')}/models", timeout=1.5)
             ids = [m.get("id", "") for m in r.json().get("data") or []]

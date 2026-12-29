@@ -119,7 +119,9 @@ export interface Settings {
   sportsTeams?: string[]; // teams and players you follow in Sports
   ytSubs?: string[]; // YouTube channels you subscribed to here (names); your account's subscriptions count too
   homeAirport?: string; // IATA code flights are priced from in Destinations (default CDG, Paris)
-  agoraUrl?: string; // your local Agora (multi-platform review reader), default http://127.0.0.1:8765
+  agoraUrl?: string; // Agora's address when you typed one; otherwise it is found by itself (lib/agora.ts)
+  agoraHere?: boolean; // Agora answered on this very device
+  agoraPc?: { url: string; at: number }; // the PC it runs on, as your other devices reach it (synced)
   tasteAt?: number; // last change to the settings that follow you across devices (following, swipeFilters)
 }
 

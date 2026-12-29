@@ -42,3 +42,5 @@ class SearchRequest:
     sources: list[str] | None = None                        # None = all enabled
     mode: str = "standard"                                  # quick | standard | deep
     model: str | None = None
+    taste: str = ""                                         # what CineGraph knows of their tastes, for this question only
+    about: str | None = None                                # the CineGraph card it was asked from ("brands:acne-studios")

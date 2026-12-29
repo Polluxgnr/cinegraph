@@ -63,6 +63,7 @@ class BrowserManager:
 
 class BrowserSource(Source):
     group = "browser"
+    on_by_default = False               # it reads with your accounts, which these sites can restrict: your choice each time
     search_url = ""                     # with {q}
     link_pattern = r""                  # regex matched against each link's path
     login_url = ""

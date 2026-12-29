@@ -3,11 +3,13 @@ This is where the facts baseline comes from (official pages, guides, blogs, foru
 from __future__ import annotations
 
 import asyncio
+from urllib.parse import urlsplit
 
 import httpx
 
 from ..models import Document
 from .base import USER_AGENT, Source, clip
+from .reddit import Reddit
 
 
 class Web(Source):
@@ -53,4 +55,29 @@ class Web(Source):
             doc.date = data.get("date") or doc.date
             doc.author = data.get("author") or doc.author
             doc.meta["site"] = data.get("sitename")
+        return doc
+
+
+class RedditExtracts(Web):
+    """Reddit gives no key to new personal projects any more. This reads what a search engine shows of its threads, and
+    never opens Reddit itself. A thread worth more goes through "Send to Agora"."""
+
+    name = "reddit_web"
+    label = "Reddit (extracts)"
+    description = "What a search engine shows of Reddit threads: a few lines each, without the comments"
+
+    def available(self):
+        if Reddit().available()[0]:
+            return False, "Your Reddit key already gives the whole threads"
+        return True, ""
+
+    async def search(self, query, limit):
+        docs = [d for d in await super().search(f"site:reddit.com {query}", limit)
+                if (urlsplit(d.url).hostname or "").endswith("reddit.com") and "/comments/" in d.url]
+        for d in docs:
+            d.platform, d.kind = self.name, "post"
+            d.meta["subreddit"] = "/".join(urlsplit(d.url).path.split("/")[1:3])
+        return docs
+
+    async def enrich(self, doc, max_comments):
         return doc
