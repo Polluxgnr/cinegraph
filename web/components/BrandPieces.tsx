@@ -5,28 +5,21 @@ import { useT } from "@/lib/i18n";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import EntityImage from "@/components/EntityImage";
+import PieceTypeSelect from "@/components/PieceType";
 import PieceFromLink from "@/components/PieceFromLink";
 import { detailHref } from "@/components/RecCard";
 import type { DomainData } from "@/lib/data";
 import { addCustom, recordFeedback } from "@/lib/store";
-import { priceOf } from "@/lib/format";
+import { fmtNum, priceOf } from "@/lib/format";
+import { familyTag, isPiece, type PieceType, TYPES, typeLabel, typeOf } from "@/lib/pieces";
 import type { Entity } from "@/lib/types";
 
-export const CATEGORIES = ["outerwear", "tops", "pants", "sneakers", "shoes", "bags", "accessories", "eyewear", "fragrance"] as const;
-export const LABEL: Record<string, string> = {
-  outerwear: "Outerwear", tops: "Tops & knits", pants: "Pants & denim", sneakers: "Sneakers", shoes: "Shoes & boots",
-  bags: "Bags", accessories: "Accessories", eyewear: "Eyewear", fragrance: "Fragrance",
-};
-const SEARCH: Record<string, string> = {
-  outerwear: "jacket", tops: "hoodie shirt knit", pants: "pants jeans", sneakers: "sneakers", shoes: "boots shoes",
-  bags: "bag", accessories: "cap belt", eyewear: "sunglasses", fragrance: "parfum",
-};
-
-export const categoryOf = (e: Entity) => e.tags.find((t) => (CATEGORIES as readonly string[]).includes(t)) ?? "other";
+const SEARCHABLE = TYPES.filter((t) => t.search);
+const ROW = 12; // pieces of a type shown here; the rest is one click away in the search
 
 /**
- * A brand, piece by piece: what's in the catalogue and what you added, grouped by category, plus a way to
- * browse every category on the brand's own site and second hand. Works from a brand page and a piece page.
+ * A brand, piece by piece: what's in the catalogue and what you added, grouped by type, plus a way to
+ * browse every type on the brand's own site and second hand. Works from a brand page and a piece page.
  */
 export default function BrandPieces({ d, e }: { d: DomainData; e: Entity }) {
   const T = useT();
@@ -40,25 +33,31 @@ export default function BrandPieces({ d, e }: { d: DomainData; e: Entity }) {
       return "";
     }
   })();
-  const pieces = useMemo(() => d.entities.filter((x) => x.tags.includes("piece") && (x.item?.meta?.brand === brand || x.tags.includes(brand.toLowerCase()))), [d, brand]);
+  const pieces = useMemo(() => d.entities.filter((x) => isPiece(x) && (x.item?.meta?.brand === brand || x.tags.includes(brand.toLowerCase()))), [d, brand]);
   const groups = useMemo(() => {
-    const g = new Map<string, Entity[]>();
-    for (const p of pieces) g.set(categoryOf(p), [...(g.get(categoryOf(p)) ?? []), p]);
-    return [...g.entries()].sort((a, b) => CATEGORIES.indexOf(a[0] as never) - CATEGORIES.indexOf(b[0] as never));
+    const g = new Map<PieceType, Entity[]>();
+    for (const p of pieces) { const t = typeOf(p); if (!g.has(t)) g.set(t, []); g.get(t)!.push(p); }
+    return TYPES.filter((t) => g.has(t.id)).map((t) => [t.id, g.get(t.id)!] as const);
   }, [pieces]);
+  const [look, setLook] = useState<PieceType>("jackets");
+  const word = TYPES.find((t) => t.id === look)!.search;
   const q = (s: string) => encodeURIComponent(s);
+  const all = `/discover/?d=brands&b=${q(brand)}`;
 
   return (
     <div className="space-y-8">
       <section>
-        <h2 className="mb-3 font-display text-2xl">{brand}{T(", piece by piece")}</h2>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-2xl">{brand}{T(", piece by piece")}</h2>
+          {pieces.length > ROW && <Link href={all} className="text-sm text-accent hover:underline">{T("Filter its {n} pieces", { n: fmtNum(pieces.length) })}</Link>}
+        </div>
         {groups.length ? (
           <div className="space-y-5">
             {groups.map(([cat, list]) => (
               <div key={cat}>
-                <p className="mb-2 text-xs uppercase tracking-[0.18em] text-muted">{T(LABEL[cat] ?? cat)} · {list.length}</p>
+                <Link href={`${all}&t=${cat}`} className="mb-2 inline-block text-sm text-muted hover:text-ink">{T(typeLabel(cat))} <span className="tabular-nums">{list.length}</span></Link>
                 <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
-                  {list.map((p) => (
+                  {[...list.filter((p) => p.key === e.key), ...list.filter((p) => p.key !== e.key)].slice(0, ROW).map((p) => (
                     <Link key={p.key} href={detailHref(p.key)} className={`card w-40 shrink-0 overflow-hidden ${p.key === e.key ? "border-accent" : ""}`}>
                       <EntityImage e={p} aspect="4/3" />
                       <div className="p-2">
@@ -78,17 +77,11 @@ export default function BrandPieces({ d, e }: { d: DomainData; e: Entity }) {
 
       <section>
         <h2 className="mb-3 font-display text-2xl">{T("Browse")}{" "}{brand} {T("by category")}</h2>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {CATEGORIES.map((c) => (
-            <div key={c} className="card flex items-center justify-between gap-2 p-3 text-sm">
-              <span>{T(LABEL[c])}</span>
-              <span className="flex gap-1.5">
-                {host && <a className="chip text-xs" target="_blank" rel="noreferrer" href={`https://www.google.com/search?q=${q(`site:${host} ${SEARCH[c]}`)}`}>{T("On their site ↗")}</a>}
-                <a className="chip text-xs" target="_blank" rel="noreferrer" href={`https://www.vinted.fr/catalog?search_text=${q(`${brand} ${SEARCH[c].split(" ")[0]}`)}`}>{T("Vinted ↗")}</a>
-                <a className="chip text-xs" target="_blank" rel="noreferrer" href={`https://www.grailed.com/shop?query=${q(`${brand} ${SEARCH[c].split(" ")[0]}`)}`}>{T("Grailed ↗")}</a>
-              </span>
-            </div>
-          ))}
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <PieceTypeSelect value={look} onChange={setLook} types={SEARCHABLE} />
+          {host && !host.includes("instagram.com") && <a className="chip" target="_blank" rel="noreferrer" href={`https://www.google.com/search?q=${q(`site:${host} ${word}`)}`}>{T("On their site ↗")}</a>}
+          <a className="chip" target="_blank" rel="noreferrer" href={`https://www.vinted.fr/catalog?search_text=${q(`${brand} ${word}`)}`}>{T("Vinted ↗")}</a>
+          <a className="chip" target="_blank" rel="noreferrer" href={`https://www.grailed.com/shop?query=${q(`${brand} ${word}`)}`}>{T("Grailed ↗")}</a>
         </div>
       </section>
 
@@ -101,7 +94,7 @@ export default function BrandPieces({ d, e }: { d: DomainData; e: Entity }) {
 function AddPiece({ brand }: { brand: string }) {
   const T = useT();
   const [name, setName] = useState("");
-  const [cat, setCat] = useState<string>("outerwear");
+  const [cat, setCat] = useState<PieceType>("jackets");
   const [price, setPrice] = useState("");
   const [url, setUrl] = useState("");
   const [done, setDone] = useState<string | null>(null);
@@ -112,17 +105,15 @@ function AddPiece({ brand }: { brand: string }) {
         ev.preventDefault();
         if (!name.trim()) return;
         const [id] = addCustom([{
-          domain: "brands", title: `${brand} ${name.trim()}`, subtitle: `${cat} · ${brand}`, url: url.trim() || undefined,
-          tags: ["piece", cat, brand.toLowerCase()], meta: { kind: "piece", brand, ...(Number(price) > 0 ? { price: Number(price) } : {}) }, source: "manual",
+          domain: "brands", title: `${brand} ${name.trim()}`, subtitle: `${familyTag(cat)} · ${brand}`, url: url.trim() || undefined,
+          tags: ["piece", familyTag(cat), brand.toLowerCase()], meta: { kind: "piece", brand, category: familyTag(cat), type: cat, ...(Number(price) > 0 ? { price: Number(price) } : {}) }, source: "manual",
         }]);
         recordFeedback({ key: id, domain: "brands", action: "want", source: "manual" });
         setDone(T("{t} saved to your list", { t: `${brand} ${name.trim()}` }));
         setName(""); setPrice(""); setUrl("");
       }}>
         <input value={name} onChange={(ev) => setName(ev.target.value)} placeholder={T("e.g. Goggle jacket in navy")} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
-        <select value={cat} onChange={(ev) => setCat(ev.target.value)} className="rounded-lg border border-line bg-panel px-2 py-2 text-sm">
-          {CATEGORIES.map((c) => <option key={c} value={c}>{T(LABEL[c])}</option>)}
-        </select>
+        <PieceTypeSelect value={cat} onChange={setCat} />
         <input value={price} onChange={(ev) => setPrice(ev.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" placeholder={T("€ price")} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent" />
         <input value={url} onChange={(ev) => setUrl(ev.target.value)} placeholder={T("Link to the product (optional)")} className="rounded-lg border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent sm:col-span-2" />
         <button className="btn text-sm">{T("Add")}</button>

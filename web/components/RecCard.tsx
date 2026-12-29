@@ -10,6 +10,7 @@ import { DOMAIN } from "@/lib/domains";
 import { answer } from "@/lib/engine/learn";
 import type { Pick } from "@/lib/lastPicks";
 import { type Action, forgetAnswer, setList, useStore } from "@/lib/store";
+import { lineOf } from "@/lib/pieces";
 import { fmtRuntime, itemFacts } from "@/lib/text";
 import { tilt } from "@/lib/tilt";
 import { toast } from "@/lib/toast";
@@ -30,7 +31,7 @@ export default function RecCard({ r, showWhy = true }: { r: Pick; showWhy?: bool
   const f = e.film;
   const meta = f
     ? [f.k === "tv" ? T("Series") : T("Film"), f.y, f.k === "tv" ? (f.ns ? T(f.ns === 1 ? "{n} season" : "{n} seasons", { n: f.ns }) : "") : fmtRuntime(f.rt), f.lang?.toUpperCase()]
-    : [e.subtitle, ...itemFacts(e)];
+    : [lineOf(e), ...itemFacts(e)];
   const streams = f ? streamsOn(f, platforms) : [];
 
   const list = () => (listed ? setList(e.key, e.domain, null) : answer(e.key, e.domain, "want", { source: "card" }));

@@ -1,6 +1,6 @@
 import { effortOf, formatMinutes, timeOf } from "./recipe";
 import type { Entity } from "./types";
-import { compact, priceOf, shopPrice } from "./format";
+import { compact, fmtPrice, priceOf, shopPrice } from "./format";
 import { currentLang, t } from "./i18n";
 /** Same normalisation as backend/cinegraph/textnorm.py, so matching behaves identically. */
 const ARTICLES = ["the ", "a ", "an ", "le ", "la ", "les ", "l ", "un ", "une ", "el ", "il ", "lo ", "der ", "die ", "das "];
@@ -67,8 +67,9 @@ export function itemFacts(e: { domain: string; item?: { meta?: Record<string, un
   if (num(m.price)) {
     const own = shopPrice(m);
     const p = priceOf(m) + (own ? ` (${own})` : "");
-    out.push(m.kind === "brand" ? t("pieces around {price}", { price: p }) : m.price_kind === "from" ? t("from {price}", { price: p }) : m.price_kind === "market" ? t("{price} (market)", { price: p }) : m.price_kind === "new" ? t("{price} new", { price: p }) : p);
+    out.push(m.kind === "brand" ? t("pieces around {price}", { price: p }) : m.price_kind === "from" ? t("from {price}", { price: p }) : m.price_kind === "market" ? t("{price} (market)", { price: p }) : m.price_kind === "new" ? t("{price} new", { price: p }) : num(m.before) > num(m.price) ? t("{price} instead of {before}", { price: p, before: fmtPrice(num(m.before), false, typeof m.currency === "string" ? m.currency : "EUR") }) : p);
   }
+  if (m.sold_out === true) out.push(t("Sold out"));
   return out;
 }
 

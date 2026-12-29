@@ -2,28 +2,12 @@
 
 import { motion } from "motion/react";
 import { useState } from "react";
-import { CATEGORIES } from "@/components/BrandPieces";
+import PieceTypeSelect from "@/components/PieceType";
 import type { DomainData } from "@/lib/data";
 import { useT } from "@/lib/i18n";
 import { pieceMeta, type PieceMeta } from "@/lib/meta";
+import { familyTag, type PieceType, pieceType } from "@/lib/pieces";
 import { addCustom, getState, recordFeedback } from "@/lib/store";
-
-const LABEL: Record<string, string> = {
-  outerwear: "Outerwear", tops: "Tops & knits", pants: "Pants & denim", sneakers: "Sneakers", shoes: "Shoes & boots",
-  bags: "Bags", accessories: "Accessories", eyewear: "Eyewear", fragrance: "Fragrance",
-};
-const GUESS: [string, RegExp][] = [
-  ["sneakers", /sneaker|trainer|runner|xt-6|samba|dunk|jordan|new balance|\b9\d{2}\b|basket/i],
-  ["shoes", /boot|loafer|derby|shoe|mule|clog|sandal|chaussure|bottine/i],
-  ["outerwear", /jacket|coat|parka|puffer|anorak|gilet|overshirt|bomber|blouson|veste|manteau|doudoune|shell/i],
-  ["pants", /pant|trouser|jean|denim|short|jogger|cargo|chino|pantalon/i],
-  ["bags", /bag|tote|backpack|pouch|wallet|sac\b|sacoche/i],
-  ["eyewear", /sunglass|glasses|eyewear|lunettes/i],
-  ["fragrance", /parfum|perfume|fragrance|eau de|cologne/i],
-  ["accessories", /cap|hat|beanie|scarf|belt|sock|ring|necklace|chain|bonnet|casquette|écharpe/i],
-  ["tops", /t-?shirt|tee|shirt|hoodie|sweat|crew|knit|sweater|jumper|cardigan|polo|top|chemise|pull/i],
-];
-export const guessCategory = (s: string) => GUESS.find(([, re]) => re.test(s))?.[0] ?? "tops";
 
 /** "/en-us/shop/product/xt-6-l41741400.html" -> "XT-6": the product's name from its link, when the page has none. */
 export function nameFromUrl(url: string): string {
@@ -74,7 +58,7 @@ export default function PieceFromLink({ d, brand: fixedBrand }: { d: DomainData 
   const [m, setM] = useState<PieceMeta | null>(null);
   const [name, setName] = useState("");
   const [brand, setBrand] = useState(fixedBrand ?? "");
-  const [cat, setCat] = useState("tops");
+  const [cat, setCat] = useState<PieceType>("tshirts");
   const [price, setPrice] = useState("");
   const [done, setDone] = useState<string | null>(null);
 
@@ -92,7 +76,8 @@ export default function PieceFromLink({ d, brand: fixedBrand }: { d: DomainData 
     const generic = !clean || clean.toLowerCase() === b.name.toLowerCase() || clean.length > 70;
     const piece = generic ? nameFromUrl(u.trim()) : clean;
     setName(piece);
-    setCat(GUESS.some(([, re]) => re.test(piece)) ? guessCategory(piece) : guessCategory(`${meta.title ?? ""} ${meta.description ?? ""}`));
+    const kind = pieceType(piece, `${meta.title ?? ""} ${meta.description ?? ""}`);
+    setCat(kind === "other" ? "tshirts" : kind);
     setPrice(meta.price ? String(Math.round(meta.price)) : "");
     setBusy(false);
   }
@@ -114,9 +99,9 @@ export default function PieceFromLink({ d, brand: fixedBrand }: { d: DomainData 
       recordFeedback({ key: bid, domain: "brands", action: "liked", source: "web" });
     }
     const [id] = addCustom([{
-      domain: "brands", title, subtitle: `${cat} · ${brand.trim()}`, url: url.trim(), image: m?.image,
-      tags: ["piece", cat, brand.trim().toLowerCase()], note: m?.description,
-      meta: { kind: "piece", brand: brand.trim(), category: cat, ...(Number(price) > 0 ? { price: Number(price), currency: m?.currency ?? "EUR" } : {}) },
+      domain: "brands", title, subtitle: `${familyTag(cat)} · ${brand.trim()}`, url: url.trim(), image: m?.image,
+      tags: ["piece", familyTag(cat), brand.trim().toLowerCase()], note: m?.description,
+      meta: { kind: "piece", brand: brand.trim(), category: familyTag(cat), type: cat, ...(Number(price) > 0 ? { price: Number(price), currency: m?.currency ?? "EUR" } : {}) },
       source: "link",
     }]);
     recordFeedback({ key: id, domain: "brands", action: "want", source: "link" });
@@ -150,9 +135,7 @@ export default function PieceFromLink({ d, brand: fixedBrand }: { d: DomainData 
               <input value={brand} onChange={(e) => setBrand(e.target.value)} disabled={!!fixedBrand} className="mt-1 w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm text-ink outline-none focus:border-accent" />
             </label>
             <label className="text-xs text-muted">{T("Category")}
-              <select value={cat} onChange={(e) => setCat(e.target.value)} className="mt-1 w-full rounded-lg border border-line bg-panel px-2 py-2 text-sm text-ink">
-                {CATEGORIES.map((c) => <option key={c} value={c}>{T(LABEL[c])}</option>)}
-              </select>
+              <PieceTypeSelect value={cat} onChange={setCat} className="mt-1 w-full" />
             </label>
             <label className="text-xs text-muted">{T("Price")}{m.currency && m.currency !== "EUR" ? ` (${m.currency})` : " (€)"}
               <input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, ""))} inputMode="numeric" placeholder={T("optional")}

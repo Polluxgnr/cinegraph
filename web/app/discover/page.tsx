@@ -11,6 +11,7 @@ import WebLookup from "@/components/WebLookup";
 import PeopleRow from "@/components/PeopleRow";
 import PieceFromLink from "@/components/PieceFromLink";
 import MyCards from "@/components/MyCards";
+import StyleFilters, { useStyleFilter } from "@/components/StyleFilters";
 import SubGenrePicker from "@/components/SubGenrePicker";
 import { GROUPS, groupTest, isAnimation, isAnime } from "@/lib/groups";
 import { subGenreTest } from "@/lib/subgenres";
@@ -18,6 +19,7 @@ import { cuisineOf, dietOf, type Diet, driveOf, engineOf, ENGINES, hpOf, MAINS, 
 import type { FilmData } from "@/lib/data";
 import { DOMAIN } from "@/lib/domains";
 import { decadeOf, decadesIn, FAMILIES, type Family, familyCounts, familyOf, inRange, isFamily, type Kind, KINDS, kindOf, makerOf, makersIn, SPEC_FILTERS } from "@/lib/garage";
+import { fits, isPiece } from "@/lib/pieces";
 import { minutesOf, normTitle } from "@/lib/text";
 import { useKept, useDomain, useQueryParam, useSpace } from "@/lib/hooks";
 import type { Entity } from "@/lib/types";
@@ -73,6 +75,7 @@ export default function Discover() {
   const [maker, setMaker] = useKept<string | null>("maker", null);
   const [gKind, setGKind] = useKept<Kind | null>("gKind", null);
   const setFamily = (f: Family | null) => { setFParam(f); setSpecs({}); setMaker(null); setEngine(null); setPower(null); setSeats(null); setDrive(null); setTag(null); };
+  const style = useStyleFilter(); // Style: pieces or brands, by brand, type and price
   const typed = useDeferredValue(q); // the box stays quick, the list follows
   const words = useMemo(() => (fridge && domain === "recipes" ? [] : normTitle(typed).split(" ").filter((w) => w.length > 1)), [typed, fridge, domain]);
   useEffect(() => (d ? warmSearch(d) : undefined), [d]);
@@ -86,6 +89,7 @@ export default function Discover() {
     const lc = new Map<string, number>();
     for (const e of d.entities) {
       if (family && d.name === "cars" && familyOf(e) !== family) continue;
+      if (d.name === "brands" && isPiece(e)) continue; // pieces have filters of their own
       // places: the kind of place (city, island...) only; their country has its own picker
       for (const t of e.film ? e.film.g ?? [] : e.domain === "places" ? e.tags.filter((x) => x === "capital" || x === e.tags[0]) : e.tags.slice(0, 3)) tc.set(t, (tc.get(t) ?? 0) + 1);
       if (e.film?.lang) lc.set(e.film.lang, (lc.get(e.film.lang) ?? 0) + 1);
@@ -143,6 +147,7 @@ export default function Discover() {
       if (decade && decadeOf(e) !== decade) return false;
       for (const sf of family ? SPEC_FILTERS[family] : []) if (specs[sf.key] && !inRange(e, sf, specs[sf.key])) return false;
     }
+    if (e.domain === "brands" && (style.brands ? isPiece(e) : !fits(e, style.f))) return false;
     if (country && e.item?.meta?.country !== country && e.title !== country) return false;
     if (cuisine && cuisineOf(e) !== cuisine) return false;
     if (main && !mainsOf(e).includes(main)) return false;
@@ -154,7 +159,7 @@ export default function Discover() {
     }
     return true;
   };
-  const key = [domain, kind, tag, lang, decade, maxRt, showAnswered, country, theme, vLen, vLang, vSubs, vSubs ? mySubs.size : 0, cuisine, main, diet, free.join(","), effort, terms.join(","), group, anim, sub.join(","), engine, power, seats, drive, family, gKind, maker, JSON.stringify(specs), words.join(" ")].join("|");
+  const key = [domain, kind, tag, lang, decade, maxRt, showAnswered, country, theme, vLen, vLang, vSubs, vSubs ? mySubs.size : 0, cuisine, main, diet, free.join(","), effort, terms.join(","), group, anim, sub.join(","), engine, power, seats, drive, family, gKind, maker, JSON.stringify(specs), style.brands, JSON.stringify(style.f), words.join(" ")].join("|");
   // fridge: most of your ingredients used first, then fewest still to buy
   const order = terms.length ? (a: Entity, b: Entity) => {
     const [x, y] = [fridgeMatch(a, terms), fridgeMatch(b, terms)];
@@ -223,6 +228,7 @@ export default function Discover() {
             car={{ engine, setEngine, power, setPower, seats, setSeats, drive, setDrive }}
           />
         )}
+        {domain === "brands" && d && <StyleFilters d={d} s={style} words={words} />}
         {domain === "places" && facets.countries.length > 0 && (
           <select value={country ?? ""} onChange={(e) => setCountry(e.target.value || null)} className="chip bg-transparent" aria-label={T("Country")} data-testid="country">
             <option value="">{T("Every country")}</option>
@@ -253,7 +259,7 @@ export default function Discover() {
             {fridge && <p className="w-full text-xs text-muted">{T("List what you have in the search box, separated by commas (chicken, lemon, rice): recipes using most of it come first, with what's left to buy.")}</p>}
           </div>
         )}
-        {!isFilm && (
+        {!isFilm && (domain !== "brands" || style.brands) && (
           <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
             <button className="chip shrink-0" data-on={!tag} aria-pressed={!tag} onClick={() => setTag(null)}>{T("All")}</button>
             {facets.tags.map((t) => <button key={t} className="chip shrink-0" data-on={tag === t} aria-pressed={tag === t} onClick={() => setTag(tag === t ? null : t)}>{tagName(t, T.lang)}</button>)}
@@ -264,7 +270,6 @@ export default function Discover() {
       </div>
       {domain === "recipes" && words.length > 0 && <MyCards q={typed} />}
       {domain === "brands" && words.length > 0 && recs && recs.length < 6 && <WebLookup key={q.trim()} query={q.trim()} />}
-      {domain === "brands" && !words.length && <PieceFromLink d={d} />}
       {found && found.total > 0 && <p className="text-sm text-muted" role="status" data-testid="results">{T(found.total === 1 ? "{n} result" : "{n} results", { n: found.total.toLocaleString(dateLocale()) })}</p>}
       {isFilm && d && found && found.total < 3 && describes(typed) && <Described d={d as FilmData} q={typed} />}
       {load.error && !d ? <Waiting load={load} /> : <div className={`grid grid-cols-2 gap-3 transition-opacity sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 ${busy && recs ? "opacity-60" : ""}`}>
@@ -277,6 +282,7 @@ export default function Discover() {
       </div>}
       {found && found.total > found.recs.length && <button className="btn-ghost w-full" onClick={showMore}>{T("Show more ({n} left)", { n: (found.total - found.recs.length).toLocaleString(dateLocale()) })}</button>}
       {recs && !recs.length && <p className="text-muted">{T(isFilm && words.length ? "Nothing in the main catalogue." : "Nothing matches these filters.")}</p>}
+      {domain === "brands" && <PieceFromLink d={d} />}
       {isFilm && words.length > 0 && <WideResults d={d} q={typed} kind={kind} />}
     </div>
   );
