@@ -158,6 +158,17 @@ function indexOf(d: FilmData): PeopleIndex {
 }
 /** Reads the names in small slices while nothing else happens. */
 export const warmPeople = (d: FilmData): boolean => !peopleStep(d);
+/** Calls back once the names are read: at once most of the time, in slices when someone types before. */
+export function whenPeopleRead(d: FilmData, then: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout>;
+  const slice = () => {
+    const until = performance.now() + 30;
+    while (performance.now() < until) if (peopleStep(d)) return then();
+    timer = setTimeout(slice, 0);
+  };
+  timer = setTimeout(slice, 0);
+  return () => clearTimeout(timer);
+}
 
 /** Lines of this text holding the letters, by their number. */
 function linesWith(text: string, starts: Int32Array, letters: string): number[] {

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { browse, type BrowseOptions, type Found } from "./browse";
 import type { DomainData } from "./data";
+import { whenFolded } from "./search";
 import { getState, useLoaded } from "./store";
 
 const PAGE = 60;
@@ -16,7 +17,9 @@ export function useBrowse(d: DomainData | null, o: Omit<BrowseOptions, "limit" |
   const [state, setState] = useState<{ id: string | null; found: Found | null }>({ id: null, found: null });
   useEffect(() => {
     if (!id || !d) return;
-    const timer = setTimeout(() => setState({ id, found: browse(d, getState(), { ...o, limit: PAGE }) }), 0);
+    const go = () => setState({ id, found: browse(d, getState(), { ...o, limit: PAGE }) });
+    if (o.words.length) return whenFolded(d, go);
+    const timer = setTimeout(go, 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);

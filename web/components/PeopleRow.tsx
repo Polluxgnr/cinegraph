@@ -1,24 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Face } from "@/components/CastStrip";
 import type { FilmData } from "@/lib/data";
 import { useT } from "@/lib/i18n";
-import { careersOf, mainRole, personHref, personMeta, type PersonMeta, searchPeople } from "@/lib/people";
+import { careersOf, mainRole, personHref, personMeta, type PersonMeta, searchPeople, whenPeopleRead } from "@/lib/people";
 import { useStore } from "@/lib/store";
 
 /** People matching the search, best known first; each opens their page. */
 export default function PeopleRow({ d, q }: { d: FilmData; q: string }) {
   const T = useT();
-  const people = useMemo(() => {
+  const [people, setPeople] = useState<{ i: number; n: number; main: ReturnType<typeof mainRole> }[]>([]);
+  useEffect(() => whenPeopleRead(d, () => {
     const found = searchPeople(d, q);
     const careers = careersOf(d, found);
-    return found.map((i) => {
-      const c = careers.get(i)!;
-      return { i, n: c.length, main: mainRole(c) };
-    });
-  }, [d, q]);
+    setPeople(found.map((i) => ({ i, n: careers.get(i)!.length, main: mainRole(careers.get(i)!) })));
+  }), [d, q]);
   const following = useStore((s) => s.settings.following ?? {});
   const [metas, setMetas] = useState<Record<number, PersonMeta>>({});
   useEffect(() => {
