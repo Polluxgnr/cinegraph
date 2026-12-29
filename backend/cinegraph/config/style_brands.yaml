@@ -1,5 +1,5 @@
 # Style space: design-led, independent and underground labels (no fast fashion).
-# Add your own: name, official site, a few tags, its Instagram name if it has one. Images and descriptions are read from each site's
+# Add your own: name, official site, a few tags, its Instagram name if it has one, `shop: woocommerce` when its shop runs on it. Images and descriptions are read from each site's
 # own link-preview metadata (og:image / og:description) at build time.
 - {name: Our Legacy, url: https://www.ourlegacy.com, tags: [minimal, scandinavian, avant-garde], country: Sweden}
 - {name: Lemaire, url: https://www.lemaire.fr, tags: [minimal, tailoring, french], country: France}
@@ -55,8 +55,8 @@
 - {name: Bonsoir Paris, url: https://bonsoirparis.com, tags: [paris, streetwear, underground], country: France}
 - {name: Armor-Lux, url: https://www.armorlux.com, tags: [breton, made in france, heritage], country: France}
 - {name: Saint James, url: https://www.saint-james.com, tags: [breton, heritage, knitwear], country: France}
-- {name: Le Mont Saint Michel, url: https://www.lemontsaintmichel.fr, tags: [workwear, french, heritage], country: France}
-- {name: Paraboot, url: https://www.paraboot.com, tags: [shoes, made in france, heritage], country: France}
+- {name: Le Mont Saint Michel, url: https://www.lemontsaintmichel.fr, shop: woocommerce, tags: [workwear, french, heritage], country: France}
+- {name: Paraboot, url: https://www.paraboot.com, shop: woocommerce, tags: [shoes, made in france, heritage], country: France}
 - {name: Veja, url: https://www.veja-store.com, tags: [sneakers, eco, french], country: France}
 - {name: Novesta, url: https://www.novesta.com, tags: [sneakers, vintage, slovak], country: Slovakia}
 - {name: Axel Arigato, url: https://www.axelarigato.com, tags: [sneakers, scandinavian, minimal], country: Sweden}
@@ -72,7 +72,7 @@
 - {name: Nicholas Daley, url: https://nicholasdaley.com, tags: [craft, culture, knitwear], country: UK}
 - {name: Awake NY, url: https://awakeny.com, tags: [streetwear, new york], country: USA}
 - {name: Brain Dead, url: https://wearebraindead.com, tags: [underground, graphics, punk], country: USA}
-- {name: Online Ceramics, url: https://onlineceramics.com, tags: [hand-dyed, psychedelic, graphics], country: USA}
+- {name: Online Ceramics, url: https://www.online-ceramics.com, tags: [hand-dyed, psychedelic, graphics], country: USA}
 - {name: Pleasures, url: https://pleasuresnow.com, tags: [punk, underground, graphics], country: USA}
 - {name: Fear of God, url: https://fearofgod.com, tags: [minimal, luxury streetwear], country: USA}
 - {name: Rhude, url: https://www.rhude.com, tags: [streetwear, luxury, la], country: USA}
@@ -166,7 +166,7 @@
 - {name: Derschutze, url: https://derschutze.com, instagram: derschutze_clo, tags: [streetwear, graphics]}
 - {name: Kactus, url: https://kactus-klothing.com, instagram: kactus_klothing, tags: [streetwear, denim], country: France}
 - {name: Lucid Club, url: https://lucid-club.com, instagram: lucidclub, tags: [streetwear, denim, tracksuits]}
-- {name: Middle Beast, url: https://www.middle-beast.com, instagram: middlebeast_wear, tags: [streetwear, graphics]}
+- {name: Middle Beast, url: https://www.middle-beast.com, shop: woocommerce, instagram: middlebeast_wear, tags: [streetwear, graphics]}
 - {name: no business., url: https://www.nobusiness.fr, instagram: nobusinessfr, tags: [streetwear, underground], country: France}
 - {name: Noclout, url: https://noclout.fr, instagram: noclout.fr, tags: [streetwear, underground], country: France}
 - {name: We Got No Taste, url: https://wegotnotaste.com, instagram: wegotnotaste, tags: [streetwear, graphics]}
@@ -181,7 +181,90 @@
 - {name: Coconut Clothing, url: https://www.instagram.com/coconutclothing____/, instagram: coconutclothing____, tags: [streetwear, underground]}
 - {name: Island Boys Original, url: https://www.instagram.com/islandboys.fr/, instagram: islandboys.fr, tags: [streetwear, surf], country: France}
 - {name: Frgmt Studio, url: https://www.instagram.com/frgmt.studio/, instagram: frgmt.studio, tags: [streetwear, studio]}
-- {name: Wasted Paris, url: https://www.instagram.com/wastedparis/, instagram: wastedparis, tags: [streetwear, skate, paris], country: France}
+- {name: Wasted Paris, url: https://wasted.fr, instagram: wastedparis, tags: [streetwear, skate, paris], country: France}
 - {name: Maison Galerie, url: https://www.instagram.com/maisongalerieoff/, instagram: maisongalerieoff, tags: [streetwear, underground]}
-- {name: Kitouni Swimwear, url: https://kitouni.com, instagram: kitouni.swimwear, tags: [swimwear]}
+- {name: Kitouni Swimwear, url: https://kitouni.com, shop: woocommerce, instagram: kitouni.swimwear, tags: [swimwear]}
 - {name: goodesign, url: https://goodesign.store, instagram: goodesign.store, tags: [design, furniture, objects]}
+- {name: Trendt Vision, url: https://www.trendtvision.com, instagram: trendtvision, tags: [streetwear, graphics]}
+- {name: Cold Culture, url: https://coldcultureworldwide.com, instagram: coldculture, tags: [streetwear, oversized], country: Spain}
+- {name: Yuck Originals, url: https://yuckoriginals.com, instagram: yuckoriginals, tags: [streetwear, denim]}
+- {name: Lost Noise, url: https://www.lostnoise.store, instagram: lostnoise, tags: [streetwear, underground]}
+- {name: Supram, url: https://supram.shop, instagram: supram, tags: [streetwear, underground]}
+- {name: Side Arts, url: https://sidearts.fr, instagram: sidearts_, tags: [streetwear, graphics], country: France}
+- {name: Two Frogs, url: https://twofrogsofficial.com, instagram: twofrogsofficial, tags: [streetwear, graphics]}
+- {name: Arntreal, url: https://arntreal.com, instagram: arntreal.co, tags: [streetwear, underground]}
+- {name: Laphont, url: https://laphont.com, instagram: laphont, tags: [streetwear, underground]}
+- {name: DEM, url: https://dempants.store, instagram: dempants_, tags: [pants, denim]}
+- {name: WAWWA, url: https://wawwaclothing.com, instagram: wawwaclothing, tags: [organic, graphics, workwear], country: UK}
+- {name: Nasce Cresce Ignora, url: https://nascecresceignora.it, instagram: nascecresceignora, tags: [streetwear, graphics], country: Italy}
+- {name: Liquid Lagoon, url: https://liquidlagoon.com, instagram: liquidlagoon, tags: [graphics, surf]}
+- {name: Got Funny, url: https://gotfunnymerch.com, instagram: gotfunnymerch, tags: [graphics, humour]}
+- {name: Hoes For Clothes, url: https://hoesforclothes.com, instagram: hoesforclothes, tags: [graphics, humour]}
+- {name: Arm The Animals, url: https://armtheanimals.com, instagram: armtheanimals, tags: [graphics, humour], country: USA}
+- {name: Yee Yee, url: https://yeeyee.com, instagram: yeeyeeapparel, tags: [country, outdoor], country: USA}
+- {name: Macatia, url: https://macatia.re, shop: woocommerce, instagram: macatiaspecialitelocale, tags: [graphics, island], country: France}
+- {name: ThruDark, url: https://www.thrudark.com, instagram: thrudark, tags: [technical, outdoor, performance], country: UK}
+- {name: Storror, url: https://storror.com, instagram: storror, tags: [parkour, streetwear], country: UK}
+- {name: DGK, url: https://dgk.com, instagram: dgk, tags: [skate, streetwear], country: USA}
+- {name: Powell-Peralta, url: https://powell-peralta.com, instagram: powellperalta, tags: [skate, graphics, vintage], country: USA}
+- {name: Creature, url: https://creatureskateboards.com, instagram: creaturefiends, tags: [skate, graphics], country: USA}
+- {name: New Deal, url: https://www.newdealskateboards.com, instagram: newdealskateboards, tags: [skate, vintage], country: USA}
+- {name: Rave, url: https://raveskateboards.com, instagram: raveskateboards, tags: [skate, streetwear], country: France}
+- {name: YoungLA, url: https://www.youngla.com, instagram: youngla, tags: [gym, streetwear], country: USA}
+- {name: Firmabs, url: https://www.firmabs.com, instagram: firmabs_brand, tags: [gym, activewear]}
+- {name: Kiki Supply, url: https://kikisupply.com, instagram: kikisupply, tags: [streetwear, vintage]}
+- {name: Twojeys, url: https://twojeys.com, instagram: twojeys, tags: [jewellery, streetwear], country: Spain}
+- {name: Rings By Blake, url: https://ringsbyblake.com, instagram: ringsbyblake, tags: [jewellery, rings]}
+- {name: RGMNT, url: https://rgmntco.com, instagram: rgmntco, tags: [jewellery]}
+- {name: Suuupply, url: https://suuupply.com, instagram: suuupply, tags: [reseller, streetwear]}
+- {name: Chez Claude Vintage, url: https://chezclaudevintage.com, instagram: chezclaudevintage, tags: [reseller, vintage], country: France}
+- {name: Baker, url: https://bakerskateboards.com, instagram: bakerskateboards, tags: [skate, graphics], country: USA}
+- {name: Deathwish, url: https://www.deathwishskateboards.com, instagram: deathwishskateboards, tags: [skate, graphics], country: USA}
+- {name: Element, url: https://www.elementbrand.com, instagram: elementskateboards, tags: [skate, outdoor], country: USA}
+- {name: Vakarm, url: https://vakarm.fr, instagram: vakarm_skateboards, tags: [skate], country: France}
+- {name: Skateboard Cafe, url: https://skateboardcafe.com, instagram: skateboardcafe, tags: [skate, graphics], country: UK}
+- {name: Talister, url: https://talister.fr, instagram: talisterparis, tags: [anime, japanese, graphics], country: France}
+- {name: Techwear Club, url: https://www.techwearclub.com, instagram: techwearclub458, tags: [techwear, streetwear]}
+- {name: Manastash, url: https://en.manastash.com, instagram: manastash_hq, tags: [outdoor, gorpcore, hemp], country: Japan}
+- {name: Pangea Jeans, url: https://pangeajeans.com, instagram: pangeajeans, tags: [denim, baggy], country: USA}
+- {name: Konala Swim, url: https://www.konalaswim.com, instagram: konalaswim, tags: [swimwear, craft], country: France}
+- {name: Puffora, url: https://www.puffora.shop, instagram: puffora_official, tags: [outerwear, streetwear]}
+- {name: Atelier Jiboia, url: https://www.atelierjiboia.com, instagram: atelierjiboia, tags: [jewellery, craft], country: France}
+- {name: Pastdown, url: https://pastdown.store, instagram: pastdown, tags: [streetwear, underground]}
+- {name: Cow Clothing, url: https://cowclothing.com, instagram: cowclothingco, tags: [streetwear]}
+# labels that only live on Instagram
+- {name: "25h", url: https://www.instagram.com/nl25h/, instagram: nl25h, tags: [streetwear, underground]}
+- {name: Yoko Shop, url: https://www.instagram.com/yokoshop/, instagram: yokoshop, tags: [streetwear, underground]}
+- {name: EXØD, url: https://www.instagram.com/exodoutdoor/, instagram: exodoutdoor, tags: [outdoor, technical], country: France}
+- {name: Fluence, url: https://www.instagram.com/fluencewear/, instagram: fluencewear, tags: [streetwear, underground]}
+- {name: Zeckone, url: https://www.instagram.com/zeckoneclothing/, instagram: zeckoneclothing, tags: [streetwear, underground]}
+- {name: Thirty7even, url: https://www.instagram.com/ride.t7n/, instagram: ride.t7n, tags: [mountain bike, streetwear], country: Germany}
+- {name: Ether Garms, url: https://www.instagram.com/ether_garms/, instagram: ether_garms, tags: [streetwear, underground]}
+- {name: Always Wet Surf, url: https://www.instagram.com/always_wet_surf/, instagram: always_wet_surf, tags: [surf]}
+- {name: Fvnky, url: https://www.instagram.com/fvnkyofficial/, instagram: fvnkyofficial, tags: [streetwear, underground]}
+- {name: Jonko Lovers, url: https://www.instagram.com/jonkolovers/, instagram: jonkolovers, tags: [streetwear, underground]}
+- {name: Gold Clap, url: https://www.instagram.com/goldclap/, instagram: goldclap, tags: [graphics, streetwear], country: USA}
+- {name: Bergen, url: https://www.instagram.com/bergen.streetwear/, instagram: bergen.streetwear, tags: [streetwear, underground]}
+- {name: Vayneberg, url: https://www.instagram.com/vayneberg/, instagram: vayneberg, tags: [streetwear, underground]}
+- {name: Adrenaline Couture, url: https://www.instagram.com/adrenalinecouture/, instagram: adrenalinecouture, tags: [streetwear, underground]}
+- {name: Will Devane, url: https://www.instagram.com/will_devane/, instagram: will_devane, tags: [streetwear, underground]}
+- {name: Hypedstreets, url: https://www.instagram.com/hypedstreets/, instagram: hypedstreets, tags: [streetwear, underground]}
+- {name: Beat Cross, url: https://www.instagram.com/beat__cross/, instagram: beat__cross, tags: [streetwear, underground]}
+- {name: Seaggs, url: https://www.instagram.com/byseaggs/, instagram: byseaggs, tags: [streetwear, underground]}
+- {name: Bordseele, url: https://www.instagram.com/bordseele/, instagram: bordseele, tags: [streetwear, underground]}
+- {name: Jim Morris Tees, url: https://www.instagram.com/jimmorristees/, instagram: jimmorristees, tags: [graphics]}
+- {name: Outcast, url: https://www.instagram.com/__outcastclothing/, instagram: __outcastclothing, tags: [streetwear, underground]}
+- {name: Baggycords, url: https://www.instagram.com/baggycords/, instagram: baggycords, tags: [pants, corduroy]}
+- {name: Scrape, url: https://www.instagram.com/scrapeclothing/, instagram: scrapeclothing, tags: [streetwear, underground]}
+- {name: Sippy, url: https://www.instagram.com/sippyapparel/, instagram: sippyapparel, tags: [streetwear, underground]}
+- {name: Verse, url: https://www.instagram.com/versesuniverse_/, instagram: versesuniverse_, tags: [streetwear, underground]}
+- {name: Skulptureclub, url: https://www.instagram.com/skulptureclub/, instagram: skulptureclub, tags: [streetwear, underground]}
+- {name: Hootchgang, url: https://www.instagram.com/hootchgang/, instagram: hootchgang, tags: [streetwear, underground]}
+- {name: Snakethug, url: https://www.instagram.com/snakethug/, instagram: snakethug, tags: [streetwear, underground]}
+- {name: Momopich, url: https://www.instagram.com/momopich/, instagram: momopich, tags: [streetwear, underground]}
+- {name: Doubleyou Studios, url: https://www.instagram.com/doubleyoustudios/, instagram: doubleyoustudios, tags: [streetwear, underground]}
+- {name: Divine Collections, url: https://www.instagram.com/divinecollectionsca/, instagram: divinecollectionsca, tags: [streetwear, underground]}
+- {name: Othocs, url: https://www.instagram.com/othocs/, instagram: othocs, tags: [streetwear, underground]}
+- {name: Umbospace, url: https://www.instagram.com/umbospace/, instagram: umbospace, tags: [streetwear, underground]}
+- {name: Grau de Rua, url: https://www.instagram.com/grau_deruaoriginal017/, instagram: grau_deruaoriginal017, tags: [streetwear, underground]}
+- {name: Asphalt Poser Club, url: https://www.instagram.com/asphaltposerclub/, instagram: asphaltposerclub, tags: [streetwear, underground]}

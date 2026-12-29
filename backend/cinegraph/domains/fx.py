@@ -31,4 +31,6 @@ def price_in_euros(meta: dict, rates: dict[str, float]) -> None:
     currency, price = meta.get("currency"), meta.get("price")
     if not price or not currency or currency == "EUR" or currency not in rates:
         return
+    if meta.get("before"):
+        meta["before"] = round(meta["before"] / rates[currency], 2)
     meta.update(price=round(price / rates[currency], 2), currency="EUR", shop_price=price, shop_currency=currency)

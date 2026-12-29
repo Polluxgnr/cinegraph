@@ -511,6 +511,28 @@ test("style: brands with their shops, searchable", async ({ page }) => {
   await expect(c.getByTestId("brand-row").first()).toContainText(name);
 });
 
+test("style: pieces by brand, shelf, type and price, kept in the address", async ({ page }) => {
+  await open(page, "/?d=brands");
+  await page.getByTestId("piece-catalogue").getByRole("link", { name: /^Hoodies & sweats/ }).click(); // from the shelves of the Home
+  const filters = page.getByTestId("style-filters");
+  const results = page.getByTestId("results");
+  await expect(filters.getByRole("button", { name: /^Hoodies & sweats/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(results).toBeVisible();
+  const brand = filters.getByTestId("piece-brand");
+  await brand.selectOption({ index: 1 });
+  const name = await brand.inputValue();
+  const promised = (await brand.locator("option:checked").textContent())!.match(/\((\d+)\)$/)![1];
+  await expect(results).toHaveText(new RegExp(`^${promised} result`)); // each choice says how many it leaves
+  await expect(filters.getByTestId("chosen-brand")).toContainText(name);
+  await page.reload();
+  await expect(filters.getByTestId("piece-brand")).toHaveValue(name);
+  await expect(results).toHaveText(new RegExp(`^${promised} result`));
+  await filters.getByRole("button", { name: "Reset" }).click();
+  await filters.getByRole("radio", { name: /^Brands/ }).click();
+  await page.getByRole("searchbox").fill("carhartt");
+  await expect(page.locator("main article").first()).toContainText("Carhartt");
+});
+
 test("video page: transcript from Agora, timestamps jump the player, summary", async ({ page }) => {
   const nd = (evs: object[]) => evs.map((e) => JSON.stringify(e)).join("\n") + "\n";
   const segments = [{ start: 0, end: 4, text: "En Gambie, l'excision est interdite." }, { start: 65, end: 70, text: "Le parlement débat de la loi." }];

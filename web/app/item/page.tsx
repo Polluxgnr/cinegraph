@@ -35,6 +35,7 @@ import { VideoWithTranscript, youtubeId } from "@/components/Transcript";
 import { carSpecs, cuisineOf, dietOf, mainsOf, variations } from "@/lib/facets";
 import MatchBreakdown from "@/components/MatchBreakdown";
 import BrandPieces from "@/components/BrandPieces";
+import { lineOf } from "@/lib/pieces";
 import { SagaStrip } from "@/components/SagasPanel";
 import { noteInterest } from "@/lib/interest";
 import { trailerSearch } from "@/components/MediaPreview";
@@ -130,7 +131,7 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
             {!f && <p className="text-xs uppercase tracking-[0.2em] text-muted">{cfg?.emoji} {T(cfg?.label ?? "")}</p>}
             <h1 className="font-display text-4xl leading-tight md:text-6xl">{e.title}</h1>
             {f?.ot && f.ot !== e.title && <p className="text-muted">{f.ot}</p>}
-            {!f && e.subtitle && <p className="text-muted">{e.subtitle}</p>}
+            {!f && e.subtitle && <p className="text-muted">{lineOf(e)}</p>}
             {!f && itemFacts(e).length > 0 && <p className="text-sm text-ink/80">{itemFacts(e).join(" · ")}</p>}
           </div>
           {rec && (

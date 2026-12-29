@@ -1,7 +1,7 @@
 "use client";
 
 import PieceFromLink from "@/components/PieceFromLink";
-import { daysUntil, euros, fmtNum } from "@/lib/format";
+import { daysUntil, fmtNum } from "@/lib/format";
 import { useT, dateLocale, tagName } from "@/lib/i18n";
 
 import { motion } from "motion/react";
@@ -34,7 +34,7 @@ import { groupTest } from "@/lib/groups";
 import { careerInCatalog, personHref, personIndex } from "@/lib/people";
 import { Channels, SubscriptionsRow, VideoCategories } from "@/components/VideoHub";
 import type { Entity } from "@/lib/types";
-import { CATEGORIES, categoryOf, LABEL as PIECE_LABEL } from "@/components/BrandPieces";
+import { brandOf, countBy, fits, isPiece, SHELVES, TYPES, typeOf } from "@/lib/pieces";
 
 const HERO: Record<string, { title: string; sub: string }> = {
   films: { title: "What are we watching", sub: "Films & series picked for you, with the reason why." },
@@ -401,64 +401,51 @@ function Fresh({ d }: { d: DomainData }) {
   return <Row title={T("New this week")} hint="latest from the channels, ranked for you">{recs.map((r) => <RecCard key={r.entity.key} r={r} />)}</Row>;
 }
 
-/** Style: every piece that has a real photo (the brands' shops, Wikidata, Commons), by category and brand. */
+/** Style: the shelves of the catalogue with what is on each, straight to the search; then what is new and what is on sale. */
 function PieceCatalogue({ d }: { d: DomainData }) {
   const T = useT();
-  const [cat, setCat] = useState<string | null>(null);
-  const [brand, setBrand] = useState<string | null>(null);
-  const [sort, setSort] = useState<"match" | "price-up" | "price-down" | "new">("match");
-  const [room, setRoom] = useState(24);
-  const recs = useRecs(d, { n: 5000, explore: 0, includeListed: true, noCaps: true, diversity: 1, filter: (e) => e.tags.includes("piece") && !!(e.item?.meta?.photo || e.item?.meta?.from_shop) }, "piece-catalogue");
-  const { cats, brands } = useMemo(() => {
-    const c = new Map<string, number>();
-    const b = new Map<string, number>();
-    for (const r of recs ?? []) {
-      const k = categoryOf(r.entity);
-      if (k !== "other") c.set(k, (c.get(k) ?? 0) + 1);
-      const br = r.entity.item?.meta?.brand;
-      if (typeof br === "string") b.set(br, (b.get(br) ?? 0) + 1);
-    }
-    return { cats: [...c].sort((x, y) => CATEGORIES.indexOf(x[0] as never) - CATEGORIES.indexOf(y[0] as never)), brands: [...b].sort((x, y) => x[0].localeCompare(y[0])) };
-  }, [recs]);
-  if (!recs?.length) return null;
-  const price = (e: Entity) => euros(e.item?.meta) || null;
-  let list = recs.filter((r) => (!cat || categoryOf(r.entity) === cat) && (!brand || r.entity.item?.meta?.brand === brand));
-  if (sort === "price-up") list = [...list].sort((a, b) => (price(a.entity) ?? 1e12) - (price(b.entity) ?? 1e12));
-  if (sort === "price-down") list = [...list].sort((a, b) => (price(b.entity) ?? -1) - (price(a.entity) ?? -1));
-  if (sort === "new") list = [...list].sort((a, b) => (b.entity.date ?? "").localeCompare(a.entity.date ?? ""));
-  const shown = list.slice(0, room);
+  const { types, pieces, brands } = useMemo(() => {
+    const list = d.entities.filter(isPiece);
+    return { types: countBy(list, typeOf), pieces: list.length, brands: countBy(list, brandOf).size };
+  }, [d]);
+  if (!pieces) return null;
+  const to = (t: string) => `/discover/?d=brands&t=${encodeURIComponent(t)}`;
   return (
-    <section data-testid="piece-catalogue">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-display text-3xl">{T("Catalogue")}</h2>
-        <span className="text-xs text-muted">{list.length} {T("pieces")} · {brands.length} {T("brands")}</span>
+    <section className="space-y-10" data-testid="piece-catalogue">
+      <div>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-3xl">{T("Catalogue")}</h2>
+          <Link href="/discover/?d=brands" className="text-sm text-accent hover:underline">{T("{n} pieces from {b} brands", { n: fmtNum(pieces), b: fmtNum(brands) })}</Link>
+        </div>
+        <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+          {SHELVES.map((s) => {
+            const on = TYPES.filter((x) => x.shelf === s && types.has(x.id));
+            return on.length ? (
+              <div key={s} className="border-t border-line pt-2">
+                <dt><Link href={to(s)} className="font-display text-xl hover:text-accent">{T(s)}</Link></dt>
+                <dd className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">
+                  {on.map((x) => <Link key={x.id} href={to(x.id)} className="py-1 hover:text-ink">{T(x.label)} <span className="text-[11px] tabular-nums opacity-70">{fmtNum(types.get(x.id)!)}</span></Link>)}
+                </dd>
+              </div>
+            ) : null;
+          })}
+        </dl>
       </div>
-      <div className="no-scrollbar -mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4">
-        <button className="chip shrink-0" data-on={!cat} aria-pressed={!cat} onClick={() => setCat(null)}>{T("All")}</button>
-        {cats.map(([k, n]) => <button key={k} className="chip shrink-0" data-on={cat === k} aria-pressed={cat === k} onClick={() => setCat(cat === k ? null : k)}>{T(PIECE_LABEL[k] ?? k)} <span className="text-muted">{n}</span></button>)}
-      </div>
-      <div className="mb-3 flex flex-wrap gap-2">
-        <select value={brand ?? ""} onChange={(e) => setBrand(e.target.value || null)} className="chip bg-transparent" aria-label={T("Brand")} data-testid="piece-brand">
-          <option value="">{T("Every brand")}</option>
-          {brands.map(([b, n]) => <option key={b} value={b}>{b} ({n})</option>)}
-        </select>
-        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="chip bg-transparent" aria-label={T("Sort")}>
-          <option value="match">{T("Best match")}</option>
-          <option value="new">{T("Newest first")}</option>
-          <option value="price-up">{T("Price: low to high")}</option>
-          <option value="price-down">{T("Price: high to low")}</option>
-        </select>
-      </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{shown.map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}</div>
-      {list.length > shown.length && <button className="btn-ghost mt-4 w-full" onClick={() => setRoom(room + 48)}>{T("Show more ({n} left)", { n: fmtNum(list.length - shown.length) })}</button>}
+      <Lazy><PieceRow d={d} name="fresh" title={T("New in the shops")} /></Lazy>
+      <Lazy><PieceRow d={d} name="sale" title={T("On sale")} /></Lazy>
     </section>
   );
 }
 
+function PieceRow({ d, name, title }: { d: DomainData; name: "fresh" | "sale"; title: string }) {
+  const recs = useRecs(d, { n: 14, explore: 0, filter: (e) => fits(e, { [name]: true, stock: true }) }, `pieces|${name}`);
+  if (!recs || recs.length < 4) return null;
+  return <Row title={title} href={`/discover/?d=brands&o=${name}`}>{recs.map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}</Row>;
+}
+
 /**
- * Style: no open source lists a brand's whole range (Nike makes thousands of shoes), so the full catalogue is on each
- * brand's own site: every brand here with its website, best match first, searchable and by style; then the iconic
- * pieces that do have a real photo.
+ * Style: the pieces we know by type, then every brand with its website, best match first, searchable and by style
+ * (the whole range of a brand is on its own site: Nike makes thousands of shoes).
  */
 function Catalogue({ d }: { d: DomainData }) {
   const T = useT();
