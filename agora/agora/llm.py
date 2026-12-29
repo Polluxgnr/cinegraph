@@ -14,10 +14,12 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -152,7 +154,7 @@ def signed_in(command: str) -> bool:
     if os.environ.get(TOKEN):
         return True
     at, yes = _signed_in.get(command, (0.0, False))
-    if time.time() - at < (600 if yes else 20):
+    if time.time() - at < (600 if yes else 60):
         return yes
     try:
         out = subprocess.run([command, "auth", "status"], capture_output=True, timeout=20, env=_claude_env(), creationflags=NO_WINDOW).stdout
@@ -241,6 +243,22 @@ def _build(name: str, models: dict[str, Any]) -> LLM:
     return provider(name, mcfg)
 
 
+_quiet: dict[str, float] = {}
+
+
+def listening(base: str) -> bool:
+    """Is a program there at all? Windows takes two seconds to refuse a connection to a closed port, and the site asks often."""
+    if time.time() - _quiet.get(base, 0) < 30:
+        return False
+    url = urlsplit(base)
+    try:
+        with socket.create_connection((url.hostname or "127.0.0.1", url.port or 80), timeout=0.25):
+            return True
+    except OSError:
+        _quiet[base] = time.time()
+        return False
+
+
 def usable(name: str, cfg: dict[str, Any]) -> bool:
     """Can this model answer right now: its key is set, its local server is up with the model, its command is signed in."""
     if cfg.get("provider") == "claude-code":
@@ -248,6 +266,8 @@ def usable(name: str, cfg: dict[str, Any]) -> bool:
         return exe is not None and signed_in(exe)
     base = cfg.get("base_url", "")
     if "localhost" in base or "127.0.0.1" in base:
+        if not listening(base):
+            return False
         try:
             r = httpx.get(f"{base.rstrip('/')}/models", timeout=1.5)
             ids = [m.get("id", "") for m in r.json().get("data") or []]

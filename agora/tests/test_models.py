@@ -61,9 +61,23 @@ def test_a_local_server_must_have_the_model(monkeypatch):
             return {"data": [{"id": "llama3:latest"}]}
 
     monkeypatch.setattr(llm.httpx, "get", lambda *a, **k: Reply())
+    monkeypatch.setattr(llm, "listening", lambda base: True)
     assert not usable("local", LOCAL)
     assert usable("local", {**LOCAL, "model": "llama3"})
     assert usable("lmstudio", {**LOCAL, "model": "local-model"})
+
+
+def test_a_closed_port_is_answered_fast_and_remembered(monkeypatch):
+    monkeypatch.setattr(llm, "_quiet", {})
+    calls = []
+
+    def refuse(address, timeout):
+        calls.append((address, timeout))
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(llm.socket, "create_connection", refuse)
+    assert not llm.listening("http://localhost:11434/v1") and not llm.listening("http://localhost:11434/v1")
+    assert calls == [(("localhost", 11434), 0.25)]
 
 
 class FakeProcess:
