@@ -45,7 +45,7 @@ export default function Events() {
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <select value={month ?? ""} onChange={(e) => setMonth(e.target.value || null)} className="chip bg-transparent text-sm capitalize" aria-label={T("Month")} data-testid="event-month">
+        <select value={month ?? ""} onChange={(e) => setMonth(e.target.value || null)} className="chip bg-transparent text-sm" aria-label={T("Month")} data-testid="event-month">
           <option value="">{T("Any month")}</option>
           {Array.from({ length: 12 }, (_, m) => <option key={m} value={m}>{monthName(m, T.lang)}</option>)}
         </select>
