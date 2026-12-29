@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
 import Waiting from "@/components/Waiting";
-import { rangeName } from "@/lib/format";
 import { dateLocale, languageName, useT, tagName } from "@/lib/i18n";
 
 import { useDeferredValue, useEffect, useMemo, useRef } from "react";
@@ -15,10 +13,11 @@ import StyleFilters, { useStyleFilter } from "@/components/StyleFilters";
 import SubGenrePicker from "@/components/SubGenrePicker";
 import { GROUPS, groupTest, isAnimation, isAnime } from "@/lib/groups";
 import { subGenreTest } from "@/lib/subgenres";
-import { cuisineOf, dietOf, type Diet, driveOf, engineOf, ENGINES, hpOf, MAINS, mainsOf, POWER, seatsOf, VIDEO_THEMES, videoThemes } from "@/lib/facets";
+import { cuisineOf, dietOf, type Diet, MAINS, mainsOf, VIDEO_THEMES, videoThemes } from "@/lib/facets";
 import type { FilmData } from "@/lib/data";
 import { DOMAIN } from "@/lib/domains";
-import { decadeOf, decadesIn, FAMILIES, type Family, familyCounts, familyOf, inRange, isFamily, type Kind, KINDS, kindOf, makerOf, makersIn, SPEC_FILTERS } from "@/lib/garage";
+import GarageFilters, { GarageBest, useGarageFilter } from "@/components/GarageFilters";
+import { familyInfo, familyOf, kindOf, makersIn, ORDERS } from "@/lib/garage";
 import { fits, isPiece } from "@/lib/pieces";
 import { minutesOf, normTitle } from "@/lib/text";
 import { useKept, useDomain, useQueryParam, useSpace } from "@/lib/hooks";
@@ -64,20 +63,10 @@ export default function Discover() {
   const sub = useMemo(() => (subParam ? subParam.split(",").filter(Boolean) : []), [subParam]);
   const setSub = (ids: string[]) => setSubParam(ids.length ? ids.join(",") : null);
   const [country, setCountry] = useKept<string | null>("country", null); // destinations
-  const [engine, setEngine] = useKept<string | null>("engine", null); // dream garage
-  const [power, setPower] = useKept<string | null>("power", null);
-  const [seats, setSeats] = useKept<number | null>("seats", null);
-  const [drive, setDrive] = useKept<string | null>("drive", null);
-  // garage: cars, motorbikes, aircraft... kept in the URL (?f=moto) so the garage's Home can link to one
-  const [fParam, setFParam] = useQueryParam("f");
-  const family: Family | null = isFamily(fParam) ? fParam : null;
-  const [specs, setSpecs] = useKept<Record<string, string>>("specs", {}); // garage: spec key -> range label
-  const [maker, setMaker] = useKept<string | null>("maker", null);
-  const [gKind, setGKind] = useKept<Kind | null>("gKind", null);
-  const setFamily = (f: Family | null) => { setFParam(f); setSpecs({}); setMaker(null); setEngine(null); setPower(null); setSeats(null); setDrive(null); setTag(null); };
   const style = useStyleFilter(); // Style: pieces or brands, by brand, type and price
   const typed = useDeferredValue(q); // the box stays quick, the list follows
   const words = useMemo(() => (fridge && domain === "recipes" ? [] : normTitle(typed).split(" ").filter((w) => w.length > 1)), [typed, fridge, domain]);
+  const g = useGarageFilter(d, words.length > 0);
   useEffect(() => (d ? warmSearch(d) : undefined), [d]);
   const box = useRef<HTMLInputElement>(null);
   // straight to typing with a mouse; on a phone the keyboard would hide the page
@@ -88,7 +77,7 @@ export default function Discover() {
     const tc = new Map<string, number>();
     const lc = new Map<string, number>();
     for (const e of d.entities) {
-      if (family && d.name === "cars" && familyOf(e) !== family) continue;
+      if (d.name === "cars" && ((g.family && familyOf(e) !== g.family) || (g.kind && kindOf(e) !== g.kind))) continue;
       if (d.name === "brands" && isPiece(e)) continue; // pieces have filters of their own
       // places: the kind of place (city, island...) only; their country has its own picker
       for (const t of e.film ? e.film.g ?? [] : e.domain === "places" ? e.tags.filter((x) => x === "capital" || x === e.tags[0]) : e.tags.slice(0, 3)) tc.set(t, (tc.get(t) ?? 0) + 1);
@@ -99,12 +88,9 @@ export default function Discover() {
     if (d.name === "recipes") for (const e of d.entities) { const c = cuisineOf(e); if (c) cc.set(c, (cc.get(c) ?? 0) + 1); }
     const co = new Map<string, number>();
     if (d.name === "places") for (const e of d.entities) { const c = e.item?.meta?.country; if (typeof c === "string" && c) co.set(c, (co.get(c) ?? 0) + 1); }
+    if (d.name === "cars") for (const m of [...makersIn(d.entities, null, 1e4), "car"]) tc.delete(m); // makers have a menu of their own
     return { tags: top(tc, 24), langs: top(lc, 12), cuisines: [...cc.keys()].sort(), countries: [...co.keys()].sort((a, b) => a.localeCompare(b)) };
-  }, [d, family]);
-  const garage = useMemo(() => {
-    if (!d || d.name !== "cars") return null;
-    return { counts: familyCounts(d.entities), makers: makersIn(d.entities, family), decades: decadesIn(d.entities, family) };
-  }, [d, family]);
+  }, [d, g.family, g.kind]);
 
   const inGroup = group && d && "films" in d ? groupTest(d as FilmData, group) : null;
   const inSub = useMemo(() => (d && "films" in d ? subGenreTest(d as FilmData, sub) : undefined), [d, sub]);
@@ -132,21 +118,7 @@ export default function Discover() {
       if (vLang && e.item?.meta?.lang !== vLang) return false;
       if (vSubs && !mySubs.has(channelOf(e).toLowerCase())) return false;
     }
-    if (engine && !engineOf(e).includes(engine)) return false;
-    if (power) {
-      const [, lo, hi] = POWER.find(([n]) => n === power)!;
-      const hp = hpOf(e);
-      if (hp == null || hp < lo || hp >= hi) return false;
-    }
-    if (seats && (seatsOf(e) ?? 0) < seats) return false;
-    if (drive && !(driveOf(e) ?? "").includes(drive)) return false;
-    if (e.domain === "cars") {
-      if (family && familyOf(e) !== family) return false;
-      if (gKind && kindOf(e) !== gKind) return false;
-      if (maker && makerOf(e) !== maker) return false;
-      if (decade && decadeOf(e) !== decade) return false;
-      for (const sf of family ? SPEC_FILTERS[family] : []) if (specs[sf.key] && !inRange(e, sf, specs[sf.key])) return false;
-    }
+    if (e.domain === "cars" && !g.keeps(e)) return false;
     if (e.domain === "brands" && (style.brands ? isPiece(e) : !fits(e, style.f))) return false;
     if (country && e.item?.meta?.country !== country && e.title !== country) return false;
     if (cuisine && cuisineOf(e) !== cuisine) return false;
@@ -159,7 +131,7 @@ export default function Discover() {
     }
     return true;
   };
-  const key = [domain, kind, tag, lang, decade, maxRt, showAnswered, country, theme, vLen, vLang, vSubs, vSubs ? mySubs.size : 0, cuisine, main, diet, free.join(","), effort, terms.join(","), group, anim, sub.join(","), engine, power, seats, drive, family, gKind, maker, JSON.stringify(specs), style.brands, JSON.stringify(style.f), words.join(" ")].join("|");
+  const key = [domain, kind, tag, lang, decade, maxRt, showAnswered, country, theme, vLen, vLang, vSubs, vSubs ? mySubs.size : 0, cuisine, main, diet, free.join(","), effort, terms.join(","), group, anim, sub.join(","), g.key, style.brands, JSON.stringify(style.f), words.join(" ")].join("|");
   // fridge: most of your ingredients used first, then fewest still to buy
   const order = terms.length ? (a: Entity, b: Entity) => {
     const [x, y] = [fridgeMatch(a, terms), fridgeMatch(b, terms)];
@@ -169,13 +141,14 @@ export default function Discover() {
   const recs = found?.recs;
   const hasLengths = useMemo(() => domain === "youtube" && !!d?.entities.some((e) => minutesOf(e)), [d, domain]);
   const isFilm = domain === "films";
+  const best = domain === "cars" && !words.length ? g.family : null; // a family's own page
 
   return (
     <div key={domain} className="rise space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[11px] uppercase tracking-[0.18em] text-muted">{T(DOMAIN[domain]?.label ?? "")}</p>
-          <h1 className="font-display text-4xl md:text-5xl">{T("Search")}</h1>
+          <h1 className="font-display text-4xl md:text-5xl">{T(best ? familyInfo(best).label : "Search")}</h1>
         </div>
         <label className="flex items-center gap-2 text-sm text-muted">
           {T("Sort")}<select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="rounded-lg border border-line bg-panel px-2 py-1 text-ink">
@@ -186,6 +159,7 @@ export default function Discover() {
             {(isFilm || hasLengths) && <option value="length">{T("Shortest first")}</option>}
             {domain === "recipes" && <option value="length">{T("Quickest first")}</option>}
             {domain === "youtube" && <option value="liked">{T("Best rated by viewers")}</option>}
+            {domain === "cars" && g.family && ORDERS[g.family].map((o) => <option key={o.id} value={`best:${o.id}`}>{T(o.label)}</option>)}
             {(domain === "cars" || domain === "brands") && <option value="price-up">{T("Price: low to high")}</option>}
             {(domain === "cars" || domain === "brands") && <option value="price-down">{T("Price: high to low")}</option>}
           </select>
@@ -220,14 +194,7 @@ export default function Discover() {
             <button className="chip text-xs" data-on={vSubs} aria-pressed={vSubs} onClick={() => setVSubs(!vSubs)} disabled={!mySubs.size} title={mySubs.size ? undefined : T("Subscribe to channels on the Videos Home first")}>★ {T("My subscriptions")}{mySubs.size ? ` · ${mySubs.size}` : ""}</button>
           </div>
         )}
-        {domain === "cars" && garage && (
-          <GarageFilters
-            T={T} counts={garage.counts} family={family} setFamily={setFamily} makers={garage.makers} decades={garage.decades}
-            maker={maker} setMaker={setMaker} decade={decade} setDecade={setDecade} kind={gKind} setKind={setGKind}
-            specs={specs} setSpec={(k, v) => setSpecs((o) => { const n = { ...o }; if (v) n[k] = v; else delete n[k]; return n; })}
-            car={{ engine, setEngine, power, setPower, seats, setSeats, drive, setDrive }}
-          />
-        )}
+        {domain === "cars" && d && <GarageFilters d={d} g={{ ...g, setFamily: (f) => { g.setFamily(f); setTag(null); if (sort.startsWith("best:")) setSort("match"); } }} />}
         {domain === "brands" && d && <StyleFilters d={d} s={style} words={words} />}
         {domain === "places" && facets.countries.length > 0 && (
           <select value={country ?? ""} onChange={(e) => setCountry(e.target.value || null)} className="chip bg-transparent" aria-label={T("Country")} data-testid="country">
@@ -259,7 +226,7 @@ export default function Discover() {
             {fridge && <p className="w-full text-xs text-muted">{T("List what you have in the search box, separated by commas (chicken, lemon, rice): recipes using most of it come first, with what's left to buy.")}</p>}
           </div>
         )}
-        {!isFilm && (domain !== "brands" || style.brands) && (
+        {!isFilm && (domain !== "brands" || style.brands) && !(domain === "cars" && (g.family === "bike" || g.family === "escooter")) && facets.tags.length > 1 && (
           <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
             <button className="chip shrink-0" data-on={!tag} aria-pressed={!tag} onClick={() => setTag(null)}>{T("All")}</button>
             {facets.tags.map((t) => <button key={t} className="chip shrink-0" data-on={tag === t} aria-pressed={tag === t} onClick={() => setTag(tag === t ? null : t)}>{tagName(t, T.lang)}</button>)}
@@ -270,6 +237,7 @@ export default function Discover() {
       </div>
       {domain === "recipes" && words.length > 0 && <MyCards q={typed} />}
       {domain === "brands" && words.length > 0 && recs && recs.length < 6 && <WebLookup key={q.trim()} query={q.trim()} />}
+      {best && d && !g.any && !tag && sort === "match" && g.kind === "model" && <GarageBest d={d} family={best} onAll={(id) => { setSort(`best:${id}`); window.scrollTo({ top: 0 }); }} />}
       {found && found.total > 0 && <p className="text-sm text-muted" role="status" data-testid="results">{T(found.total === 1 ? "{n} result" : "{n} results", { n: found.total.toLocaleString(dateLocale()) })}</p>}
       {isFilm && d && found && found.total < 3 && describes(typed) && <Described d={d as FilmData} q={typed} />}
       {load.error && !d ? <Waiting load={load} /> : <div className={`grid grid-cols-2 gap-3 transition-opacity sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 ${busy && recs ? "opacity-60" : ""}`}>
@@ -403,67 +371,3 @@ function FilmFilters({ T, kind, setKind, tags, tag, setTag, d, sub, setSub, more
 
 /** Video length buckets, in minutes: [label, from, to). */
 const VIDEO_LENGTHS: [string, number, number][] = [["Under 10 min", 0, 10], ["10–30 min", 10, 30], ["30–60 min", 30, 60], ["Over an hour", 60, 1e9]];
-
-type CarChips = {
-  engine: string | null; setEngine: (x: string | null) => void; power: string | null; setPower: (x: string | null) => void;
-  seats: number | null; setSeats: (x: number | null) => void; drive: string | null; setDrive: (x: string | null) => void;
-};
-
-/**
- * Dream garage: the family first (cars, motorbikes, bicycles, aircraft...), then what that family is judged by —
- * power and weight for motorbikes, seats and wingspan for aircraft — plus maker, decade and models / kinds / makers.
- */
-function GarageFilters({ T, counts, family, setFamily, makers, decades, maker, setMaker, decade, setDecade, kind, setKind, specs, setSpec, car }: {
-  T: Tr; counts: Map<Family, number>; family: Family | null; setFamily: (f: Family | null) => void; makers: string[]; decades: number[];
-  maker: string | null; setMaker: (m: string | null) => void; decade: number | null; setDecade: (d: number | null) => void;
-  kind: Kind | null; setKind: (k: Kind | null) => void; specs: Record<string, string>; setSpec: (k: string, v: string | null) => void; car: CarChips;
-}) {
-  const filters = family ? SPEC_FILTERS[family] : [];
-  return (
-    <div className="space-y-2" data-testid="garage-filters">
-      <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4" role="radiogroup" aria-label={T("Vehicle family")} data-testid="families">
-        <button className="chip shrink-0" role="radio" aria-checked={!family} data-on={!family} onClick={() => setFamily(null)}>{T("Everything")}</button>
-        {FAMILIES.filter((f) => counts.has(f.id)).map((f) => (
-          <button key={f.id} className="chip shrink-0" role="radio" aria-checked={family === f.id} data-on={family === f.id} data-family={f.id} onClick={() => setFamily(family === f.id ? null : f.id)}>
-            {f.icon} {T(f.label)} <span className="text-[10px] text-muted">{counts.get(f.id)}</span>
-          </button>
-        ))}
-      </div>
-      {family === "car" && (
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap gap-1.5" aria-label={T("Engine")}>
-            <button className="chip text-xs" data-on={!car.engine} aria-pressed={!car.engine} onClick={() => car.setEngine(null)}>{T("Any engine")}</button>
-            {ENGINES.map(([n]) => <button key={n} className="chip text-xs" data-on={car.engine === n} aria-pressed={car.engine === n} onClick={() => car.setEngine(car.engine === n ? null : n)}>{T(n)}</button>)}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {POWER.map(([n]) => <button key={n} className="chip text-xs" data-on={car.power === n} aria-pressed={car.power === n} onClick={() => car.setPower(car.power === n ? null : n)}>{rangeName(n)}</button>)}
-            <span className="mx-1 w-px bg-line" />
-            {[2, 4, 5].map((n) => <button key={n} className="chip text-xs" data-on={car.seats === n} aria-pressed={car.seats === n} onClick={() => car.setSeats(car.seats === n ? null : n)}>{n === 2 ? T("2 seats +") : T("{n} seats +", { n })}</button>)}
-            <span className="mx-1 w-px bg-line" />
-            {["RWD", "AWD", "4WD"].map((x) => <button key={x} className="chip text-xs" data-on={car.drive === x} aria-pressed={car.drive === x} onClick={() => car.setDrive(car.drive === x ? null : x)}>{x}</button>)}
-          </div>
-        </div>
-      )}
-      {filters.map((f) => (
-        <div key={f.key} className="flex flex-wrap items-center gap-1.5" aria-label={T(f.label)} data-testid={`spec-${f.key}`}>
-          <span className="w-20 shrink-0 text-[11px] uppercase tracking-[0.14em] text-muted">{T(f.label)}</span>
-          {f.ranges.map(([n]) => <button key={n} className="chip text-xs" data-on={specs[f.key] === n} aria-pressed={specs[f.key] === n} onClick={() => setSpec(f.key, specs[f.key] === n ? null : n)}>{rangeName(n)}</button>)}
-        </div>
-      ))}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {KINDS.map(([k, l]) => <button key={k} className="chip text-xs" data-on={kind === k} aria-pressed={kind === k} onClick={() => setKind(kind === k ? null : k)}>{T(l)}</button>)}
-        <span className="mx-1 w-px self-stretch bg-line" />
-        <select value={maker ?? ""} onChange={(e) => setMaker(e.target.value || null)} className="chip bg-transparent text-xs" aria-label={T("Maker")} data-testid="maker">
-          <option value="">{T("Every maker")}</option>
-          {makers.map((m) => <option key={m} value={m}>{m}</option>)}
-        </select>
-        <select value={decade ?? ""} onChange={(e) => setDecade(e.target.value ? Number(e.target.value) : null)} className="chip bg-transparent text-xs" aria-label={T("Decade")} data-testid="decade">
-          <option value="">{T("Any decade")}</option>
-          {decades.map((x) => <option key={x} value={x}>{T("{n}s", { n: x })}</option>)}
-        </select>
-        {(!family || family === "car" || filters.length > 0) && <Link href={family ? `/compare/?f=${family}` : "/compare/"} className="chip text-xs">⚖️ {T("Compare")}</Link>}
-      </div>
-      {(family === "car" || filters.length > 0) && <p className="text-[11px] text-muted">{T("Specs come from Wikidata and the spec sheet; filtering by one shows only the models where it is known.")}</p>}
-    </div>
-  );
-}

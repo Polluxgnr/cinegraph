@@ -220,7 +220,10 @@ help (kept off). Re-run: `lib/engine/tune.eval.ts` and `lib/engine/myscore.eval.
 ## Dream garage and Style
 
 0. ~~Compare~~: up to four cars side by side (power, torque, 0–100, top speed, displacement, price, € per hp), best
-   of each row lit, curb weight and power-to-weight. Next: specs for more models.
+   of each row lit, curb weight and power-to-weight.
+0b. ~~Makers and types mixed with models~~: the garage opens on car models, and each family has a page of its own
+   (`/discover/?f=<family>`) with its best models and filters (December 29). Still thin: skateboards, surfboards and
+   snowboards have makers and types but almost no models, because their makers' shops refuse automated clients.
 
 1. **Prices** are approximate and curated in YAML. A yearly refresh is enough for cars; for style pieces, link the
    brand's own product page where it exists.

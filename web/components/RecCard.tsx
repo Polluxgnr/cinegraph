@@ -140,7 +140,7 @@ export function Progress({ value, label, className = "" }: { value: number; labe
   );
 }
 
-export function Row({ title, href, children, hint }: { title: string; href?: string; children: React.ReactNode; hint?: string }) {
+export function Row({ title, href, onAll, children, hint }: { title: string; href?: string; onAll?: () => void; children: React.ReactNode; hint?: string }) {
   const T = useT();
   return (
     <section>
@@ -150,6 +150,7 @@ export function Row({ title, href, children, hint }: { title: string; href?: str
           {hint && <p className="text-xs text-muted">{T(hint)}</p>}
         </div>
         {href && <Link href={href} className="shrink-0 text-sm text-accent">{T("See all →")}</Link>}
+        {onAll && <button onClick={onAll} className="shrink-0 text-sm text-accent">{T("See all →")}</button>}
       </div>
       <div className="stagger no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [&>*]:w-40 [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-48">{children}</div>
     </section>

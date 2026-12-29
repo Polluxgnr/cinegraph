@@ -17,7 +17,7 @@ import Waiting from "@/components/Waiting";
 import Welcome from "@/components/Welcome";
 import TonightPanel from "@/components/TonightPanel";
 import RecCard, { detailHref, Progress, Row } from "@/components/RecCard";
-import { FAMILIES, type Family, familyCounts, familyOf } from "@/lib/garage";
+import { FAMILIES, type Family, familyCounts, familyOf, kindCounts, kindOf, mainKind } from "@/lib/garage";
 import type { DomainData, FilmData, SubGenre } from "@/lib/data";
 import { favouriteSubGenres } from "@/lib/engine/recommend";
 import MyCards from "@/components/MyCards";
@@ -62,9 +62,10 @@ export default function Home() {
       <Hero space={space} d={d} />
       <ConnectStrip space={space} />
       {space === "youtube" && <SubscriptionsRow d={d} />}
-      {space === "cars" && <GarageFamilies d={d} />}
+      {space === "cars" && <GarageNav d={d} />}
       {d.name === "recipes" && <MyCards />}
       <ForYou d={d} />
+      {space === "cars" && <GarageFamilies d={d} />}
       <Lazy><BecauseYouLiked d={d} /></Lazy>
       {space === "youtube" && <Lazy><Fresh d={d} /></Lazy>}
       {space === "youtube" && <Lazy height={600}><VideoCategories d={d} /></Lazy>}
@@ -78,29 +79,38 @@ export default function Home() {
   );
 }
 
-/** Dream garage: every family as a chip (straight to its search), then a row of picks for each family. */
-function GarageFamilies({ d }: { d: DomainData }) {
+/** Dream garage: every family as a chip, straight to its page. */
+function GarageNav({ d }: { d: DomainData }) {
   const T = useT();
   const counts = useMemo(() => familyCounts(d.entities), [d]);
   const fams = FAMILIES.filter((f) => counts.has(f.id));
   if (fams.length < 2) return null;
   return (
+    <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" aria-label={T("Families")} data-testid="garage-families">
+      {fams.map((f) => (
+        <Link key={f.id} href={`/discover/?f=${f.id}`} className="card flex shrink-0 items-center gap-2 px-3 py-2 text-sm hover:border-accent" data-family={f.id}>
+          <span className="text-xl">{f.icon}</span>
+          <span><span className="block font-medium leading-tight">{T(f.label)}</span><span className="text-[11px] text-muted">{counts.get(f.id)!.toLocaleString(dateLocale())}</span></span>
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** Then a row of picks for each family but the cars, which are the "For you" above. */
+function GarageFamilies({ d }: { d: DomainData }) {
+  const T = useT();
+  const counts = useMemo(() => familyCounts(d.entities), [d]);
+  return (
     <div className="space-y-10">
-      <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4" aria-label={T("Families")} data-testid="garage-families">
-        {fams.map((f) => (
-          <Link key={f.id} href={`/discover/?f=${f.id}`} className="card flex shrink-0 items-center gap-2 px-3 py-2 text-sm hover:border-accent" data-family={f.id}>
-            <span className="text-xl">{f.icon}</span>
-            <span><span className="block font-medium leading-tight">{T(f.label)}</span><span className="text-[11px] text-muted">{counts.get(f.id)!.toLocaleString(dateLocale())}</span></span>
-          </Link>
-        ))}
-      </nav>
-      {fams.filter((f) => f.id !== "car" && counts.get(f.id)! >= 4).map((f) => <Lazy key={f.id}><FamilyRow d={d} family={f.id} label={`${f.icon} ${T(f.label)}`} /></Lazy>)}
+      {FAMILIES.filter((f) => f.id !== "car" && (counts.get(f.id) ?? 0) >= 4).map((f) => <Lazy key={f.id}><FamilyRow d={d} family={f.id} label={`${f.icon} ${T(f.label)}`} /></Lazy>)}
     </div>
   );
 }
 
 function FamilyRow({ d, family, label }: { d: DomainData; family: Family; label: string }) {
-  const recs = useRecs(d, { n: 14, explore: 0.1, filter: (e) => familyOf(e) === family }, `garage|${family}`);
+  const kind = useMemo(() => mainKind(kindCounts(d.entities, family)), [d, family]);
+  const recs = useRecs(d, { n: 14, explore: 0.1, filter: (e) => familyOf(e) === family && (!kind || kindOf(e) === kind) }, `garage|${family}`);
   if (!recs?.length) return null;
   return <Row title={label} href={`/discover/?f=${family}`}>{recs.map((r) => <RecCard key={r.entity.key} r={r} showWhy={false} />)}</Row>;
 }
@@ -330,7 +340,9 @@ function Hero({ space, d }: { space: string; d: DomainData }) {
 
 function ForYou({ d }: { d: DomainData }) {
   const T = useT();
-  const recs = useRecs(d, { n: 15, explore: 0.15 }, d.name);
+  // the garage opens on cars, and on models rather than makers
+  const filter = d.name === "cars" ? (e: Entity) => familyOf(e) === "car" && kindOf(e) === "model" : undefined;
+  const recs = useRecs(d, { n: 15, explore: 0.15, filter }, d.name);
   if (!recs?.length) return null;
   return (
     <section>

@@ -71,3 +71,17 @@ def test_a_stand_in_sheet_leaves_when_the_real_car_is_there():
             {"id": "cars:Q719600", "title": "Alfa Romeo Giulietta", "meta": {"family": "car", "description": "car model"}}]
     items = wd.merge_kept_cars([_car("spec-rimac-nevera", "Rimac Nevera", maker="Rimac Automobili")], kept)
     assert sorted((i.id, i.title) for i in items) == [("cars:Q50379367", "Rimac Nevera"), ("cars:Q719600", "Alfa Romeo Giulietta")]
+
+
+def test_a_dated_sheet_goes_to_the_car_of_that_year(monkeypatch):
+    from cinegraph.domains import wikidata_domains as wd
+
+    car = lambda q, links: (q, {"itemLabel": "Fiat 500", "makerLabel": ["Fiat"], "links": links}, "car")  # noqa: E731
+    monkeypatch.setattr(wd, "_rows", lambda q: [])
+    monkeypatch.setattr(wd, "_wiki_image", lambda page: None)
+    monkeypatch.setattr(wd, "wanted", lambda have, families: [car("Q467767", 39), car("Q927839", 30)])
+    monkeypatch.setattr(wd, "add_specs", lambda items: 0)
+    monkeypatch.setattr(wd, "new_prices", lambda items: 0)
+    got = [i for i in wd.cars(["car"]) if i.title.startswith("Fiat 500 (")]
+    assert [(i.id, i.title) for i in got] == [("cars:Q467767", "Fiat 500 (1957)"), ("cars:Q927839", "Fiat 500 (2007)")]
+    assert got[0].meta["hp"] == 18 and got[0].meta["price"] == 12000 and got[1].meta["price"] == 17000

@@ -230,7 +230,7 @@ SELECT ?item ?itemLabel ?itemDescription ?img ?logo ?links ?countryLabel ?site W
   ?item wikibase:sitelinks ?links . FILTER(?links >= 5)
   OPTIONAL { ?item wdt:P18 ?img } OPTIONAL { ?item wdt:P154 ?logo }
   OPTIONAL { ?item wdt:P17 ?country } OPTIONAL { ?item wdt:P856 ?site }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }
 }""" % FASHION_INDUSTRIES
 # the curated brands, found by name among companies and labels
 WD_NAMES_Q = """
@@ -239,7 +239,7 @@ SELECT ?item ?l ?itemDescription ?img ?logo ?links WHERE {{
   ?item rdfs:label ?l ; wikibase:sitelinks ?links .
   FILTER EXISTS {{ {{ ?item wdt:P452 ?ind }} UNION {{ ?item wdt:P31/wdt:P279* wd:Q431289 }} UNION {{ ?item wdt:P31/wdt:P279* wd:Q4830453 }} }}
   OPTIONAL {{ ?item wdt:P18 ?img }} OPTIONAL {{ ?item wdt:P154 ?logo }}
-  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul". }}
 }}"""
 # what a brand makes or puts its name on, with a photo
 WD_PIECES_Q = """
@@ -248,7 +248,7 @@ SELECT ?item ?itemLabel ?itemDescription ?brand ?img ?classLabel ?links WHERE {{
   {{ ?item wdt:P1716 ?brand }} UNION {{ ?item wdt:P176 ?brand }}
   ?item wdt:P18 ?img ; wikibase:sitelinks ?links .
   OPTIONAL {{ ?item wdt:P31 ?class }}
-  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul". }}
 }}"""
 NOT_A_PIECE = re.compile(r"human|ball|trophy|award|organi[sz]ation|company|business|store|shop|building|event|tournament|team|advertis|campaign|software|app\b|video game|film|\bcar\b"
                          r"|automobile|racing|formula|vehicle|device|tracker|electronic|fashion label|clothing line|subsidiary|fashion house", re.I)
@@ -274,14 +274,14 @@ def _fold(s: str) -> str:
 def enrich_from_wikidata(items: list[Item], brand_item: dict[str, Item]) -> tuple[int, int]:
     """Curated brands without a photo get Wikidata's; well-known labels not in the list join; their pieces with a photo too."""
     from ..ingest.wikidata import _qid, _val
-    from .wikidata_domains import _group, _rows
+    from .wikidata_domains import _group, _named, _rows
 
     qid_of: dict[str, Item] = {}
     names = list(brand_item)
     for i in range(0, len(names), 80):
         part = names[i:i + 80]
         try:
-            res = _rows(WD_NAMES_Q.format(names=" ".join('"%s"@en' % n.replace('"', "") for n in part)))
+            res = _rows(WD_NAMES_Q.format(names=_named(part)))
         except Exception as e:  # noqa: BLE001
             log.info("style names %d: %s", i, e)
             continue

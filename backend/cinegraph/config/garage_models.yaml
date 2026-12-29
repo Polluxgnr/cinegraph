@@ -1,0 +1,500 @@
+# Vehicles the garage must have, by the title of their English Wikipedia page. The Wikidata queries find most of the
+# rest by themselves; these are the well-known ones they miss (mainstream makers, single generations, scooters).
+# `cinegraph/domains/garage_wiki.py` reads each page: photo, year, power, weight, engine, generations.
+car:
+  - BMW M3
+  - BMW M5
+  - BMW M2
+  - BMW M4
+  - BMW M6
+  - BMW M8
+  - BMW 3 Series (E30)
+  - BMW 3 Series (E46)
+  - BMW 3 Series (E36)
+  - BMW E9
+  - BMW 2002
+  - BMW 3 Series
+  - BMW 5 Series
+  - BMW X5
+  - BMW X6
+  - BMW Z3
+  - BMW Z4
+  - BMW i3
+  - BMW i4
+  - BMW 1 Series
+  - Mercedes-Benz 190
+  - Mercedes-Benz C-Class
+  - Mercedes-AMG C 63
+  - Mercedes-Benz W123
+  - Mercedes-Benz W124
+  - Mercedes-Benz W113
+  - Mercedes-Benz A-Class
+  - Mercedes-Benz E-Class
+  - Mercedes-Benz S-Class
+  - Mercedes-Benz SL-Class
+  - Mercedes-Benz SLR McLaren
+  - Mercedes-AMG GT
+  - Mercedes-Benz 300 SLR
+  - Audi RS 6
+  - Audi RS 3
+  - Audi RS 4
+  - Audi RS 5
+  - Audi RS 2 Avant
+  - Audi TT
+  - Audi A3
+  - Audi A4
+  - Audi e-tron GT
+  - Audi Q3
+  - Volkswagen Golf
+  - Volkswagen Golf GTI
+  - Volkswagen Golf Mk1
+  - Volkswagen Golf Mk7
+  - Volkswagen Golf Mk8
+  - Volkswagen Scirocco
+  - Volkswagen Polo
+  - Volkswagen Corrado
+  - Volkswagen Type 2
+  - Volkswagen ID. Buzz
+  - Volkswagen Phaeton
+  - Toyota GR Yaris
+  - Toyota GR Corolla
+  - Toyota 86
+  - Toyota Celica
+  - Toyota AE86
+  - Toyota MR2
+  - Toyota Corolla
+  - Toyota Yaris
+  - Toyota Prius
+  - Toyota Hilux
+  - Toyota FJ Cruiser
+  - Toyota C-HR
+  - Honda Civic Type R
+  - Honda S2000
+  - Honda Integra
+  - Honda Civic
+  - Honda CR-X
+  - Honda Prelude
+  - Honda S800
+  - Honda e
+  - Nissan Silvia
+  - Nissan 350Z
+  - Nissan 370Z
+  - Nissan S30
+  - Nissan Z (RZ34)
+  - Nissan 300ZX
+  - Nissan Skyline
+  - Nissan Leaf
+  - Nissan Juke
+  - Mazda RX-8
+  - Mazda Cosmo
+  - Mazda 787B
+  - Subaru BRZ
+  - Subaru Impreza
+  - Subaru WRX
+  - Mitsubishi Lancer Evolution
+  - Mitsubishi 3000GT
+  - Mitsubishi Pajero
+  - Suzuki Jimny
+  - Suzuki Swift
+  - Suzuki Cappuccino
+  - Lexus LC
+  - Lexus LFA
+  - Lexus IS
+  - Hyundai i20 N
+  - Hyundai i30 N
+  - Hyundai Ioniq 5
+  - Hyundai Ioniq 5 N
+  - Hyundai Ioniq 6
+  - Hyundai N Vision 74
+  - Kia Stinger
+  - Kia EV6
+  - Kia EV9
+  - Genesis G70
+  - Ford Focus RS
+  - Ford Escort RS Cosworth
+  - Ford Escort (Europe)
+  - Ford Sierra RS Cosworth
+  - Ford Sierra
+  - Ford RS200
+  - Ford Capri
+  - Ford Fiesta
+  - Ford Focus
+  - Ford Bronco
+  - Ford F-150
+  - Ford Raptor
+  - Ford Thunderbird
+  - Ford Model T
+  - Ford Mustang Mach-E
+  - Chevrolet Camaro
+  - Chevrolet Corvette (C8)
+  - Chevrolet Impala
+  - Chevrolet Chevelle
+  - Chevrolet Bel Air
+  - Dodge Charger
+  - Dodge Charger (1966)
+  - Dodge Challenger
+  - Pontiac Firebird
+  - Pontiac GTO
+  - Plymouth Barracuda
+  - Plymouth Road Runner
+  - Plymouth Superbird
+  - Cadillac Eldorado
+  - Cadillac Escalade
+  - Buick GNX
+  - Shelby Cobra
+  - Shelby Daytona
+  - Hummer H1
+  - GMC Hummer EV
+  - Tesla Model 3
+  - Tesla Model Y
+  - Tesla Model X
+  - Tesla Cybertruck
+  - Lucid Air
+  - Rivian R1T
+  - Renault Mégane
+  - Renault Mégane Renault Sport
+  - Renault Clio
+  - Renault 5
+  - Renault 5 Turbo
+  - Renault 5 E-Tech
+  - Renault 4
+  - Renault 8
+  - Renault Twingo
+  - Renault Sport Spider
+  - Renault Espace
+  - Alpine A110
+  - Alpine A110 (2017)
+  - Alpine A290
+  - Alpine A310
+  - Alpine A610
+  - Peugeot 205
+  - Peugeot 208
+  - Peugeot 106
+  - Peugeot 206
+  - Peugeot 306
+  - Peugeot 308
+  - Peugeot 405
+  - Peugeot 504
+  - Peugeot 508
+  - Peugeot RCZ
+  - Peugeot 3008
+  - Peugeot 9X8
+  - Citroën 2CV
+  - Citroën Traction Avant
+  - Citroën C3
+  - Citroën AX
+  - Citroën Saxo
+  - Citroën CX
+  - Citroën Ami (electric vehicle)
+  - DS 3
+  - Dacia Duster
+  - Dacia Sandero
+  - Matra Bagheera
+  - Venturi Atlantique
+  - Bugatti EB 110
+  - Bugatti Divo
+  - Bugatti Bolide
+  - Bugatti Tourbillon
+  - Porsche Boxster and Cayman
+  - Porsche 911 GT3
+  - Porsche 911 (992)
+  - Porsche 930
+  - Porsche Cayenne
+  - Porsche Panamera
+  - Porsche 917
+  - Porsche 904
+  - Koenigsegg Agera
+  - Koenigsegg Gemera
+  - Koenigsegg Regera
+  - Koenigsegg CC850
+  - Pagani Utopia
+  - Aston Martin DB11
+  - Aston Martin DB12
+  - Aston Martin DBS
+  - Aston Martin Vantage (2005)
+  - Aston Martin Vanquish
+  - Aston Martin Valhalla
+  - Aston Martin DB9
+  - Aston Martin One-77
+  - McLaren 720S
+  - McLaren 750S
+  - McLaren Artura
+  - McLaren Senna
+  - McLaren 600LT
+  - McLaren W1
+  - McLaren 12C
+  - Ferrari 499P
+  - Ferrari Testarossa
+  - Lamborghini Revuelto
+  - Lamborghini Sián FKP 37
+  - Jaguar F-Type
+  - Jaguar XJ
+  - Jaguar I-Pace
+  - Jaguar D-Type
+  - Land Rover Defender
+  - Land Rover Defender (L663)
+  - Range Rover
+  - Range Rover Sport
+  - Range Rover Evoque
+  - Mini Hatch
+  - Mini (Mark I)
+  - Fiat Panda
+  - Fiat Uno
+  - Fiat Coupé
+  - Fiat 124 Sport Spider
+  - Abarth 595
+  - Alfa Romeo Giulia GTA
+  - Alfa Romeo 33 Stradale
+  - Alfa Romeo 75
+  - Alfa Romeo Brera
+  - Alfa Romeo Giulietta (940)
+  - Volvo 240
+  - Volvo P1800
+  - Volvo 850
+  - Volvo XC90
+  - Volvo EX30
+  - Polestar 1
+  - Polestar 5
+  - Saab 900
+  - Saab 99
+  - SEAT León
+  - Cupra Formentor
+  - Cupra Born
+  - Škoda Octavia
+  - Opel Manta
+  - Opel GT
+  - Opel Speedster
+  - Opel Corsa
+  - Lada Niva
+  - Trabant 601
+  - Xiaomi SU7
+  - Xiaomi YU7
+  - BYD Seal
+  - Yangwang U9
+  - Zeekr 001
+  - NIO EP9
+  - MG4 EV
+  - MG Cyberster
+  - Caterham 7
+  - Ariel Atom
+  - KTM X-Bow
+  - TVR Sagaris
+  - TVR Griffith
+  - Donkervoort D8
+  - Gordon Murray Automotive T.50
+  - Hennessey Venom F5
+  - SSC Tuatara
+  - Czinger 21C
+  - Pininfarina Battista
+  - Aspark Owl
+  - Smart Fortwo
+  - Jeep Grand Cherokee
+  - Ram 1500 TRX
+moto:
+  - Honda Africa Twin
+  - Honda CB750
+  - Honda CBR1000RR
+  - Honda CBR600RR
+  - Honda Gold Wing
+  - Honda Super Cub
+  - Honda CB1000R
+  - Honda Monkey
+  - Honda NC700 series
+  - Honda RC213V-S
+  - Yamaha YZF-R1
+  - Yamaha YZF-R6
+  - Yamaha YZF-R7
+  - Yamaha MT-07
+  - Yamaha MT-09
+  - Yamaha MT-10
+  - Yamaha XSR700
+  - Yamaha Ténéré 700
+  - Yamaha VMAX
+  - Yamaha XT 500
+  - Kawasaki Ninja H2
+  - Kawasaki Ninja ZX-10R
+  - Kawasaki Ninja ZX-6R
+  - Kawasaki Ninja 400
+  - Kawasaki Z900
+  - Kawasaki Z650
+  - Kawasaki Z1
+  - Kawasaki Versys 650
+  - Kawasaki Ninja ZX-4R
+  - Suzuki Hayabusa
+  - Suzuki GSX-R1000
+  - Suzuki GSX-R750
+  - Suzuki SV650
+  - Suzuki Katana
+  - Suzuki GSX-8S
+  - Ducati Panigale V4
+  - Ducati Panigale V2
+  - Ducati Monster
+  - Ducati Multistrada
+  - Ducati Diavel
+  - Ducati Scrambler
+  - Ducati Streetfighter V4
+  - Ducati 916
+  - Ducati Desmosedici RR
+  - Ducati DesertX
+  - Ducati SuperSport
+  - BMW S1000RR
+  - BMW R1250GS
+  - BMW R1300GS
+  - BMW R nineT
+  - BMW R18
+  - BMW R80GS
+  - BMW F850GS
+  - BMW K1600
+  - KTM 1290 Super Duke R
+  - KTM 390 series
+  - KTM 790 Duke
+  - KTM 1290 Super Adventure
+  - Husqvarna Vitpilen
+  - Triumph Bonneville
+  - Triumph Speed Triple
+  - Triumph Street Triple
+  - Triumph Rocket III
+  - Triumph Tiger 900
+  - Triumph Speed Twin
+  - Triumph Thruxton
+  - Triumph Daytona 675
+  - Triumph Scrambler
+  - Aprilia RSV4
+  - Aprilia Tuono
+  - Aprilia RS 660
+  - Aprilia Tuareg 660
+  - MV Agusta F4 series
+  - MV Agusta Brutale series
+  - MV Agusta F3 series
+  - MV Agusta Superveloce
+  - Moto Guzzi V7
+  - Moto Guzzi V85 TT
+  - Moto Guzzi California
+  - Harley-Davidson Fat Boy
+  - Harley-Davidson Sportster
+  - Harley-Davidson LiveWire
+  - Harley-Davidson Pan America
+  - Harley-Davidson Road King
+  - Harley-Davidson Street Glide
+  - Indian Scout (motorcycle)
+  - Indian FTR
+  - Royal Enfield Himalayan
+  - Royal Enfield Interceptor 650
+  - Royal Enfield Classic
+  - Bimota Tesi
+  - Vincent Black Shadow
+  - Norton Commando
+  - Brough Superior SS100
+  - Zero SR/F
+  - Energica Ego
+scooter:
+  - Vespa
+  - Vespa Primavera
+  - Vespa GTS
+  - Vespa LX
+  - Vespa PX
+  - Vespa Elettrica
+  - Vespa 946
+  - Lambretta
+  - Piaggio MP3
+  - Piaggio Zip
+  - Piaggio Liberty
+  - Piaggio Beverly
+  - Yamaha TMAX
+  - Yamaha NMAX
+  - Yamaha XMAX
+  - Yamaha Tricity
+  - Yamaha BW's
+  - Yamaha Aerox
+  - Honda PCX
+  - Honda Forza
+  - Honda SH150i
+  - Honda ADV150
+  - Honda X-ADV
+  - Honda Ruckus
+  - Kymco AK550
+  - Kymco Like
+  - BMW C evolution
+  - BMW C400X
+  - BMW CE 04
+  - BMW C1
+  - SYM Jet 14
+  - Peugeot Django
+  - Peugeot Speedfight
+  - Aprilia SR50
+  - Aprilia SR GT
+  - Gilera Runner
+  - Italjet Dragster
+  - Suzuki Burgman series
+  - Niu Technologies
+  - Gogoro Smartscooter
+  - Silence S01
+boat:
+  - Laser (dinghy)
+  - Optimist (dinghy)
+  - 49er (dinghy)
+  - 470 (dinghy)
+  - Hobie 16
+  - Hobie Cat
+  - Moth (dinghy)
+  - Nacra 17
+  - Riva Aquarama
+  - J/24
+  - J/70
+  - J/80
+  - Melges 24
+  - Star (keelboat)
+  - Dragon (keelboat)
+  - Folkboat
+  - AC75
+  - IMOCA 60
+  - Ultim (sailing class)
+  - Mini Transat 6.50
+  - Class40
+  - Swan 48
+  - Beneteau First 36.7
+  - Beneteau Figaro 3
+  - Beneteau Oceanis 40.1
+  - Jeanneau Sun Odyssey 410
+  - Lagoon 380
+  - Boston Whaler
+  - Sea-Doo
+  - Azzam (2013 yacht)
+  - Eclipse (yacht)
+  - Dilbar (yacht)
+  - Black Pearl (yacht)
+  - Maltese Falcon (yacht)
+air:
+  - Cirrus SR22
+  - Cirrus Vision SF50
+  - Cessna 172
+  - Cessna Citation X
+  - Cessna Citation Longitude
+  - Gulfstream G650
+  - Bombardier Global 7500
+  - Dassault Falcon 8X
+  - Dassault Falcon 10X
+  - Embraer Phenom 300
+  - HondaJet
+  - Pilatus PC-12
+  - Pilatus PC-24
+  - Daher TBM
+  - Robin DR400
+  - Diamond DA40
+  - Diamond DA62
+  - Piper PA-28 Cherokee
+  - Piper J-3 Cub
+  - Icon A5
+  - Extra EA-300
+  - Pipistrel Velis Electro
+  - Robinson R44
+  - Airbus Helicopters H160
+  - Eurocopter EC120 Colibri
+  - Supermarine Spitfire
+  - North American P-51 Mustang
+  - Concorde
+  - Airbus A380
+  - Boeing 747
+  - Lockheed SR-71 Blackbird
+  - Dassault Rafale
+  - Dassault Mirage 2000

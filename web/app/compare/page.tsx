@@ -16,6 +16,7 @@ import type { Entity } from "@/lib/types";
 
 const num = (e: Entity, k: string): number | undefined => {
   if (k === "hpt") {
+    if (num(e, "hp_min") || num(e, "kg_max")) return undefined; // several versions: which power goes with which weight?
     const hp = num(e, "hp"), kg = num(e, "kg");
     return hp && kg ? Math.round((hp / kg) * 1000) : undefined;
   }
@@ -158,7 +159,7 @@ export default function ComparePage() {
               ))}
             </tbody>
           </table>
-          {cars.some((c) => num(c, "hp") == null) && <p className="mt-3 text-xs text-muted">{T("“—” means the figure isn't known: Wikidata and the spec sheet don't have it yet.")}</p>}
+          {rows.some((r) => cars.some((c) => num(c, r.key) == null)) && <p className="mt-3 text-xs text-muted">{T("“—” means the figure isn't known, or depends on the version.")}</p>}
         </div>
       )}
     </div>
