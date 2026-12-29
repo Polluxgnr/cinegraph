@@ -80,15 +80,15 @@ test("trip planner splits spots into days", async ({ page }) => {
   await expect(add.first()).toBeVisible();
   for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "+ Trip" }).first().click();
   await page.getByRole("link", { name: /Plan the trip/ }).click();
-  await page.getByRole("button", { name: /−/ }).click(); // 3 days -> 2
+  await page.getByRole("button", { name: "One day less" }).click(); // 3 days -> 2
   await page.getByRole("button", { name: /Plan my days/ }).click();
   await expect(page.getByRole("heading", { name: /^Day 1/ })).toBeVisible();
   await expect(page.getByText("2 stops").first()).toBeVisible();
 });
 
-test("navigation: four destinations, the rest under More", async ({ page, isMobile }) => {
+test("navigation: four destinations, the rest under More", async ({ page }) => {
   await open(page, "/");
-  const bar = isMobile ? page.locator("nav.fixed") : page.locator("header.fixed");
+  const bar = page.locator("nav.fixed:visible");
   for (const name of ["Home", "Rate", "Search", "My list"]) await expect(bar.getByRole("link", { name, exact: true })).toBeVisible();
   await expect(bar.getByRole("link", { name: "Taste", exact: true })).toHaveCount(0);
   await bar.getByRole("button", { name: /More/ }).click();
@@ -102,13 +102,13 @@ test("navigation: four destinations, the rest under More", async ({ page, isMobi
   await expect(page.getByRole("heading", { name: "Tonight" })).toBeVisible();
 });
 
-test("language: switching to French translates the interface", async ({ page, isMobile }) => {
+test("language: switching to French translates the interface", async ({ page }) => {
   await open(page, "/settings/");
   // the page reloads itself in the new language
   await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Français" }).click()]);
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await page.goto("/");
-  const nav = page.locator(isMobile ? "nav.fixed" : "header.fixed");
+  const nav = page.locator("nav.fixed:visible");
   await expect(nav.getByText("Accueil")).toBeVisible();
   await expect(nav.getByText("Plus")).toBeVisible();
   await expect(page.getByText(/% pour vous/).first()).toBeVisible();
@@ -116,10 +116,20 @@ test("language: switching to French translates the interface", async ({ page, is
 
 test.describe("French browser", () => {
   test.use({ locale: "fr-FR" });
-  test("language: a French browser gets French by default", async ({ page, isMobile }) => {
+  test("language: a French browser gets French by default", async ({ page }) => {
     await open(page, "/");
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-    await expect(page.locator(isMobile ? "nav.fixed" : "header.fixed").getByText("Ma liste")).toBeVisible();
+    await expect(page.locator("nav.fixed:visible").getByText("Ma liste")).toBeVisible();
+  });
+  test("pages wake up in French without redrawing from scratch", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(`${page.url()} ${e.message}`)); // React reports a pre-rendered text it doesn't recognise
+    for (const path of ["/events/?d=places", "/settings/", "/sports/", "/discover/"]) {
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+      await expect(page.locator("h1").first()).toBeVisible();
+    }
+    expect(errors).toEqual([]);
   });
 });
 
@@ -157,7 +167,7 @@ test("wall filters narrow the posters and persist", async ({ page }) => {
   await open(page, "/swipe/?d=films");
   await expect(page.getByTestId("seen-tile").first()).toBeVisible();
   await page.getByTestId("swipe-filters").click();
-  await page.getByRole("button", { name: "Series", exact: true }).click();
+  await page.getByRole("button", { name: "TV series", exact: true }).click();
   await page.evaluate(() => {
     const w = window as unknown as { __saved: number };
     w.__saved = 0;
@@ -197,9 +207,10 @@ test("a card on a title page opens that title (same-page navigation)", async ({ 
   await page.route("https://query.wikidata.org/**", (r) => r.fulfill({ json: { results: { bindings: [] } } }));
   await open(page, "/item/?k=films%3A3472");
   await expect(page.locator("h1")).toHaveText("Interstellar");
+  await expect(page).toHaveTitle("Interstellar · CineGraph");
   const card = page.locator("main section").filter({ hasText: /Similar/ }).locator("article a").first();
   await card.scrollIntoViewIfNeeded();
-  const target = (await card.textContent())?.trim();
+  const target = (await card.locator("xpath=ancestor::article").locator("a").nth(1).textContent())?.trim();
   await card.click();
   await expect(page.locator("h1")).not.toHaveText("Interstellar");
   if (target) await expect(page.locator("h1")).toContainText(target.slice(0, 6));
@@ -337,12 +348,12 @@ test("film search: type, genre, more filters with removable chips", async ({ pag
   await open(page, "/discover/?d=films");
   const f = page.getByTestId("film-filters");
   await expect(page.getByRole("button", { name: "Directors", exact: true })).toHaveCount(0); // the search box covers people
-  await f.getByRole("radio", { name: "Series" }).click();
+  await f.getByRole("radio", { name: "TV series" }).click();
   await page.getByTestId("more-filters").click();
   const panel = page.getByTestId("more-panel");
   await panel.getByRole("button", { name: "2010s" }).click();
   const active = page.getByTestId("active-filters");
-  await expect(active).toContainText("Series");
+  await expect(active).toContainText("TV series");
   await expect(active).toContainText("2010s");
   await expect(page.getByTestId("more-filters")).toContainText("· 1");
   await active.getByRole("button", { name: /Remove 2010s/ }).click();
@@ -445,29 +456,28 @@ test("sports: every competition in one list, a month calendar, and a race weeken
   await expect(page).toHaveURL(/sports\/\?c=f1/);
 });
 
-test("videos: categories, subscribing to a channel, filters in search", async ({ page, isMobile }) => {
+test("videos: categories, subscribing to a channel, filters in search", async ({ page }) => {
   await open(page, "/?d=youtube");
   await expect(page.getByTestId("video-categories")).toBeVisible();
   await page.getByTestId("channels").getByRole("button", { name: /Manage subscriptions/ }).click();
   await page.getByTestId("subscribe").first().click();
   await expect(page.getByTestId("subscribe").first()).toContainText("Subscribed");
-  await page.locator(isMobile ? "nav.fixed" : "header.fixed").getByRole("link", { name: "Search", exact: true }).click(); // in-app navigation, as you'd do
+  await page.locator("nav.fixed:visible").getByRole("link", { name: "Search", exact: true }).click(); // in-app navigation, as you'd do
   const f = page.getByTestId("video-filters");
   await f.getByRole("button", { name: /My subscriptions · 1/ }).click();
   await expect(page.locator("main article").first()).toBeVisible();
-  await f.getByRole("button", { name: "Over an hour" }).click();
-  await expect(f.getByRole("button", { name: "Over an hour" })).toHaveAttribute("data-on", "true");
+  await expect(f.getByRole("button", { name: "Over an hour" })).toHaveCount(0); // the build has no YouTube key: no length to filter on
 });
 
 test("films home: out now and coming soon", async ({ page }) => {
   await open(page, "/?d=films");
   const r = page.getByTestId("releases");
   await expect(r).toBeVisible();
-  await r.getByRole("tab", { name: /Coming soon/ }).click();
-  await expect(r.getByRole("tab", { name: /Coming soon/ })).toHaveAttribute("aria-selected", "true");
+  await r.getByRole("button", { name: /Coming soon/ }).click();
+  await expect(r.getByRole("button", { name: /Coming soon/ })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("my list: a real title, spaces with counts, comments", async ({ page, isMobile }) => {
+test("my list: a real title, spaces with counts, comments", async ({ page }) => {
   await open(page, "/discover/?d=films");
   await page.locator("main article a").first().click();
   await page.getByRole("button", { name: "+ My list" }).click();
@@ -475,7 +485,7 @@ test("my list: a real title, spaces with counts, comments", async ({ page, isMob
   await page.getByRole("textbox", { name: "My comment" }).fill("Seen the trailer with Lea, looks great");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByTestId("note")).toContainText("Lea");
-  await page.locator(isMobile ? "nav.fixed" : "header.fixed").getByRole("link", { name: "My list", exact: true }).click();
+  await page.locator("nav.fixed:visible").getByRole("link", { name: "My list", exact: true }).click();
   await expect(page.getByRole("heading", { name: "My list" })).toBeVisible();
   await expect(page.getByTestId("list-spaces")).toContainText("Films");
   await expect(page.locator("main")).toContainText("Seen the trailer with Lea", { timeout: 60_000 }); // the films catalogue loads first
@@ -592,7 +602,7 @@ test("events: filter by month, kind and past or upcoming", async ({ page }) => {
   await page.getByTestId("event-month").selectOption("2");
   await expect(list).toContainText("Falles");
   await expect(list).not.toContainText("Primavera Sound");
-  await page.getByRole("tab", { name: "Past" }).click();
+  await page.getByRole("button", { name: "Past", exact: true }).click();
   await page.getByTestId("event-month").selectOption("");
   await expect(list).toContainText("1992 Summer Olympics");
 });
@@ -646,6 +656,7 @@ test("Agora: save a place from a 'places' answer to my map", async ({ page }) =>
   await page.goto("/map/?cat=swim");
   await expect(page.getByTestId("tip-list")).toContainText("Calanque de Sormiou");
   await expect(page.getByTestId("tip-list")).toContainText("Agora");
+  await page.unrouteAll({ behavior: "ignoreErrors" }); // the map may still be reading a catalogue file
 });
 });
 
