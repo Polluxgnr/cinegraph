@@ -20,7 +20,7 @@ const fileFor = (id: string) => (id === "default" ? "cinegraph-memory.json" : `c
 /** What leaves this device: never a token, even sealed. */
 export const strip = (s: State): State => ({ ...s, settings: { ...s.settings, gistToken: undefined, anthropicKey: undefined, sealed: undefined } });
 /** What sync compares: device settings stay home, so a change to one of them is no news. */
-const shared = (s: State) => ({ ...s, updatedAt: 0, settings: { f: s.settings.following, a: s.settings.followAt, w: s.settings.swipeFilters, t: s.settings.sportsTeams, h: s.settings.homeAirport } });
+const shared = (s: State) => ({ ...s, updatedAt: 0, settings: { f: s.settings.following, a: s.settings.followAt, w: s.settings.swipeFilters, t: s.settings.sportsTeams, h: s.settings.homeAirport, g: s.settings.agoraPc } });
 
 let running: Promise<{ id: string; changed: boolean }> | null = null;
 

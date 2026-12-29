@@ -255,6 +255,13 @@ the films Home (`/tonight/` leads there).
 
 ## Agora
 
+- ~~A window to keep open, answers lost with the page~~: Agora starts with Windows, searches run on their own and are kept
+  on the PC, and the same question within a week gets its kept answer (December 29).
+- ~~Reddit needs a key nobody gets any more~~: extracts from a search engine, plus Bluesky, Mastodon, Lemmy and Stack
+  Exchange. Sources that read with your accounts are now off until you tick them.
+- Not tried against the real services, for want of a key: YouTube's official API and X's paid API (tested with replies
+  shaped like theirs).
+
 The review reader now lives in this repository (`agora/`, its own `config.toml` and `data/` stay out of git). The app
 has an "Ask people" page and asks it from film, place, recipe, brand, team and athlete pages.
 

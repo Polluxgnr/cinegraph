@@ -51,7 +51,7 @@ function TeamView({ league, id }: { league: League; id: string }) {
       <WikiCard name={t.name} kind={TEAM} testid="team-bio" hint={wikiHint(league, "team")} />
       <Season league={league} games={t.games} />
       <Squad league={league} t={t} />
-      <AskPeople key={t.id} title={T("What fans say")} suggestions={[T("{t}: what fans think of this season", { t: t.name }), T("{t}: best and worst signings", { t: t.name }), T("{t}: who should start?", { t: t.name })]} />
+      <AskPeople key={t.id} about={`team:${t.id}`} title={T("What fans say")} suggestions={[T("{t}: what fans think of this season", { t: t.name }), T("{t}: best and worst signings", { t: t.name }), T("{t}: who should start?", { t: t.name })]} />
 
       <p className="text-[11px] text-muted">
         {T("Sources")}: {t.link && <a className="hover:text-accent" href={t.link} target="_blank" rel="noreferrer">ESPN ↗</a>} · Wikipedia (CC BY-SA)

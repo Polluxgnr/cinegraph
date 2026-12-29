@@ -14,8 +14,9 @@ export const SYNCED_SETTINGS = ["following", "swipeFilters", "sportsTeams", "hom
 /** Device settings from `local`; the taste settings (follows, swipe filters) from whichever side changed them last. */
 export function mergeSettings(local: Settings, remote?: Settings): Settings {
   if (!remote) return local;
+  const agoraPc = (remote.agoraPc?.at ?? 0) > (local.agoraPc?.at ?? 0) ? remote.agoraPc : local.agoraPc;
   const remoteNewer = (remote.tasteAt ?? 0) > (local.tasteAt ?? 0);
-  const out: Settings = { ...local };
+  const out: Settings = { ...local, ...(agoraPc ? { agoraPc } : {}) };
   if (remoteNewer) {
     out.tasteAt = remote.tasteAt;
     for (const k of SYNCED_SETTINGS) (out as unknown as Record<string, unknown>)[k] = remote[k];

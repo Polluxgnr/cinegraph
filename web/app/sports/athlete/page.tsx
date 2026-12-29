@@ -72,7 +72,7 @@ function AthleteView({ league, id }: { league: League; id: string }) {
         </section>
       )}
 
-      <AskPeople key={a.id} title={T("What fans say")} suggestions={[T("{t}: what fans think of their form", { t: a.name }), T("{t}: strengths and weaknesses", { t: a.name })]} />
+      <AskPeople key={a.id} about={`athlete:${a.id}`} title={T("What fans say")} suggestions={[T("{t}: what fans think of their form", { t: a.name }), T("{t}: strengths and weaknesses", { t: a.name })]} />
       <p className="text-[11px] text-muted">
         {T("Sources")}: {a.link && <a className="hover:text-accent" href={a.link} target="_blank" rel="noreferrer">ESPN ↗</a>} · Wikipedia (CC BY-SA)
       </p>

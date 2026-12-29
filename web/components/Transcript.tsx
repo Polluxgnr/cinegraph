@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import AgoraSetup, { AgoraAddress } from "@/components/AgoraSetup";
+import { AgoraDown, AgoraStatus } from "@/components/AgoraSetup";
 import { useAgora } from "@/lib/agora";
 import { useT } from "@/lib/i18n";
 
@@ -64,7 +64,7 @@ export function VideoWithTranscript({ id, url, title }: { id: string; url?: stri
  */
 export default function Transcript({ url, title, onSeek }: { url?: string; title?: string; onSeek?: (sec: number) => void }) {
   const T = useT();
-  const { base, up } = useAgora();
+  const { base, up, running, known } = useAgora();
   const [link, setLink] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -163,14 +163,10 @@ export default function Transcript({ url, title, onSeek }: { url?: string; title
     <section className="card space-y-3 p-4" data-testid="transcript">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-display text-2xl">{T("Transcript")}</h2>
-        <span className={`text-xs ${up ? "text-like" : "text-muted"}`}>{up == null ? "…" : up ? T("● Agora is running") : T("○ Agora is not running")}</span>
+        <AgoraStatus up={up} running={running} />
       </div>
       {up === false ? (
-        <div className="space-y-3 text-sm text-muted">
-          <p>{T("Agora turns any video into text on your PC, free: the video's own captions when it has them, else an open speech model (Whisper). Start it, then come back.")}</p>
-          <AgoraSetup />
-          <AgoraAddress />
-        </div>
+        <AgoraDown known={known}>{T("Agora turns any video into text on your PC, free: the video's own captions when it has them, else an open speech model (Whisper).")}</AgoraDown>
       ) : url ? (
         !result && !busy && (
           <div className="flex flex-wrap items-center gap-2">

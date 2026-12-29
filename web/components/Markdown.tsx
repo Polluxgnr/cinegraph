@@ -13,6 +13,7 @@ export function inline(text: string, card?: (slug: string) => { href: string; ti
     if (s.startsWith("[[")) {
       const [slug, label] = s.slice(2, -2).split("|");
       const to = card?.(slug.trim());
+      if (to && /^https?:/.test(to.href)) return <a key={i} href={to.href} target="_blank" rel="noreferrer" title={to.title} className="mx-0.5 rounded bg-accent/15 px-1 text-[11px] text-accent">{slug}</a>;
       return to ? <Link key={i} href={to.href} className="text-accent hover:underline">{label ?? to.title}</Link> : <Fragment key={i}>{label ?? slug}</Fragment>;
     }
     if (s.startsWith("*")) return <em key={i}>{s.slice(1, -1)}</em>;

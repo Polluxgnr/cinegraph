@@ -201,7 +201,7 @@ function Detail({ d, row }: { d: DomainData; row: number }) {
       {recipeBadges.length > 0 && <div className="flex flex-wrap gap-1.5">{recipeBadges.map((b) => <span key={b} className="chip text-xs">{T(b)}</span>)}</div>}
       {sameChannel.length > 0 && <Row title={T("More from {c}", { c: String(e.item?.meta?.channel ?? e.subtitle) })}>{sameChannel.map((r) => <RecCard key={r.entity.key} r={r} />)}</Row>}
       {variants.length > 0 && <Row title={T("Variations")} hint={T("Other takes on the same dish, and recipes sharing most of its ingredients")}>{variants.map((r) => <RecCard key={r.entity.key} r={r} />)}</Row>}
-      <AskPeople key={e.key} suggestions={askFor(e, T)} />
+      <AskPeople key={e.key} about={e.key} domain={e.domain} suggestions={askFor(e, T)} />
       {similar.length > 0 && <Row title={T("Similar")}>{similar.map((r) => <RecCard key={r.entity.key} r={r} />)}</Row>}
     </div>
   );
@@ -374,8 +374,8 @@ function askFor(e: Entity, T: (s: string, v?: Record<string, string | number>) =
   switch (e.domain) {
     case "films": return [T("Is {t} worth watching? (no spoilers)", { t }), T("What fans loved and hated about {t}", { t }), T("Films like {t} people recommend", { t })];
     case "places": return [T("Best hidden spots in {t} according to locals", { t }), T("Where locals eat in {t}", { t }), T("Tourist traps to avoid in {t}", { t })];
-    case "brands": return [T("{t} sizing and quality: what buyers say", { t }), T("Is {t} worth the price?", { t })];
-    case "cars": return [T("{t}: reliability and running costs from owners", { t }), T("What owners love and regret about the {t}", { t })];
+    case "brands": return [T("{t} sizing and quality: what buyers say", { t }), T("Is {t} worth the price?", { t }), T("{t}: delivery, returns and customer service", { t })];
+    case "cars": return [T("{t}: reliability and running costs from owners", { t }), T("{t}: what it really costs to buy and keep", { t }), T("What owners love and regret about the {t}", { t })];
     case "recipes": return [T("Tips to nail {t}", { t }), T("Best variations of {t}", { t })];
     case "music": return [T("Where to start with {t}", { t }), T("Best {t} live performances", { t })];
     default: return [T("What people think of {t}", { t })];
