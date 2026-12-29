@@ -21,11 +21,12 @@ starts from the crowd. The last tuning changed nothing measurable here; it was a
 
 | On a phone four times slower than this PC | Before | After |
 |---|---|---|
-| First picks on a second visit | 38.9 s | **1.7 s** |
+| Second visit: first pick, then the rows under it | 38.9 s | **about 2 s**, then 5 s |
 | First picks on a first visit | over 40 s | **16.3 s** |
 | Poster wall ready | 14.2 s | **8.2 s** |
 | Search answers | 20.7 s | **10.6 s** |
-| Layout shift | 0.123 | **0** |
+| Longest freeze when typing a search early | 3.2 s | **0.2 to 0.7 s** |
+| Layout shift of the home page | 0.123 | **0** |
 
 **Your answers.** Two devices or two tabs could overwrite each other's lists, imports and undo; merging now keeps both
 sides. Deleting then restoring within the same millisecond lost the item. Linking a device asks before it replaces anything.
