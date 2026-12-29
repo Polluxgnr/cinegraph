@@ -1293,6 +1293,7 @@ export const FR: Record<string, string> = {
  "Prices about {n}% lower than in France": "Prix environ {n} % plus bas qu'en France",
  "Remove this tip?": "Supprimer ce bon plan ?",
  "Save to my map": "Enregistrer sur ma carte",
+ "Save the address": "Enregistrer l'adresse",
  "Search a destination to place it…": "Cherchez une destination pour le placer…",
  "Search an event or a city…": "Cherchez un événement ou une ville…",
  "The event list comes with the weekly catalogue update.": "La liste des événements arrive avec la mise à jour hebdomadaire du catalogue.",

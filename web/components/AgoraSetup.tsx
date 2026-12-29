@@ -37,7 +37,7 @@ export function AgoraAddress() {
       <div className="flex gap-2">
         <input id={id} value={typed ?? saved ?? AGORA_URL} onChange={(e) => { setTyped(e.target.value); setState(null); }} inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                aria-invalid={state === "bad"} className="min-w-0 flex-1 rounded-lg border border-line bg-panel px-3 py-2 text-sm text-ink outline-none focus:border-accent" />
-        <button className="btn-ghost px-3 py-1.5 text-sm">{T("Save")}</button>
+        <button className="btn-ghost px-3 py-1.5 text-sm">{T("Save the address")}</button>
       </div>
       <p className={`text-xs ${state === "bad" ? "text-nope" : "text-muted"}`} role="status">
         {state === "bad" ? T("This site can only reach http://127.0.0.1:8765, or an https address ending in .ts.net.") : state === "ok" ? T("Address saved.") : T("From your phone, use your PC's Tailscale address: https://…ts.net.")}

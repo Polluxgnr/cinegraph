@@ -648,10 +648,10 @@ test("Agora: another PC's address is kept, one the site may not reach is refused
   await open(page, "/ask/");
   const form = page.getByTestId("agora-address").first();
   await form.getByLabel("Agora's address").fill("https://evil.example");
-  await form.getByRole("button", { name: "Save" }).click();
+  await form.getByRole("button", { name: "Save the address" }).click();
   await expect(form.getByRole("status")).toContainText("can only reach");
   await form.getByLabel("Agora's address").fill("my-pc.net.ts.net");
-  await form.getByRole("button", { name: "Save" }).click();
+  await form.getByRole("button", { name: "Save the address" }).click();
   await expect(page.getByTestId("ask-people")).toContainText("Agora is running");
   expect(await cspViolations(page)).toEqual([]);
 });
