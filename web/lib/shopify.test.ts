@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CSP } from "./csp";
-import { CATALOG, readPage, sameProduct, shopNow } from "./shopify";
+import { CATALOG, PROFILE, readPage, sameProduct, shopNow } from "./shopify";
 
 const product = (id: string, v: object = {}) => ({
   id, title: `Hoodie ${id}`, media: [{ type: "model_3d", url: "https://cdn.example/x.glb" }, { type: "image", url: "https://cdn.example/x.jpg" }],
@@ -44,6 +44,7 @@ describe("asking the catalogue", () => {
     await shopNow("one.example", "hoodie");
     expect(ask).toHaveBeenCalledTimes(1);
     const { catalog } = JSON.parse(ask.mock.calls[0][1].body).params.arguments;
+    expect(ask.mock.calls[0][1].headers).toBeUndefined(); // any header of ours brings the preflight the catalogue fails
     expect(catalog).toMatchObject({ query: "hoodie", filters: { shops: ["one.example"] }, pagination: { limit: 10 } });
     vi.advanceTimersByTime(10 * 60_000);
     await shopNow("one.example", "hoodie");
@@ -56,7 +57,8 @@ describe("asking the catalogue", () => {
   });
   it("is let through by the security policy, with a profile that declares the search", () => {
     expect(CSP.split("; ").find((x) => x.startsWith("connect-src"))).toContain(new URL(CATALOG).origin);
-    const profile = JSON.parse(readFileSync("public/ucp/agent.json", "utf-8"));
+    const file = PROFILE.split("@main/web/")[1];
+    const profile = JSON.parse(readFileSync(file, "utf-8"));
     expect(Object.keys(profile.ucp.capabilities)).toContain("dev.ucp.shopping.catalog.search");
     expect(profile.ucp.services["dev.ucp.shopping"][0].transport).toBe("mcp"); // without these two: "profile_malformed", and no pieces at all
     expect(profile.ucp.payment_handlers).toEqual({}); // this site takes no payment

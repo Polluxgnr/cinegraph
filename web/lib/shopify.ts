@@ -9,7 +9,8 @@
 import { currentLang } from "./i18n";
 
 export const CATALOG = "https://catalog.shopify.com/api/ucp/mcp";
-export const PROFILE = "https://polluxgnr.github.io/cinegraph/ucp/agent.json";
+/** web/public/ucp/agent.json, through jsDelivr: a profile must come with "Cache-Control: public", which GitHub Pages doesn't send. */
+export const PROFILE = "https://cdn.jsdelivr.net/gh/Polluxgnr/cinegraph@main/web/public/ucp/agent.json";
 export const PAGE = 10; // the most an app without a key gets at once
 const KEEP = 10 * 60_000;
 
@@ -66,7 +67,8 @@ export async function shopNow(host: string, word = "", cursor: string | null = n
   const lang = currentLang(), key = [host, word, cursor, lang].join("|"), old = seen.get(key);
   if (old && Date.now() - old.at < KEEP) return old.page;
   const r = await fetch(CATALOG, {
-    method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000),
+    // no Content-Type of ours: a JSON one makes the browser ask first (OPTIONS), and the catalogue answers that with an error
+    method: "POST", signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "search_catalog", arguments: {
       meta: { "ucp-agent": { profile: PROFILE } },
       catalog: {

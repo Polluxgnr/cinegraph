@@ -285,6 +285,7 @@ test("style: a brand page shows what its shop sells right now", async ({ page })
   await page.route("https://catalog.shopify.com/**", (r) => {
     const { catalog } = r.request().postDataJSON().params.arguments;
     asked.push(catalog);
+    expect(r.request().headers()["content-type"]).toMatch(/^text\/plain/); // JSON would need a preflight, which a mocked route hides
     const products = catalog.query ? [piece(3, "Zip Hoodie Navy")] : catalog.pagination.cursor ? [piece(2, "Wool Coat")] : [piece(1, "Striped Polo Black")];
     return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { result: { structuredContent: { products, pagination: { has_next_page: !catalog.query && !catalog.pagination.cursor, cursor: "c2" } } } } });
   });
