@@ -58,6 +58,7 @@ describe("asking the catalogue", () => {
     expect(CSP.split("; ").find((x) => x.startsWith("connect-src"))).toContain(new URL(CATALOG).origin);
     const profile = JSON.parse(readFileSync("public/ucp/agent.json", "utf-8"));
     expect(Object.keys(profile.ucp.capabilities)).toContain("dev.ucp.shopping.catalog.search");
+    expect(profile.ucp.services["dev.ucp.shopping"][0].transport).toBe("mcp"); // without it: "profile_malformed", and no pieces at all
   });
 });
 
