@@ -30,6 +30,21 @@ class LLMError(RuntimeError):
     pass
 
 
+class ContextTooLong(LLMError):
+    """The prompt doesn't fit in what the model can read at once: send less."""
+
+
+_TOO_LONG = re.compile(r"context[ _-]?(length|window|size)|n_ctx|prompt is too long|too many tokens", re.I)
+CHARS_PER_TOKEN = 3  # on the careful side: French and links take more tokens than plain English
+ANSWER_TOKENS = 1500  # kept free for the answer, which shares the window with the question
+LEAST_CHARS = 1500  # below this there is no room for even one source
+
+
+def http_error(name: str, status: int, text: str) -> LLMError:
+    kind = ContextTooLong if status in (400, 413) and _TOO_LONG.search(text) else LLMError
+    return kind(f"{name}: HTTP {status} {text[:300]}")
+
+
 class LLM:
     def __init__(self, name: str, cfg: dict[str, Any]):
         self.name = name
@@ -47,6 +62,17 @@ class LLM:
     async def chat(self, system: str, user: str, max_tokens: int = 8000, json_mode: bool = False) -> str:
         raise NotImplementedError
 
+    async def window(self) -> int | None:
+        """How many tokens the model reads at once, question and answer together, when it says so."""
+        return None
+
+    async def room(self, system: str) -> int:
+        """How many characters of sources fit next to these instructions."""
+        window = await self.window()
+        if not window:
+            return self.context_chars
+        return max(LEAST_CHARS, min(self.context_chars, (window - ANSWER_TOKENS) * CHARS_PER_TOKEN - len(system)))
+
     async def chat_json(self, system: str, user: str, max_tokens: int = 8000) -> dict[str, Any]:
         """Ask for JSON, tolerate the usual local-model mess (fences, prose around it), retry once."""
         text = await self.chat(system, user, max_tokens=max_tokens, json_mode=True)
@@ -61,6 +87,18 @@ class LLM:
 
 
 class OpenAICompatible(LLM):
+    async def window(self):
+        """Ollama loads a model with 4,096 tokens on most PCs, whatever the model could read, and says so once it is loaded."""
+        base = self.cfg.get("base_url", "http://localhost:11434/v1").rstrip("/")
+        if urlsplit(base).hostname not in ("localhost", "127.0.0.1"):
+            return None
+        try:
+            async with httpx.AsyncClient(timeout=3) as client:
+                loaded = (await client.get(f"{base.removesuffix('/v1')}/api/ps")).json()["models"]
+            return next((int(m["context_length"]) for m in loaded if m["name"].startswith(self.model)), None)
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+            return None  # another local server, or an older Ollama
+
     async def chat(self, system, user, max_tokens=8000, json_mode=False):
         base = self.cfg.get("base_url", "http://localhost:11434/v1").rstrip("/")
         body: dict[str, Any] = {
@@ -83,7 +121,7 @@ class OpenAICompatible(LLM):
                         raise LLMError(f"{self.name}: connection failed: {e}") from e
                     await asyncio.sleep(2 ** attempt)
                     continue
-                if r.status_code == 400 and "response_format" in body:
+                if r.status_code == 400 and "response_format" in body and not _TOO_LONG.search(r.text):
                     body.pop("response_format")  # endpoint doesn't do JSON mode; prompt asks for JSON anyway
                     continue
                 # Free hosted models are often rate-limited or overloaded for a few seconds: wait and retry.
@@ -93,7 +131,7 @@ class OpenAICompatible(LLM):
                     continue
                 break
         if r.status_code >= 400:
-            raise LLMError(f"{self.name}: HTTP {r.status_code} {r.text[:300]}")
+            raise http_error(self.name, r.status_code, r.text)
         data = r.json()
         if "choices" not in data:  # some gateways return errors with HTTP 200
             raise LLMError(f"{self.name}: {str(data.get('error', data))[:300]}")
@@ -131,7 +169,7 @@ class Anthropic(LLM):
             else:
                 resp = await client.messages.create(**kwargs)
         except anthropic.APIStatusError as e:
-            raise LLMError(f"{self.name}: HTTP {e.status_code} {str(e)[:300]}") from e
+            raise http_error(self.name, e.status_code, str(e)) from e
         except anthropic.APIConnectionError as e:
             raise LLMError(f"{self.name}: connection failed: {e}") from e
         if resp.stop_reason == "refusal":
@@ -216,7 +254,7 @@ class ChainLLM(LLM):
         self.used: list[str] = []
 
     async def _try(self, method: str, *args, **kwargs):
-        errors = []
+        errors, too_long = [], False
         for m in self.members:
             try:
                 out = await getattr(m, method)(*args, **kwargs)
@@ -224,7 +262,11 @@ class ChainLLM(LLM):
                 return out
             except (LLMError, ValueError, json.JSONDecodeError) as e:
                 errors.append(f"{m.name}: {str(e)[:150]}")
-        raise LLMError("all models failed: " + " | ".join(errors))
+                too_long = too_long or isinstance(e, ContextTooLong)
+        raise (ContextTooLong if too_long else LLMError)("all models failed: " + " | ".join(errors))
+
+    async def room(self, system):
+        return min([await m.room(system) for m in self.members])
 
     async def chat(self, system, user, max_tokens=8000, json_mode=False):
         return await self._try("chat", system, user, max_tokens=max_tokens, json_mode=json_mode)

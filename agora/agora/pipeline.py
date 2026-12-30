@@ -14,13 +14,15 @@ import httpx
 
 from . import prompts
 from .config import load_config, read_profile
-from .llm import LLM, LLMError, get_llm
+from .llm import LEAST_CHARS, LLM, ContextTooLong, LLMError, get_llm
 from .models import Document, SearchRequest
 from .rank import diversify, rank
 from .sources import all_sources
 from .sources.base import USER_AGENT, Source, clip
 
 Event = dict[str, Any]
+
+MORE_ROOM = "For a fuller answer, raise the context length in Ollama's settings (16k if the PC has the memory), or pick another model."
 
 FORMATS = {"places", "compare", "ranked", "guide", "answer"}
 
@@ -260,18 +262,30 @@ async def run_search(req: SearchRequest) -> AsyncIterator[Event]:
             yield {"type": "reading", "done": done, "total": len(to_read)}
 
     read_docs = rank(to_read, req.question)  # re-rank now that comments are in
-    context, kept = build_context(read_docs, llm.context_chars)
-    yield {"type": "sources", "items": [dict(d.to_dict(), id=i + 1, label=registry[d.platform].label) for i, d in enumerate(kept)]}
-
-    yield {"type": "status", "message": f"Reading {len(kept)} sources and writing the answer…"}
     system = prompts.SYNTHESIZE.replace("{format}", p["format"])
-    user = f"{_context_header(req)}\n\nSOURCES\n\n{context}"
-    answer: dict[str, Any]
-    try:
-        answer = await llm.chat_json(system, user, max_tokens=12000)
-    except (ValueError, json.JSONDecodeError, LLMError):
-        raw = await llm.chat(system + "\n\nIf JSON is hard, plain Markdown with [n] citations is fine.", user, 12000)
-        answer = {"tldr": "", "answer_md": raw}
+    header = _context_header(req)
+    room = await llm.room(system + header)
+    answer: dict[str, Any] | None = None
+    while answer is None:
+        context, kept = build_context(read_docs, room)
+        yield {"type": "sources", "items": [dict(d.to_dict(), id=i + 1, label=registry[d.platform].label) for i, d in enumerate(kept)]}
+        yield {"type": "status", "message": f"Reading {len(kept)} sources and writing the answer…"}
+        if len(kept) < len(read_docs) and room < llm.context_chars:
+            yield {"type": "status", "message": f"{llm.model or llm.name} has room for {len(kept)} of the {len(read_docs)} sources. {MORE_ROOM}"}
+        user = f"{header}\n\nSOURCES\n\n{context}"
+        try:
+            try:
+                answer = await llm.chat_json(system, user, max_tokens=12000)
+            except ContextTooLong:
+                raise
+            except (ValueError, LLMError):
+                raw = await llm.chat(system + "\n\nIf JSON is hard, plain Markdown with [n] citations is fine.", user, 12000)
+                answer = {"tldr": "", "answer_md": raw}
+        except ContextTooLong:
+            room = min(room, len(context)) // 2
+            if room < LEAST_CHARS:
+                yield {"type": "error", "message": f"{llm.model or llm.name} can't read even one source at a time. {MORE_ROOM}"}
+                return
     if not (answer.get("tldr") or answer.get("answer_md")):
         yield {"type": "error", "message": f"{llm.name} returned an empty answer. Try again or pick another model."}
         return

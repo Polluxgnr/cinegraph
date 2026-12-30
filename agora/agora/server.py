@@ -17,7 +17,7 @@ from . import prompts
 from .clips import save_clip
 from .config import extra_hosts, load_config, read_profile, reload_config, write_profile
 from .jobs import Jobs
-from .llm import NO_MODEL, get_llm, LLMError, pick_model
+from .llm import LEAST_CHARS, NO_MODEL, ContextTooLong, get_llm, LLMError, pick_model
 from .models import SearchRequest
 from .pipeline import clarify, run_search
 from .sources import all_sources
@@ -226,9 +226,17 @@ async def api_summarize(body: SummarizeIn):
         llm = get_llm(body.model)
         language = {"fr": "French", "en": "English", "es": "Spanish", "de": "German", "it": "Italian"}.get(
             (body.lang or "").split("-")[0], body.lang or "the transcript's language")
-        text = transcript_for_model(body.segments, max(4000, llm.context_chars - 2000))
-        user = (f"Title: {body.title}\n\n" if body.title else "") + "Transcript:\n" + text
-        out = await llm.chat_json(prompts.SUMMARIZE_TRANSCRIPT.format(language=language), user, max_tokens=3000)
+        system = prompts.SUMMARIZE_TRANSCRIPT.format(language=language)
+        room, out = await llm.room(system + (body.title or "")), None
+        while out is None:
+            text = transcript_for_model(body.segments, room)
+            user = (f"Title: {body.title}\n\n" if body.title else "") + "Transcript:\n" + text
+            try:
+                out = await llm.chat_json(system, user, max_tokens=3000)
+            except ContextTooLong:
+                room = min(room, len(text)) // 2
+                if room < LEAST_CHARS:
+                    raise
         points = [{"t": parse_time(p.get("t")), "point": str(p.get("point", "")).strip()}
                   for p in out.get("key_points") or [] if isinstance(p, dict) and p.get("point")]
         return {"summary": str(out.get("summary", "")).strip(), "key_points": points, "model": llm.name}
