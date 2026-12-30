@@ -114,6 +114,22 @@ test("language: switching to French translates the interface", async ({ page }) 
   await expect(page.getByText(/% pour vous/).first()).toBeVisible();
 });
 
+test("language: the choice is kept on a slow device", async ({ page }) => {
+  await open(page, "/settings/");
+  const french = page.getByRole("button", { name: "Français" });
+  await expect(french).toBeVisible();
+  await page.waitForTimeout(1500); // the memory is read, as for anyone who takes the time to find the button
+  await Promise.all([page.waitForEvent("load"), french.evaluate(async (b: HTMLElement) => {
+    // storage busy for a second: the choice has to wait its turn to be written
+    const db = await new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open("cinegraph"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const store = db.transaction("kv", "readwrite").objectStore("kv"), end = performance.now() + 1000;
+    const hold = () => { if (performance.now() < end) store.count().onsuccess = hold; };
+    hold();
+    b.click();
+  })]);
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+});
+
 test.describe("French browser", () => {
   test.use({ locale: "fr-FR" });
   test("language: a French browser gets French by default", async ({ page }) => {

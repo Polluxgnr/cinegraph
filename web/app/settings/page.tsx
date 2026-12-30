@@ -15,7 +15,7 @@ import { useManifest } from "@/lib/hooks";
 import { asset } from "@/lib/data";
 import { backupJSON, exportObsidian, restoreJSON } from "@/lib/io";
 import { askYes } from "@/lib/dialog";
-import { DEFAULT_PLATFORMS, resetState, setSettings, useStore } from "@/lib/store";
+import { DEFAULT_PLATFORMS, resetState, saved, setSettings, useStore } from "@/lib/store";
 import { pullGist, pushGist } from "@/lib/sync";
 import { fmtNum, fmtDate } from "@/lib/format";
 
@@ -53,7 +53,7 @@ export default function Settings() {
           {([["", T("Same as my browser")], ["en", "English"], ["fr", "Français"]] as const).map(([l, label]) => (
             <button key={l} className="chip" data-on={(s.uiLang ?? "") === l} aria-pressed={(s.uiLang ?? "") === l} onClick={() => {
               setSettings({ uiLang: (l || undefined) as "en" | "fr" | undefined });
-              setTimeout(() => window.location.reload(), 350); // titles and explanations are rebuilt in the new language
+              saved().then(() => window.location.reload()); // titles and explanations are rebuilt in the new language
             }}>{label}</button>
           ))}
         </div>
