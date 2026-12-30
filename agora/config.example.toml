@@ -17,6 +17,7 @@ secrets = ""                         # a file outside this folder with your keys
 # provider = "claude-code" -> the `claude` command signed in on your PC
 # context_chars          -> how much scraped text one answer may read (characters).
 #                           Small local models: 20_000-40_000. Big hosted models: 150_000+.
+#                           Agora sends less when a local model says it has no room for that much.
 
 [models.local]                       # free, runs on your PC: install Ollama, then `ollama pull qwen3:8b`
 provider = "openai"

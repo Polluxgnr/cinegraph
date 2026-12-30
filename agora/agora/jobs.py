@@ -140,7 +140,7 @@ class Jobs:
         if live := next((j.id for j in self.live.values() if j.key == key), None):
             return live
         oldest = time.time() - 86400 * float(load_config()["search"].get("keep_days", 7))
-        same = [c for k, c in self._saved() if k == key and c["status"] == "done" and c["created"] >= oldest]
+        same = [c for k, c in self._saved() if k == key and c["status"] == "done" and c["created"] > oldest]
         return max(same, key=lambda c: c["created"])["id"] if same else None
 
     async def follow(self, job_id: str) -> AsyncIterator[Event]:

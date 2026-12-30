@@ -27,6 +27,10 @@ To change a setting, copy `config.example.toml` to `config.toml` and edit it. It
 `OPENROUTER_API_KEY`). Put your keys in a file of your own and name it in `[server] secrets`: it is read again each time
 CineGraph looks for Agora, so a new key works without a restart.
 
+Ollama gives a model 4,096 tokens to read on a PC with less than 24 GB of graphics memory, room for a few sources. Agora
+asks Ollama for that number, sends the best sources that fit and tells you how many it left out. For fuller answers, raise
+the context length in Ollama's settings, or set `OLLAMA_CONTEXT_LENGTH=16384` and restart it. That takes more memory.
+
 **2. Your phone.** With [Tailscale](https://tailscale.com) on the PC and the phone, and HTTPS certificates turned on for
 your network: write the PC's Tailscale name in `config.toml` (`[server] hosts = ["my-pc.my-network.ts.net"]`), restart
 Agora, then run `tailscale serve --bg http://127.0.0.1:8765`. Only your own devices reach that address. CineGraph learns
