@@ -102,7 +102,7 @@ Latest audit and what to build next: [docs/AUDIT.md](docs/AUDIT.md).
 | The catalogue (films, music, places…) | `data.tar.gz` on the `data-latest` GitHub release, rebuilt weekly by GitHub Actions |
 | The pipeline's database | Postgres inside the Actions run, carried between runs in the Actions cache (never public) |
 | Your memory (answers, lists, notes) | Your browser (IndexedDB), and if you turn sync on, a **private Gist** on your own GitHub account |
-| Live extras | Deezer (previews, artists, playlists), Wikidata (spots), YouTube (trailers), Spotify / Google (only with your own login) |
+| Live extras | Deezer (previews, artists, playlists), Shopify's catalogue (what a brand's shop sells right now), Wikidata (spots), YouTube (trailers), Spotify / Google (only with your own login) |
 
 Swipe on your phone, open your laptop: with sync on, the laptop pulls the phone's answers when the app opens or
 comes back to the foreground, and both sides are merged (the most recent answer wins for the same title). Without
@@ -122,6 +122,7 @@ sync, each browser keeps its own memory; the sidebar always says which.
 | Style | Curated design, underground and streetwear brands (`config/style_brands.yaml`) with their site's own preview image, and iconic pieces with approximate retail prices (`config/style_pieces.yaml`) linked to their brand | Links to shopping search, Pinterest, Instagram and Vinted; add yours or import Pinterest boards. Shop product feeds are not used: most stores block automated clients |
 | Sports | ESPN's public scores JSON (site.api.espn.com and site.web.api.espn.com, no key): scoreboards, summaries, standings, news, injuries, rosters, schedules, athletes; Wikipedia for descriptions | Odds only when published by ESPN's provider for a fixture, shown as information. Sports without an open feed link to their federations |
 | Style pieces and brands | Wikidata labels and their pieces with Commons photos; each brand shop's public product list (Shopify `/products.json`) where robots.txt allows it, a few seconds apart | Most shops refuse automated clients (not worked around): the full ranges are on the brands' own sites, linked from the directory |
+| What a brand's shop sells right now | [Shopify's Global Catalog](https://shopify.dev/docs/agents/catalog), asked by your browser when you open a brand's page (no key; `web/lib/shopify.ts`) | Shops on Shopify only, ten pieces at a time. Its rules forbid collecting: prices are forgotten after ten minutes, nothing enters the weekly catalogue, and a piece you save keeps its name and link, not its price or photo |
 | Pinterest | Public board RSS (latest ~25 pins per board, re-sync for new ones) | Public boards only; no login, no scraping |
 
 ## Setup (owner)

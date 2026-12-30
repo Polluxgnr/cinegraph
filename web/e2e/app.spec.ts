@@ -277,6 +277,35 @@ test("style: save a piece from a shop link", async ({ page }) => {
   await expect(form.getByText(/Scuffers Zip Hoodie Black saved to your list/)).toBeVisible();
 });
 
+test("style: a brand page shows what its shop sells right now", async ({ page }) => {
+  const piece = (n: number, title: string) => ({ id: `p${n}`, title, media: [{ type: "image", url: "https://cdn.example/p.svg" }],
+    variants: [{ url: `https://shop.example/products/p${n}?_gsid=today`, price: { amount: 9990, currency: "EUR" } }] });
+  const asked: { query?: string; filters: { shops: string[] }; pagination: { cursor?: string } }[] = [];
+  await page.route("https://cdn.example/**", (r) => r.fulfill({ status: 200, contentType: "image/svg+xml", body: "<svg xmlns='http://www.w3.org/2000/svg'/>" }));
+  await page.route("https://catalog.shopify.com/**", (r) => {
+    const { catalog } = r.request().postDataJSON().params.arguments;
+    asked.push(catalog);
+    const products = catalog.query ? [piece(3, "Zip Hoodie Navy")] : catalog.pagination.cursor ? [piece(2, "Wool Coat")] : [piece(1, "Striped Polo Black")];
+    return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { result: { structuredContent: { products, pagination: { has_next_page: !catalog.query && !catalog.pagination.cursor, cursor: "c2" } } } } });
+  });
+  await open(page, "/discover/?d=brands&w=brands");
+  await page.getByRole("searchbox").fill("palace");
+  expect(asked).toEqual([]); // nothing is asked before a brand is open
+  await page.locator("main article").filter({ hasText: "Palace" }).first().getByRole("link").first().click();
+  const shop = page.getByTestId("shop-now");
+  await expect(shop.getByRole("link", { name: /Striped Polo Black/ })).toHaveAttribute("href", "https://shop.example/products/p1?_gsid=today");
+  await expect(shop).toContainText("€100");
+  await shop.getByRole("button", { name: "Show more" }).click();
+  await expect(shop.getByRole("listitem")).toHaveCount(2);
+  await shop.getByRole("button", { name: /List : Wool Coat/ }).click();
+  await expect(shop.getByRole("button", { name: /On my list : Wool Coat/ })).toBeDisabled();
+  await shop.getByRole("combobox").selectOption("sweats");
+  await expect(shop.getByRole("listitem")).toHaveText([/Zip Hoodie Navy/]);
+  expect(asked.map((x) => x.query ?? x.pagination.cursor ?? "")).toEqual(["", "c2", "hoodie"]);
+  expect(asked[0].filters.shops[0]).toContain("palace");
+  expect(await cspViolations(page)).toEqual([]);
+});
+
 test("taste page: measuring your own accuracy needs enough answers", async ({ page }) => {
   await open(page, "/me/");
   const panel = page.getByTestId("my-score");
