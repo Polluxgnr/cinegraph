@@ -84,6 +84,7 @@ async def test_the_same_question_is_answered_from_what_is_kept(tmp_path, monkeyp
     assert jobs.again(ask(mode="deep")) is None
     assert [c["id"] for c in jobs.history("brands:x")] == [job.id] and jobs.history("brands:y") == []
     monkeypatch.setattr(jobs_module, "load_config", lambda: {"search": {"keep_days": 0}})
+    monkeypatch.setattr(jobs_module.time, "time", lambda: job.created)  # asked again within one tick of the clock
     assert jobs.again(ask()) is None
     assert await jobs.delete(job.id) and not jobs.exists(job.id) and not await jobs.delete(job.id)
 
