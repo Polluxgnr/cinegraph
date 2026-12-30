@@ -473,7 +473,7 @@ export async function createProfile(name: string, emoji: string): Promise<string
 export async function switchProfile(id: string) {
   if (id === profiles.active || !profiles.list.some((p) => p.id === id)) return;
   const next = (await readState(id)) ?? emptyState(); // unreadable: stay where we are
-  while (saveTimer || saving) await flush(); // an answer given meanwhile belongs to the person who is leaving
+  await saved(); // an answer given meanwhile belongs to the person who is leaving
   profiles = { ...profiles, active: id };
   state = { ...next, settings: { ...next.settings, ...deviceSettings(state.settings) } };
   emit();
@@ -568,6 +568,12 @@ function flush(): Promise<void> {
   });
   saving = job;
   return job;
+}
+
+/** Everything changed so far is written: from here on the page can be reloaded. */
+export async function saved() {
+  await loadState();
+  while (saveTimer || saving) await flush();
 }
 
 /** Something changed before the memory was read: it is saved with it, once read. */
