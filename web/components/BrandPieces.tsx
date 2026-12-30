@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import EntityImage from "@/components/EntityImage";
 import PieceTypeSelect from "@/components/PieceType";
 import PieceFromLink from "@/components/PieceFromLink";
+import ShopNow from "@/components/ShopNow";
 import { detailHref } from "@/components/RecCard";
 import type { DomainData } from "@/lib/data";
 import { addCustom, recordFeedback } from "@/lib/store";
@@ -39,6 +40,8 @@ export default function BrandPieces({ d, e }: { d: DomainData; e: Entity }) {
     for (const p of pieces) { const t = typeOf(p); if (!g.has(t)) g.set(t, []); g.get(t)!.push(p); }
     return TYPES.filter((t) => g.has(t.id)).map((t) => [t.id, g.get(t.id)!] as const);
   }, [pieces]);
+  const live = meta.kind !== "piece" && host !== "" && !/(^|\.)(instagram|wikidata)\.(com|org)$/.test(host);
+  const [inShop, setInShop] = useState(false);
   const [look, setLook] = useState<PieceType>("jackets");
   const word = TYPES.find((t) => t.id === look)!.search;
   const q = (s: string) => encodeURIComponent(s);
@@ -46,7 +49,9 @@ export default function BrandPieces({ d, e }: { d: DomainData; e: Entity }) {
 
   return (
     <div className="space-y-8">
-      <section>
+      {live && <ShopNow key={host} brand={brand} host={host} onKnown={setInShop} />}
+
+      {(groups.length > 0 || !inShop) && <section>
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-2xl">{brand}{T(", piece by piece")}</h2>
           {pieces.length > ROW && <Link href={all} className="text-sm text-accent hover:underline">{T("Filter its {n} pieces", { n: fmtNum(pieces.length) })}</Link>}
@@ -73,7 +78,7 @@ export default function BrandPieces({ d, e }: { d: DomainData; e: Entity }) {
         ) : (
           <p className="text-sm text-muted">{T("No pieces saved for")}{" "}{brand} {T("yet. Browse below and add the ones you want to keep in mind.")}</p>
         )}
-      </section>
+      </section>}
 
       <section>
         <h2 className="mb-3 font-display text-2xl">{T("Browse")}{" "}{brand} {T("by category")}</h2>

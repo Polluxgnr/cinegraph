@@ -45,7 +45,9 @@ export default function StyleFilters({ d, s, words }: { d: DomainData; s: StyleF
     };
   }, [d, f]);
   const label = useMemo(() => new Map(d.entities.filter((e) => !isPiece(e)).map((e) => [e.title, e])), [d]);
+  const stocked = useMemo(() => new Set(d.entities.filter(isPiece).map(brandOf)), [d]);
   const named = words.length ? n.byBrand.filter(([b]) => { const name = b.toLowerCase(); return words.every((w) => name.includes(w)); }).slice(0, 6) : [];
+  const elsewhere = words.length ? [...label.values()].filter((e) => { const name = e.title.toLowerCase(); return !stocked.has(e.title) && words.every((w) => name.includes(w)); }).slice(0, 6 - named.length) : [];
   const shelf = shelfOf(f.type ?? null);
   const chosen = f.brand ? label.get(f.brand) : undefined;
   const any = f.brand || f.type || f.price || f.sale || f.fresh || f.stock;
@@ -96,9 +98,10 @@ export default function StyleFilters({ d, s, words }: { d: DomainData; s: StyleF
             )}
           </div>
 
-          {named.length > 0 && !f.brand && (
+          {named.length + elsewhere.length > 0 && !f.brand && (
             <p className="flex flex-wrap items-center gap-1.5 text-sm" data-testid="brands-named">
               {named.map(([b, x]) => <button key={b} className="chip" onClick={() => s.setBrand(b)}>{T("Only {b}", { b })} {count(x)}</button>)}
+              {elsewhere.map((e) => <Link key={e.key} className="chip" href={detailHref(e.key)}>{T("See the brand {b}", { b: e.title })}</Link>)}
             </p>
           )}
 
